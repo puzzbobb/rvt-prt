@@ -220,6 +220,34 @@ def insert_image(page, rect, stream=None, xref=None):
     return page.insert_image(rect, stream=stream, keep_proportion=False)
 
 
+def raw_image_xrefs(page, xref):
+    """The xrefs of the image `xref` and of its soft mask (alpha) that are stored uncompressed:
+    PyMuPDF keeps a PNG's pixels raw, to be deflated when the file is written."""
+    doc = page.parent
+    out = []
+    for x in (xref, _ref(doc.xref_get_key(xref, "SMask"))):
+        if x and doc.xref_get_key(x, "Filter")[0] == "null":
+            out.append(x)
+    return out
+
+
+def _ref(key):
+    kind, value = key
+    return int(value.split()[0]) if kind == "xref" else 0
+
+
+def image_stream_bytes(page, xref):
+    """An xref's stream as stored."""
+    return page.parent.xref_stream_raw(xref)
+
+
+def set_deflated(page, xref, data):
+    """Store `data`, deflated already, as the xref's stream: writing the file leaves it as it is."""
+    doc = page.parent
+    doc.update_stream(xref, data, compress=False)
+    doc.xref_set_key(xref, "Filter", "/FlateDecode")
+
+
 # --- reading -----------------------------------------------------------------------------------
 
 def page_text(page):

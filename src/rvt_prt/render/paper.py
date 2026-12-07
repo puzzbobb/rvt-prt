@@ -70,7 +70,26 @@ def place_image(page, rect, data):
     if data_id in doc._xrefs:
         pdf.insert_image(page, rect, xref=doc._xrefs[data_id])
     else:
-        doc._xrefs[data_id] = pdf.insert_image(page, rect, stream=compact_image(data))
+        doc._xrefs[data_id] = xref = pdf.insert_image(page, rect, stream=compact_image(data))
+        _deflated(page, xref, data)
+
+
+def _deflated(page, xref, data):
+    """An image's raw pixels (and alpha) stored deflated, from the model's cache: PyMuPDF keeps a
+    PNG's pixels raw, and deflating them when each print is written cost Snowdon's M001, four
+    2550 x 3300 images, 0.9 of its 2 s. Keyed by the image's own bytes."""
+    import hashlib
+    import zlib
+    from ..core import diskcache
+    xrefs = pdf.raw_image_xrefs(page, xref)
+    if not xrefs or state.PEN_PATH is None:
+        return
+    key = hashlib.sha1(data).hexdigest()[:16]
+    packed = diskcache.cached(state.PEN_PATH, f"image_{key}", ("paper", "pdf"),
+                              lambda: [zlib.compress(pdf.image_stream_bytes(page, x)) for x in xrefs])
+    if len(packed) == len(xrefs):
+        for x, z in zip(xrefs, packed):
+            pdf.set_deflated(page, x, z)
 
 
 def draw_images(page, v, images):

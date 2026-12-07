@@ -95,6 +95,11 @@ building, removing hidden lines is the largest part.
 - **Pages compressed a little below zlib's default effort** (`compression_effort=50`): plan
   pages are written 2.3 times as fast for 5% more bytes (Snowdon: 10.7–10.9 s to 10.2–10.4 s,
   the file 23.1 to 23.8 MB).
+- **Images deflated once.** PyMuPDF keeps a PNG's pixels raw until the file is written, so each
+  print deflated them again. They are deflated when first placed and kept in the model's cache
+  (`<model>.image_<hash>.pkl`, by the image's bytes), and later prints place them as they are
+  (2026-12-07: Snowdon's M001, four 2550 x 3300 images, 2.0 s to 0.9 s; a reprint 9.1–9.2 s to
+  8.8–8.9 s; the pages the same to the pixel).
 - **Meshing in Rust.** Element meshes come from rvt-rs, compiled into the extension and run
   in-process on a thread that releases Python's lock.
 
@@ -187,8 +192,8 @@ no housekeeping on a warm print, then 17 to 18 s with each plan view's linework 
 sheets started by what they need, then 16.8 s with saved graphics read as joined arrays; with
 rvt-rs 0.28.0 (2026-12-07) 13.4 to 14.3 s, then 10.7 to 10.9 s with each view's linework
 drawn in few calls, 10.2 to 10.4 s with pages compressed at a lower effort,
-9.8 to 9.9 s with a 3D view drawn as one content stream, and 9.1 to 9.2 s with cut
-patterns clipped by scanline. Its
+9.8 to 9.9 s with a 3D view drawn as one content stream, 9.1 to 9.2 s with cut
+patterns clipped by scanline, and 8.8 to 8.9 s with images deflated once. Its
 peak in the printing process fell from 1.2 GB to 0.67 GB. A first print takes 6 to 11 s more
 since elements demolished before the last phase are meshed too (one more export of Snowdon's
 Facades link).
