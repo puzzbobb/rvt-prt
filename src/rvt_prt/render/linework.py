@@ -5,7 +5,7 @@ import numpy as np
 from .. import pdf
 from ..model import pens, phases
 from . import state, viewlines
-from .primitives import PT, _clip_to_rect, stroke_segments
+from .primitives import PT, _clip_to_rect, stroke_ops
 
 
 def band(elevation):
@@ -225,8 +225,7 @@ def draw_links(page, v, link_items):
                 record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                                 suffix, colour, width)
                 continue
-            stroke_segments(page, (v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT,
-                            colour, width, dashes=dashes, out=ops)
+            ops.append(((v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width, 1, dashes))
         hx, hy = [], []
         for mats, area in regions:
             grids = cut_patterns.get(mats)
@@ -250,9 +249,10 @@ def draw_links(page, v, link_items):
             from ..formats.drawing import Prim
             state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "", grey, HATCH_PT))
         elif hx:
-            stroke_segments(page, np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT, out=ops)
-    if ops:
-        pdf.stroke_raw(page, "".join(ops))
+            ops.append((np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT, 1, None))
+    text = stroke_ops(ops)
+    if text:
+        pdf.stroke_raw(page, text)
     return n
 
 
@@ -261,7 +261,8 @@ def _clipped(layers, crop, view=None):
     as _clip_to_rect, in one clip for all (a plan's thousands of strokes, an element and pen
     each, of a few dozen segments); `view` (origin, x axis, y axis) takes model XY to the view's
     first."""
-    live = [(layer, np.asarray(layer[0], dtype=np.float64)) for layer in layers if len(layer[0])]
+    live = [(layer, getattr(layer[0], "arr", None)) for layer in layers if len(layer[0])]
+    live = [(layer, np.asarray(layer[0], dtype=np.float64) if a is None else a) for layer, a in live]
     if not live:
         return []
     arr = np.concatenate([a for _layer, a in live])
@@ -316,10 +317,10 @@ def draw_section(page, v, link_items):
             record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                             suffix, colour, width)
             continue
-        stroke_segments(page, (v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width,
-                        dashes=dashes, out=ops)
-    if ops:
-        pdf.stroke_raw(page, "".join(ops))
+        ops.append(((v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width, 1, dashes))
+    text = stroke_ops(ops)
+    if text:
+        pdf.stroke_raw(page, text)
     return n
 
 
@@ -339,9 +340,15 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
     cat_rgb = pens.category_colours(state.PEN_PATH) if by_style else {}
     style_dash = pens.style_dashes(source) if source is not None else {}
     cat_dash = pens.category_dashes(state.PEN_PATH)
-    groups, look, gid = {}, {}, []
-    styles = getattr(segs, "styles", None) or [None] * len(segs)
-    for owner, style in zip(segs.owners, styles):
+    lines = viewlines.coded(segs)
+    # the work is per distinct (owner, style) pair, a few thousand of a plan's million segments
+    ns = max(len(lines.style_table), 1)
+    pairs, first, inv = np.unique(lines.owner_codes * ns + lines.style_codes, return_index=True, return_inverse=True)
+    groups, look = {}, {}
+    pair_gid = np.empty(len(pairs), np.int64)
+    for p in np.argsort(first, kind="stable").tolist():  # pairs, so groups, in the order first met
+        oc, sc = divmod(int(pairs[p]), ns)
+        owner, style = lines.owner_table[oc], lines.style_table[sc]
         cat = owner[2] if owner else 0
         key = (cat, style)
         hit = look.get(key)
@@ -361,17 +368,15 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
         g = groups.get(gkey)
         if g is None:
             g = groups[gkey] = len(groups)
-        gid.append(g)
+        pair_gid[p] = g
     # element by element, in id order, as Revit's PDF draws them (test02: the window's frame lines,
     # then its trim's over them); an element's pens in the order first met, its segments in theirs
     keys = list(groups)
     order = sorted(range(len(keys)), key=lambda g: keys[g][0])
     rank = np.empty(len(keys), np.int64)
     rank[order] = np.arange(len(keys))
-    seg_rank = rank[np.asarray(gid, np.int64)]
+    seg_rank = rank[pair_gid[inv.ravel()]]
     idx = np.argsort(seg_rank, kind="stable")
-    arr = np.asarray(segs, dtype=np.float64)
-    owners = segs.owners
     # one stroke per element and pen, as before: merging an element's lines with the next's in
     # the same pen drew the same lines but less ink where thin grey lines overlap (one path's
     # coverage is not summed), M106's recall 94.5 -> 93.7
@@ -380,22 +385,27 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
     for r, g in enumerate(order):
         _e, w, c, d = keys[g]
         take = idx[bounds[r]:bounds[r + 1]]
-        out.append((_Segs(arr[take], [owners[i] for i in take.tolist()]), w, c, d))
+        out.append((_Segs(lines.arr[take], lines.owner_codes[take], lines.owner_table), w, c, d))
     return out
 
 
 class _Segs:
-    """(N, 2, 2) segments with each one's owner (`.owners`, as _Owned's)."""
-    __slots__ = ("arr", "owners")
+    """(N, 2, 2) segments with each one's owner (`.owners`, as _Owned's), kept as codes into a
+    table (viewlines.Lines) and listed only when asked for (export)."""
+    __slots__ = ("arr", "codes", "table")
 
-    def __init__(self, arr, owners):
-        self.arr, self.owners = arr, owners
+    def __init__(self, arr, codes, table):
+        self.arr, self.codes, self.table = arr, codes, table
 
     def __len__(self):
         return len(self.arr)
 
     def __array__(self, dtype=None, copy=None):
         return self.arr if dtype is None else self.arr.astype(dtype, copy=False)
+
+    @property
+    def owners(self):
+        return [self.table[c] for c in self.codes.tolist()]
 
 
 def record_segments(owners, keep, x, y, suffix, colour, width):

@@ -153,7 +153,15 @@ def visible(items, table):
     """The linkgeom Items a view with `table` shows (all of them when the view has no table)."""
     if table is None:
         return items
-    return [i for i in items if shown(i.phase, table)]
+    seen = {}  # {phases: shown}: a model's elements share a handful
+    out = []
+    for i in items:
+        ok = seen.get(i.phase)
+        if ok is None:
+            ok = seen[i.phase] = shown(i.phase, table)
+        if ok:
+            out.append(i)
+    return out
 
 
 def shown(phases, table):

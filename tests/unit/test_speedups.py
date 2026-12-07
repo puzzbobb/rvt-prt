@@ -1,7 +1,8 @@
 """Unit tests for what makes prints faster without changing them: pages joined (pdf.joined_bytes),
 no trim where nothing was decoded (memory.forget), symbols decoded in helper processes
-(savedgraphics._symbols)."""
+(savedgraphics._symbols), kept linework and its strokes."""
 import multiprocessing
+import pickle
 
 import numpy as np
 import pytest
@@ -76,12 +77,47 @@ def test_kept_linework_reads_back_as_it_was_worked_out(tmp_path):
     f = tmp_path / "view.pkl"
     viewlines.write(f, res)
     back = viewlines.read(f)
-    assert isinstance(back[0], linkgeom._Owned) and np.array_equal(np.asarray(back[0]), np.asarray(cuts))
+    assert isinstance(back[0], viewlines.Lines) and np.array_equal(np.asarray(back[0]), np.asarray(cuts))
     assert back[0].owners == [(7, "Door", -2000023), (8, "", -2000011)] and back[0].styles == [11, None]
     assert len(back[1]) == 0 and back[1].owners == []
     assert back[2][0][0] == "Concrete" and back[2][0][1].equals(box(0, 0, 1, 1))
     assert list(back[3]) == [(1.0, 0.0, 0.0)] and len(back[3][(1.0, 0.0, 0.0)]) == 2
     assert viewlines.read(tmp_path / "absent.pkl") is None
+    f.write_bytes(pickle.dumps((("owned", None, [], []),) * 2 + ([], {}, ("plain", []))))
+    assert viewlines.read(f) is None  # an earlier layout is worked out again
+
+
+def test_strokes_formatted_together_are_each_as_formatted_alone():
+    from rvt_prt.render import primitives
+    rng = np.random.default_rng(3)
+    strokes = [(rng.uniform(-500, 500, (n, 2)), rng.uniform(-500, 500, (n, 2)), (0.5, 0.0, 1.0), w, cap, dashes)
+               for n, w, cap, dashes in ((3, 0.25, 1, None), (0, 1.0, 1, None), (5, 0.5, 0, "3 2"), (2, 0.7, 1, (4.0, 2.0)))]
+    alone = []
+    for x, y, colour, width, cap, dashes in strokes:
+        primitives.stroke_segments(None, x, y, colour, width, cap, dashes, out=alone)
+    assert primitives.stroke_ops(strokes) == "".join(alone) and alone[0].count(" l\n") == 3
+    assert primitives.stroke_ops([strokes[1]]) == ""
+
+
+def test_lines_by_pen_keep_each_element_and_pen_in_id_order(monkeypatch):
+    from rvt_prt.geometry import linkgeom
+    from rvt_prt.render import linework, state, viewlines
+    from rvt_prt.model import pens
+    monkeypatch.setattr(state, "PEN_PATH", "host.rvt")
+    monkeypatch.setattr(pens, "category_width_pt", lambda path, cat, kind, scale: {-1: 0.5, -2: 0.25}.get(cat))
+    monkeypatch.setattr(pens, "category_dashes", lambda path: {})
+    segs = linkgeom._Owned()
+    for k, (owner, style) in enumerate([((9, "", -1), None), ((4, "", -2), None), ((9, "", -2), None), ((4, "", -2), None),
+                                        ((9, "", -1), None), (None, None), ((4, "", -2), 7)]):
+        linkgeom._Owned.owner, linkgeom._Owned.style = owner, style
+        segs.append(np.full((2, 2), float(k)))
+    linkgeom._Owned.owner = linkgeom._Owned.style = None
+    for given in (segs, viewlines.coded(segs)):
+        got = linework._by_pen(given, pens.PROJECTION, 96, 0.1, colour=(0.0, 0.0, 0.0))
+        assert [(int(s.arr[0, 0, 0]), len(s), w) for s, w, _c, _d in got] == [
+            (5, 1, 0.1), (1, 3, 0.25), (0, 2, 0.5), (2, 1, 0.25)]
+        assert [s.arr[:, 0, 0].tolist() for s, *_ in got] == [[5.0], [1.0, 3.0, 6.0], [0.0, 4.0], [2.0]]
+        assert got[1][0].owners == [(4, "", -2)] * 3
 
 
 def test_a_sheet_is_allowed_what_it_grew_by_last_time_or_a_heavy_sheets_share():

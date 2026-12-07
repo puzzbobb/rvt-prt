@@ -35,22 +35,39 @@ def stroke_segments(page, x, y, colour, width, cap=1, dashes=None, out=None):
     of raw path operators: a Shape's draw_line costs about 0.15 ms a segment, this a few
     microseconds. With `out` (a list), the operators are added to it instead, for one
     pdf.stroke_raw of many strokes (each call adds a content stream to the page)."""
-    if not len(x):
+    ops = stroke_ops([(x, y, colour, width, cap, dashes)])
+    if not ops:
         return
-    if isinstance(dashes, tuple):  # a line pattern (pens.line_patterns): explicit dashes, butt ends
-        x, y = fitted_dashes(np.asarray(x, float), np.asarray(y, float), dashes)
-        dashes, cap = None, 0
-        if not len(x):
-            return
-    xy = np.stack([x[:, 0], y[:, 0], x[:, 1], y[:, 1]], 1).ravel().tolist()
-    body = ("%.3f %.3f m %.3f %.3f l\n" * len(x)) % tuple(xy)  # one format for all: 40% less than one each
-    dash_cmd = f"[{dashes}] 0 d" if dashes else "[] 0 d"
-    head = f"q {width:g} w {cap} J {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n"
-    ops = head + body + "S Q\n"
     if out is not None:
         out.append(ops)
     else:
         pdf.stroke_raw(page, ops)
+
+
+_SEGMENT = "%.3f %.3f m %.3f %.3f l\n"
+
+
+def stroke_ops(strokes):
+    """The path operators of `strokes` [(x, y, colour, width, cap, dashes)], each as
+    stroke_segments draws it, in order: all of them formatted at once (a plan's thousands of
+    strokes, an element and pen each, cost more called one by one than their numbers)."""
+    fmt, nums = [], []
+    for x, y, colour, width, cap, dashes in strokes:
+        if not len(x):
+            continue
+        if isinstance(dashes, tuple):  # a line pattern (pens.line_patterns): explicit dashes, butt ends
+            x, y = fitted_dashes(np.asarray(x, float), np.asarray(y, float), dashes)
+            dashes, cap = None, 0
+            if not len(x):
+                continue
+        dash_cmd = f"[{dashes}] 0 d" if dashes else "[] 0 d"
+        head = f"q {width:g} w {cap} J {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n"
+        fmt.append(head.replace("%", "%%") + _SEGMENT * len(x) + "S Q\n")
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        nums.append(np.stack([x[:, 0], y[:, 0], x[:, 1], y[:, 1]], 1).ravel())
+    if not fmt:
+        return ""
+    return "".join(fmt) % tuple(np.concatenate(nums).tolist())
 
 
 def _joined_runs(x, y, tol=0.01):

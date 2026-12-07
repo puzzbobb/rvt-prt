@@ -9,7 +9,8 @@ is over half of the time a heavy plan sheet takes to draw, so it is kept, in
   changes, the folder is a new one and the old ones are removed;
 - the key names the model, its placement and the view's parameters.
 
-Segment lists are kept as one array each with their owners and styles (linkgeom._Owned).
+Segment lists (linkgeom._Owned) are kept as one array each, with their owners and styles as
+codes (Lines).
 """
 import hashlib
 import os
@@ -66,23 +67,70 @@ def folder():
     return _FOLDER[gen]
 
 
+class Lines:
+    """Segments as kept: (N, 2, 2) `arr`, and each one's owner and graphics style (as
+    linkgeom._Owned's `.owners`, `.styles`) as codes into tables of the distinct ones, so that
+    reading them back makes no Python object a segment."""
+    __slots__ = ("arr", "owner_codes", "owner_table", "style_codes", "style_table")
+
+    def __init__(self, arr, owner_codes, owner_table, style_codes, style_table):
+        self.arr, self.owner_codes, self.owner_table = arr, owner_codes, owner_table
+        self.style_codes, self.style_table = style_codes, style_table
+
+    def __len__(self):
+        return len(self.arr)
+
+    def __iter__(self):
+        return iter(self.arr)
+
+    def __array__(self, dtype=None, copy=None):
+        return self.arr if dtype is None else self.arr.astype(dtype, copy=False)
+
+    @property
+    def owners(self):
+        return [self.owner_table[c] for c in self.owner_codes.tolist()]
+
+    @property
+    def styles(self):
+        return [self.style_table[c] for c in self.style_codes.tolist()]
+
+
+def _codes(values):
+    """(codes, table): `values` as indices into the list of the distinct ones, first met first."""
+    index, codes = {}, []
+    for v in values:
+        c = index.get(v)
+        if c is None:
+            c = index[v] = len(index)
+        codes.append(c)
+    return np.asarray(codes, np.int64), list(index)
+
+
+def coded(segs):
+    """`segs` (a linkgeom._Owned or Lines) as Lines."""
+    if isinstance(segs, Lines):
+        return segs
+    n = len(segs)
+    arr = np.asarray(segs, dtype=np.float64).reshape(n, 2, 2) if n else np.zeros((0, 2, 2))
+    oc, ot = _codes(getattr(segs, "owners", None) or [None] * n)
+    sc, st = _codes(getattr(segs, "styles", None) or [None] * n)
+    return Lines(arr, oc, ot, sc, st)
+
+
 def _pack(segs):
     from ..geometry import linkgeom
-    if isinstance(segs, linkgeom._Owned):
-        return ("owned", np.asarray(segs, dtype=np.float64) if len(segs) else None, segs.owners, segs.styles)
+    if isinstance(segs, (linkgeom._Owned, Lines)):
+        c = coded(segs)
+        return ("lines", c.arr, c.owner_codes, c.owner_table, c.style_codes, c.style_table)
     return ("plain", segs)
 
 
 def _unpack(packed):
-    from ..geometry import linkgeom
-    if packed[0] != "owned":
+    if packed[0] == "plain":
         return packed[1]
-    _kind, arr, owners, styles = packed
-    out = linkgeom._Owned()
-    if arr is not None:
-        list.extend(out, arr)
-    out.owners, out.styles = owners, styles
-    return out
+    if packed[0] != "lines":
+        raise ValueError(packed[0])  # an earlier layout: worked out again (read)
+    return Lines(*packed[1:])
 
 
 def pack(res):

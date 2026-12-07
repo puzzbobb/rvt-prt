@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 9 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 8.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -25,8 +25,8 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
-Where the time goes on a warm print of Snowdon HVAC: 26 s of drawing over 4 cores, the heaviest
-sheets (plans) about 2 s each, then 1 s joining the pages. In sections and elevations of a whole
+Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
+sheets (plans) under 2 s each, then 1 s joining the pages. In sections and elevations of a whole
 building, removing hidden lines is the largest part.
 
 ## What makes it fast
@@ -100,6 +100,13 @@ building, removing hidden lines is the largest part.
   (`<model>.image_<hash>.pkl`, by the image's bytes), and later prints place them as they are
   (2026-12-07: Snowdon's M001, four 2550 x 3300 images, 2.0 s to 0.9 s; a reprint 9.1–9.2 s to
   8.8–8.9 s; the pages the same to the pixel).
+- **Kept linework sorted by pen per element, not per segment.** A view's kept linework is read
+  back as one array, each segment's element and graphics style a code into a table of the
+  distinct ones, so a plan's million segments are sorted into strokes (element by element, a
+  stroke per pen) by working out the pen of each of its few thousand element and style pairs,
+  and all of a view's strokes are formatted in one operation (2026-12-07: sorting 2.4 s to 0.4 s
+  of sheet time, drawing 23 s to 21 s; a reprint 8.8–8.9 s to 8.2–8.5 s; the page's operators
+  identical).
 - **Meshing in Rust.** Element meshes come from rvt-rs, compiled into the extension and run
   in-process on a thread that releases Python's lock.
 
@@ -193,7 +200,8 @@ sheets started by what they need, then 16.8 s with saved graphics read as joined
 rvt-rs 0.28.0 (2026-12-07) 13.4 to 14.3 s, then 10.7 to 10.9 s with each view's linework
 drawn in few calls, 10.2 to 10.4 s with pages compressed at a lower effort,
 9.8 to 9.9 s with a 3D view drawn as one content stream, 9.1 to 9.2 s with cut
-patterns clipped by scanline, and 8.8 to 8.9 s with images deflated once. Its
+patterns clipped by scanline, 8.8 to 8.9 s with images deflated once, and 8.2 to 8.5 s with linework sorted by pen per
+element. Its
 peak in the printing process fell from 1.2 GB to 0.67 GB. A first print takes 6 to 11 s more
 since elements demolished before the last phase are meshed too (one more export of Snowdon's
 Facades link).
