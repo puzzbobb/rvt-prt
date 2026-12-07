@@ -18,6 +18,11 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.25.0). Snowdon's 7 models mesh to the same elements,
+  triangles, boxes and volumes; 77 pile caps and round footings of the Structural link are now
+  exported as IfcSlab rather than IfcFooting, which changes no page (rvt-prt draws them from
+  their families, as Structural Foundations). `native/NOTICE-rvt-rs` follows rvt-rs's NOTICE.
+  `bench/rvtrs.md` has the comparison.
 - rvt-rs 0.25.0 (`rvt = "=0.25.0"`, from 0.24.0). Snowdon's 7 models mesh to the same elements,
   triangles, boxes and volumes; 17 stair landings of the Architectural link now carry their
   family name (Non-Monolithic Landing). `bench/rvtrs.md` has the comparison.

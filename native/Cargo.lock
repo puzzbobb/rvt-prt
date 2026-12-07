@@ -495,9 +495,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rvt"
-version = "0.25.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a18cb00c2c0aa08705612bd7253ed8ba51679bb61be2124d0fe9f07dda0caf99"
+checksum = "9902409ba9ae51cb2bb79477652abcae342a92503ea036b4f62453abf7e497fe"
 dependencies = [
  "anyhow",
  "cfb",
