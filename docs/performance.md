@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 17 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 11 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -25,8 +25,9 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
-Where the time goes on a warm print: the three or four heaviest plans take 11 to 12 s each and
-bound the whole print, since sheets are drawn in parallel. In sections and elevations of a whole
+Where the time goes on a warm print of Snowdon HVAC: 28 s of drawing over 4 cores, the heaviest
+sheets 2 to 3.5 s each (the cover sheet, with its images and text, now the longest), then 1 s
+joining the pages. In sections and elevations of a whole
 building, removing hidden lines is the largest part.
 
 ## What makes it fast
@@ -75,6 +76,15 @@ building, removing hidden lines is the largest part.
   It is the longest single job of a cold print. By itself, Snowdon Architectural's went from
   33 s to 16 s in four processes. On four cores it is not used: they are all busy with the
   other models, and it made nothing faster.
+- **A view's linework drawn in few calls.** A plan's lines, one stroke per element and pen (as
+  Revit's PDF draws them), are clipped to the crop in one go and written to the page as one
+  content stream, not 19,000 clips and streams of a few dozen lines each over Snowdon's 18
+  sheets; a cut pattern's lines are clipped to their region in one call per pattern grid. The
+  pages are the same to the pixel; the PDF is 12% smaller, having fewer streams (2026-12-07:
+  drawing 37 s to 28 s of sheet time, a reprint 13.4–14.3 s to 10.7–10.9 s, the printing
+  process's peak 660 to 620 MB). Drawing consecutive elements in one pen as one stroke was tried
+  and dropped: thin grey lines that overlap within one path print lighter, and M106's
+  ink recall fell 0.8 points.
 - **Meshing in Rust.** Element meshes come from rvt-rs, compiled into the extension and run
   in-process on a thread that releases Python's lock.
 
@@ -164,7 +174,9 @@ sections and per-sheet memory caps (2026-10-18), 32 s (2026-10-24), and 28 s now
 With rvt-rs v0.23.0 (2026-11-14), which meshes round ducts round (Snowdon HVAC: 31,000
 triangles to 115,000): 38 s warm, then 30 s with pages finished in their sheets' processes and
 no housekeeping on a warm print, then 17 to 18 s with each plan view's linework kept and the
-sheets started by what they need, then 16.8 s with saved graphics read as joined arrays. Its
+sheets started by what they need, then 16.8 s with saved graphics read as joined arrays; with
+rvt-rs 0.28.0 (2026-12-07) 13.4 to 14.3 s, then 10.7 to 10.9 s with each view's linework
+drawn in few calls. Its
 peak in the printing process fell from 1.2 GB to 0.67 GB. A first print takes 6 to 11 s more
 since elements demolished before the last phase are meshed too (one more export of Snowdon's
 Facades link).

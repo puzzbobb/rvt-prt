@@ -60,13 +60,16 @@ def material_cut_patterns(rf, path):
 
 def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):
     """(dashes [(p, q)], dots [p]) of `grids` clipped to the shapely polygon `poly`, all in the
-    polygon's units; the pattern's origin at `anchor`, its lengths times `scale`."""
-    from shapely.geometry import LineString
+    polygon's units; the pattern's origin at `anchor`, its lengths times `scale`. A grid's lines
+    are clipped to the polygon in one call (Snowdon's 18 sheets: 133k lines, 9.8 s one by one)."""
+    import numpy as np
+    import shapely
     dashes, dots = [], []
     if poly.is_empty:
         return dashes, dots
     x0, y0, x1, y1 = poly.bounds
     corners = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)]
+    shapely.prepare(poly)
     for g in grids:
         d = (math.cos(g.angle), math.sin(g.angle))
         n = (-d[1], d[0])
@@ -76,38 +79,42 @@ def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):
         o = (anchor[0] + g.origin[0] * scale, anchor[1] + g.origin[1] * scale)
         ks = [((c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1]) / off for c in corners]
         period = sum(g.segments) * scale
+        bases, ends = [], []
         for k in range(math.floor(min(ks)), math.ceil(max(ks)) + 1):
             base = (o[0] + k * (sh * d[0] + off * n[0]), o[1] + k * (sh * d[1] + off * n[1]))
             ts = [(c[0] - base[0]) * d[0] + (c[1] - base[1]) * d[1] for c in corners]
             t0, t1 = min(ts), max(ts)
-            line = LineString([(base[0] + t0 * d[0], base[1] + t0 * d[1]), (base[0] + t1 * d[0], base[1] + t1 * d[1])])
-            inside = line.intersection(poly)
-            if inside.is_empty:
+            bases.append(base)
+            ends.append(((base[0] + t0 * d[0], base[1] + t0 * d[1]), (base[0] + t1 * d[0], base[1] + t1 * d[1])))
+        if not ends:
+            continue
+        inside = shapely.intersection(shapely.linestrings(np.array(ends)), poly)
+        parts, line_of = shapely.get_parts(inside, return_index=True)
+        is_line = (shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)  # points where a line only touches left out
+        parts, line_of = parts[is_line], line_of[is_line]
+        xy, part_of = shapely.get_coordinates(parts, return_index=True)
+        first = np.searchsorted(part_of, np.arange(len(parts)))
+        last = np.searchsorted(part_of, np.arange(len(parts)), side="right") - 1
+        for base, (ax, ay), (bx, by) in zip([bases[i] for i in line_of.tolist()], xy[first].tolist(), xy[last].tolist()):
+            ta = (ax - base[0]) * d[0] + (ay - base[1]) * d[1]
+            tb = (bx - base[0]) * d[0] + (by - base[1]) * d[1]
+            ta, tb = min(ta, tb), max(ta, tb)
+            if not g.segments or period <= 0:
+                dashes.append(((base[0] + ta * d[0], base[1] + ta * d[1]), (base[0] + tb * d[0], base[1] + tb * d[1])))
                 continue
-            parts = getattr(inside, "geoms", [inside])
-            for part in parts:
-                if part.geom_type != "LineString":
-                    continue
-                (ax, ay), (bx, by) = part.coords[0], part.coords[-1]
-                ta = (ax - base[0]) * d[0] + (ay - base[1]) * d[1]
-                tb = (bx - base[0]) * d[0] + (by - base[1]) * d[1]
-                ta, tb = min(ta, tb), max(ta, tb)
-                if not g.segments or period <= 0:
-                    dashes.append(((base[0] + ta * d[0], base[1] + ta * d[1]), (base[0] + tb * d[0], base[1] + tb * d[1])))
-                    continue
-                t = math.floor(ta / period) * period
-                while t < tb:
-                    s = t
-                    for i, seg in enumerate(g.segments):
-                        seg *= scale
-                        if i % 2 == 0:
-                            a, e = max(s, ta), min(s + seg, tb)
-                            if seg == 0 and ta <= s <= tb:
-                                dots.append((base[0] + s * d[0], base[1] + s * d[1]))
-                            elif e > a:
-                                dashes.append(((base[0] + a * d[0], base[1] + a * d[1]), (base[0] + e * d[0], base[1] + e * d[1])))
-                        s += seg
-                    t += period
+            t = math.floor(ta / period) * period
+            while t < tb:
+                s = t
+                for i, seg in enumerate(g.segments):
+                    seg *= scale
+                    if i % 2 == 0:
+                        a, e = max(s, ta), min(s + seg, tb)
+                        if seg == 0 and ta <= s <= tb:
+                            dots.append((base[0] + s * d[0], base[1] + s * d[1]))
+                        elif e > a:
+                            dashes.append(((base[0] + a * d[0], base[1] + a * d[1]), (base[0] + e * d[0], base[1] + e * d[1])))
+                    s += seg
+                t += period
     return dashes, dots
 
 

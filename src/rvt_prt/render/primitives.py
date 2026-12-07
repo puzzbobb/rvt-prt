@@ -30,10 +30,11 @@ def _clip_to_rect(x, y, rect):
     return ok, cx, cy
 
 
-def stroke_segments(page, x, y, colour, width, cap=1, dashes=None):
+def stroke_segments(page, x, y, colour, width, cap=1, dashes=None, out=None):
     """Stroke N line segments given by (N, 2) PDF-space x, y (points, y up) as one content stream
     of raw path operators: a Shape's draw_line costs about 0.15 ms a segment, this a few
-    microseconds."""
+    microseconds. With `out` (a list), the operators are added to it instead, for one
+    pdf.stroke_raw of many strokes (each call adds a content stream to the page)."""
     if not len(x):
         return
     if isinstance(dashes, tuple):  # a line pattern (pens.line_patterns): explicit dashes, butt ends
@@ -41,10 +42,15 @@ def stroke_segments(page, x, y, colour, width, cap=1, dashes=None):
         dashes, cap = None, 0
         if not len(x):
             return
-    body = "\n".join(f"{a:.3f} {c:.3f} m {b:.3f} {d:.3f} l" for (a, b), (c, d) in zip(x.tolist(), y.tolist()))
+    xy = np.stack([x[:, 0], y[:, 0], x[:, 1], y[:, 1]], 1).ravel().tolist()
+    body = ("%.3f %.3f m %.3f %.3f l\n" * len(x)) % tuple(xy)  # one format for all: 40% less than one each
     dash_cmd = f"[{dashes}] 0 d" if dashes else "[] 0 d"
     head = f"q {width:g} w {cap} J {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n"
-    pdf.stroke_raw(page, head + body + "\nS Q\n")
+    ops = head + body + "S Q\n"
+    if out is not None:
+        out.append(ops)
+    else:
+        pdf.stroke_raw(page, ops)
 
 
 def _joined_runs(x, y, tol=0.01):

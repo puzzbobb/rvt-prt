@@ -201,7 +201,7 @@ def draw_links(page, v, link_items):
     oy = v.offset[1] - v.scale * (o[0] * by[0] + o[1] * by[1])
     to_paper = [a, c, b_, d, ox, oy]
     crop_paper = affine_transform(sbox(*v.crop), [v.scale, 0, 0, v.scale, v.offset[0], v.offset[1]])
-    n = 0
+    n, ops = 0, []
     for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
         # a ceiling plan's occluders the whole model's (plan_lines' occluder_items)
@@ -221,21 +221,14 @@ def draw_links(page, v, link_items):
         if dashed:
             layers.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
         layers += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
-        for layer_item in layers:
-            segs, width, colour, dashes, suffix = layer_item
-            if not len(segs):
-                continue
-            arr = np.asarray(segs, dtype=np.float64)  # (N, 2, 2) model XY
-            vx = (arr[:, :, 0] - o[0]) * bx[0] + (arr[:, :, 1] - o[1]) * bx[1]
-            vy = (arr[:, :, 0] - o[0]) * by[0] + (arr[:, :, 1] - o[1]) * by[1]
-            keep, vx, vy = _clip_to_rect(vx, vy, v.crop)
+        for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(layers, v.crop, (o, bx, by)):
             n += int(keep.sum())
             if state.RECORD is not None:
                 record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                                 suffix, colour, width)
                 continue
             stroke_segments(page, (v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT,
-                            colour, width, dashes=dashes)
+                            colour, width, dashes=dashes, out=ops)
         hx, hy = [], []
         for mats, area in regions:
             grids = cut_patterns.get(mats)
@@ -259,8 +252,30 @@ def draw_links(page, v, link_items):
             from ..formats.drawing import Prim
             state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "", grey, HATCH_PT))
         elif hx:
-            stroke_segments(page, np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT)
+            stroke_segments(page, np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT, out=ops)
+    if ops:
+        pdf.stroke_raw(page, "".join(ops))
     return n
+
+
+def _clipped(layers, crop, view=None):
+    """[(layer, keep, x, y)]: each layer's segments (layer[0], (N, 2, 2)) clipped to the crop,
+    as _clip_to_rect, in one clip for all (a plan's thousands of strokes, an element and pen
+    each, of a few dozen segments); `view` (origin, x axis, y axis) takes model XY to the view's
+    first."""
+    live = [(layer, np.asarray(layer[0], dtype=np.float64)) for layer in layers if len(layer[0])]
+    if not live:
+        return []
+    arr = np.concatenate([a for _layer, a in live])
+    if view is None:
+        x, y = arr[:, :, 0], arr[:, :, 1]
+    else:
+        o, bx, by = view
+        x = (arr[:, :, 0] - o[0]) * bx[0] + (arr[:, :, 1] - o[1]) * bx[1]
+        y = (arr[:, :, 0] - o[0]) * by[0] + (arr[:, :, 1] - o[1]) * by[1]
+    keep, x, y = _clip_to_rect(x, y, crop)
+    at = np.cumsum([len(a) for _layer, a in live])[:-1]
+    return list(zip([layer for layer, _a in live], np.split(keep, at), np.split(x, at), np.split(y, at)))
 
 
 _SECTION_LINES = {}  # {draw_section key: sections.lines result}: the last few sections drawn
@@ -296,19 +311,17 @@ def draw_section(page, v, link_items):
     source = getattr(getattr(link_items[0][2], "saved", None), "path", None)  # the host's (sections draw the first source)
     layers = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
     layers += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
-    n = 0
-    for segs, width, colour, dashes, suffix in layers:
-        if not len(segs):
-            continue
-        arr = np.asarray(segs, dtype=np.float64)  # (N, 2, 2) view feet
-        keep, vx, vy = _clip_to_rect(arr[:, :, 0], arr[:, :, 1], v.crop)
+    n, ops = 0, []
+    for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(layers, v.crop):  # view feet
         n += int(keep.sum())
         if state.RECORD is not None:
             record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                             suffix, colour, width)
             continue
         stroke_segments(page, (v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width,
-                        dashes=dashes)
+                        dashes=dashes, out=ops)
+    if ops:
+        pdf.stroke_raw(page, "".join(ops))
     return n
 
 
@@ -320,7 +333,6 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
     element's category's pen from the model's Object Styles, cut or projection, at the view's
     scale (links By Host View take the host's), `fallback` where none. `colour` is the source's
     pen colour: a halftone link keeps its grey."""
-    from ..geometry import linkgeom
     if not len(segs) or state.PEN_PATH is None:
         return [(segs, fallback, colour, None)]
     by_style = source is not None and colour == (0.0, 0.0, 0.0)
@@ -329,9 +341,9 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
     cat_rgb = pens.category_colours(state.PEN_PATH) if by_style else {}
     style_dash = pens.style_dashes(source) if source is not None else {}
     cat_dash = pens.category_dashes(state.PEN_PATH)
-    groups, look = {}, {}
+    groups, look, gid = {}, {}, []
     styles = getattr(segs, "styles", None) or [None] * len(segs)
-    for s, owner, style in zip(segs, segs.owners, styles):
+    for owner, style in zip(segs.owners, styles):
         cat = owner[2] if owner else 0
         key = (cat, style)
         hit = look.get(key)
@@ -350,13 +362,42 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
         gkey = ((owner[0] if owner and owner[0] is not None else -1),) + hit
         g = groups.get(gkey)
         if g is None:
-            g = groups[gkey] = linkgeom._Owned()
-        linkgeom._Owned.owner, linkgeom._Owned.style = owner, style
-        g.append(s)
-    linkgeom._Owned.style = None
+            g = groups[gkey] = len(groups)
+        gid.append(g)
     # element by element, in id order, as Revit's PDF draws them (test02: the window's frame lines,
-    # then its trim's over them)
-    return [(g, w, c, d) for (_e, w, c, d), g in sorted(groups.items(), key=lambda kv: kv[0][0])]
+    # then its trim's over them); an element's pens in the order first met, its segments in theirs
+    keys = list(groups)
+    order = sorted(range(len(keys)), key=lambda g: keys[g][0])
+    rank = np.empty(len(keys), np.int64)
+    rank[order] = np.arange(len(keys))
+    seg_rank = rank[np.asarray(gid, np.int64)]
+    idx = np.argsort(seg_rank, kind="stable")
+    arr = np.asarray(segs, dtype=np.float64)
+    owners = segs.owners
+    # one stroke per element and pen, as before: merging an element's lines with the next's in
+    # the same pen drew the same lines but less ink where thin grey lines overlap (one path's
+    # coverage is not summed), M106's recall 94.5 -> 93.7
+    bounds = np.searchsorted(seg_rank[idx], np.arange(len(keys) + 1)).tolist()
+    out = []
+    for r, g in enumerate(order):
+        _e, w, c, d = keys[g]
+        take = idx[bounds[r]:bounds[r + 1]]
+        out.append((_Segs(arr[take], [owners[i] for i in take.tolist()]), w, c, d))
+    return out
+
+
+class _Segs:
+    """(N, 2, 2) segments with each one's owner (`.owners`, as _Owned's)."""
+    __slots__ = ("arr", "owners")
+
+    def __init__(self, arr, owners):
+        self.arr, self.owners = arr, owners
+
+    def __len__(self):
+        return len(self.arr)
+
+    def __array__(self, dtype=None, copy=None):
+        return self.arr if dtype is None else self.arr.astype(dtype, copy=False)
 
 
 def record_segments(owners, keep, x, y, suffix, colour, width):
