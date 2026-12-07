@@ -1,5 +1,6 @@
 //! rvt-prt's native extension, `rvt_prt._native`: rvt-rs's IFC export in-process, in place of
-//! the `rvt-ifc` binary. Each call releases the GIL while rvt-rs works.
+//! the `rvt-ifc` binary. Each call releases the GIL while rvt-rs works. And element record bodies
+//! read as object graphs (objgraph.rs), for the Python decoders.
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
@@ -9,6 +10,7 @@ use rvt::walker::WalkerLimits;
 
 mod ifc_names;
 mod mesh;
+mod objgraph;
 
 /// The Revit releases whose element records (and so geometry) rvt-rs reads.
 const GEOMETRY_RELEASES: std::ops::RangeInclusive<u32> = 2014..=2027;
@@ -165,6 +167,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(export_ifc, m)?)?;
     m.add_function(wrap_pyfunction!(capabilities, m)?)?;
     m.add_function(wrap_pyfunction!(element_meshes, m)?)?;
+    m.add_class::<objgraph::GraphReader>()?;
     m.add(
         "GEOMETRY_RELEASES",
         (*GEOMETRY_RELEASES.start(), *GEOMETRY_RELEASES.end()),

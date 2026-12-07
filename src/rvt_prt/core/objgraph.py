@@ -71,6 +71,8 @@ class Decoder:
         self.plans = {}
         self.compiled = {}
         self.names = {}  # {class tag: its name, None for one the catalog lacks (graph)}
+        self.fields = {}  # {class tag: [(key, field descriptor, owning class name)]} (plan)
+        self.native = _native_reader(self)  # the Rust reader of graph(), where the extension has it
 
     def plan(self, tag):
         p = self.plans.get(tag)
@@ -89,7 +91,7 @@ class Decoder:
                 for f in c.fields:
                     if not f.flags & 2:
                         counts[f.name] = counts.get(f.name, 0) + 1
-            p = []
+            p, fs = [], []
             for c in reversed(lineage):
                 for f in c.fields:
                     if f.flags & 2:
@@ -100,7 +102,9 @@ class Decoder:
                     if c.name == "VarSketchObj" and f.name == "m_params" and f.base == 14 and f.modifier == 0x54:
                         f = type(f)(f.name, f.raw, f.base, 0x51, f.flags, f.array_count, f.references, f.nested)
                     p.append((key, self.reader(f, c.name)))
+                    fs.append((key, f, c.name))
             self.plans[tag] = p
+            self.fields[tag] = fs
         return p
 
     def reader(self, f, owner=""):
@@ -194,6 +198,52 @@ class Decoder:
         raise ValueError(f"unsupported field {f.name}: base {base} modifier {mod:#x}")
 
     _SCALAR = {1: "?", 2: "B", 3: "h", 4: "i", 5: "I", 6: "f", 7: "d", 11: "q"}
+
+    def op(self, f, owner=""):
+        """Field descriptor f as the Rust reader's op (native/src/objgraph.rs): what reader(f) reads,
+        told as data. Keep the two in step."""
+        base, mod = f.base, f.modifier
+        if owner == "ClassDefinitionRef" and f.name == "m_ref" and base == 10 and mod == 0:
+            return ("cdr",)
+        if owner == "ESEntity" and f.name == "m_blob" and base == 14 and mod == 1:
+            return ("es",)
+        if base == 14 and 1 <= mod <= 3:
+            return ("x",) if mod == 3 else ("p",)
+        if base == 8 and mod == 0x60:
+            return ("t",)
+        if mod in (0x10, 0x11, 0x12, 0x13, 0x50, 0x51, 0x52, 0x53):
+            fixed = mod < 0x50
+            if mod & 0xF == 0 and base in self._SCALAR:
+                return ("sf", self._SCALAR[base], f.array_count) if fixed else ("sv", self._SCALAR[base])
+            if fixed and not isinstance(f.array_count, int):
+                return ("bad",)
+            item = type(f)(f.name, f.raw, base, mod & 0xF, f.flags, None, f.references, f.nested)
+            return ("a", f.array_count if fixed else None, self.op(item, owner))
+        if mod == 0:
+            if base in self._SCALAR:
+                return ("s", self._SCALAR[base])
+            if base == 9:
+                return ("g",)
+            if base == 13:
+                return self.op(f.nested, owner)
+            if base == 14:
+                return ("c", f.references[0])
+        raise ValueError(f"unsupported field {f.name}: base {base} modifier {mod:#x}")
+
+    def native_plan(self, tag):
+        """[(key, op)] of class `tag`'s fields, for the Rust reader: compiled first, as the Python
+        reader compiles it, so that a class (or an inline class of it) that does not compile fails
+        where it fails there."""
+        self.compiled.get(tag) or self._compile(tag)
+        return [(key, self.op(f, owner)) for key, f, owner in self.fields[tag]]
+
+    def name(self, tag):
+        """Class `tag`'s name, or None where the catalog lacks it (and for ES_ENTITY)."""
+        name = self.names.get(tag, False)
+        if name is False:
+            c = self.reg.cls(tag) if tag != ES_ENTITY else None
+            name = self.names[tag] = c.name if c is not None else None
+        return name
 
     def read_class(self, st, tag, pos):
         fn = self.compiled.get(tag)
@@ -309,6 +359,11 @@ class Decoder:
         (a count or an offset past its end, a class that cannot be compiled) is a ValueError,
         whatever reading it ran into."""
         try:
+            if self.native is not None and type(body) is bytes:
+                objects, edges, partial = self.native.graph(body)
+                g = Graph(objects, edges)
+                g.partial = partial
+                return g
             return self._graph(body)
         except ValueError:
             raise
@@ -356,6 +411,19 @@ class Decoder:
         g = Graph(objects, edges)
         g.partial = partial
         return g
+
+
+def _native_reader(dec):
+    """The extension's GraphReader for Decoder `dec`, or None without it (RVT_PRT_PY_GRAPH=1: the
+    Python reader, as the reference)."""
+    import os
+    if os.environ.get("RVT_PRT_PY_GRAPH"):
+        return None
+    try:
+        from .. import _native  # type: ignore[attr-defined]
+        return _native.GraphReader(dec.native_plan, dec.name, Ptr, Obj)
+    except (ImportError, AttributeError):
+        return None
 
 
 class _State:

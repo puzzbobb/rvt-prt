@@ -18,7 +18,8 @@ linked models, and a cache folder. A few environment variables change where it l
 Three more, `RVT_PRT_CORPUS`, `RVT_PRT_CMP` and `RVT_PRT_BENCH_RECORD`, are read only by the
 benchmark tools in `rvt_prt.metrics` (a folder of test files, a working folder for comparing
 rvt-rs builds, and `1` to log a print in a clone to the committed `bench/prints.jsonl` rather than
-the untracked `bench/prints.local.jsonl`).
+the untracked `bench/prints.local.jsonl`). `RVT_PRT_PY_GRAPH=1` reads element records with the
+Python reader rather than the extension's, the reference it is tested against.
 
 ## Fonts
 

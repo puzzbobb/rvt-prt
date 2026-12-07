@@ -75,7 +75,7 @@ What you have after that:
 | Path | What it is |
 |---|---|
 | `src/rvt_prt/` | The package. [How it works](docs/how-it-works.md) maps it |
-| `native/src/` | The Rust extension that calls rvt-rs |
+| `native/src/` | The Rust extension: rvt-rs's export and meshes, and the element-record reader (`objgraph.rs`, which reads with the layouts `core/objgraph.py` compiles: keep `Decoder.op` in step with `Decoder.reader`) |
 | `native/Cargo.toml` | The extension's dependencies, rvt-rs among them: the `rvt` crate, pinned to one release (`rvt = "=0.28.0"`) |
 | `tests/unit/` | Tests on synthetic data |
 | `tests/integration/` | Tests on real models, skipped when the files are absent |

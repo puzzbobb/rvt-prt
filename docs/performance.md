@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 8.5 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 96 s | 8.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -109,6 +109,13 @@ building, removing hidden lines is the largest part.
   identical).
 - **Meshing in Rust.** Element meshes come from rvt-rs, compiled into the extension and run
   in-process on a thread that releases Python's lock.
+- **Element records read in Rust.** A record body's object graph (`objgraph.Decoder.graph`) is
+  read by the extension (`native/src/objgraph.rs`), with the class layouts Python compiles from
+  the file's schema, into the same objects the Python reader makes. Reading is about twice as
+  fast, and is then as fast as making those objects can be: `pickle.loads` makes them more
+  slowly. Every record of Snowdon's 7 models (1.19 million) reads the same with both
+  (2026-12-07: the models' caches on a first print 83 s to 74 s, the first print 104 s to 96 s;
+  the pages the same). `RVT_PRT_PY_GRAPH=1` reads with Python.
 
 ## Memory
 
