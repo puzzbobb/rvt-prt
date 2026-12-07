@@ -84,6 +84,42 @@ def stroke_raw(page, operators):
     pymupdf.TOOLS._insert_contents(page, operators.encode(), True)
 
 
+def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False):
+    """The content-stream operators of a Shape that draws each of `parts` (lists of (x, y), page
+    coordinates, y down) with draw_polyline and is finished with these arguments, as PyMuPDF
+    writes them (its points through MuPDF's single-precision transform, its numbers in MuPDF's
+    %g), for one stroke_raw of many: a Shape costs 0.5 ms (a 3D view's 2,800: 1.4 s)."""
+    import numpy as np
+    m = ~page.transformation_matrix
+    g = pymupdf.mupdf.fz_format_double
+    f32 = np.float32
+    out, last = [], None
+    for part in parts:
+        for i, (x, y) in enumerate(part):
+            if i == 0 and (x, y) == last:
+                continue
+            x32, y32 = f32(x), f32(y)  # fz_transform_point, in float
+            px = x32 * f32(m.a) + y32 * f32(m.c) + f32(m.e)
+            py = x32 * f32(m.b) + y32 * f32(m.d) + f32(m.f)
+            out.append(f"{g('%g', float(px))} {g('%g', float(py))} {'m' if i == 0 else 'l'}\n")
+        last = tuple(part[-1])
+    if not out:
+        return ""
+    body = "".join(out)
+    if width != 1 and width != 0:
+        body += g("%g", width) + " w\n"
+    if cap:
+        body = f"{cap} J\n" + body
+    if close:
+        body += "h\n"
+    colour = " ".join(g("%g", c) for c in color) + " RG " if color else ""
+    if fill is not None:
+        body += colour + " ".join(g("%g", c) for c in fill) + " rg " + ("B\n" if color else "f\n")
+    else:
+        body += colour + "S\n"
+    return "\nq\n" + body + "Q\n"
+
+
 _WRAPPED = set()
 _wrap_contents = pymupdf.Page.wrap_contents
 

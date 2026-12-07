@@ -40,9 +40,9 @@ def draw_model_3d(page, v, footprints):
             centre = tuple((lo[i] + hi[i]) / 2 for i in range(3))
             items.append((dot(centre, vd), fp, "box"))
     items.sort(key=lambda t: t[0])  # the view direction points to the viewer: far first
+    ops = []  # one content stream for the view (pdf.polyline_ops: what a Shape each wrote)
     for _depth, fp, kind in items:
         rgb = model2d.colour(fp)
-        shape = page.new_shape()
         if kind == "path":
             pts = [sheet(p) for p in fp.path3d]
             parts = [pts]
@@ -52,10 +52,8 @@ def draw_model_3d(page, v, footprints):
                          if g.geom_type == "LineString" and not g.is_empty]
                 if not parts:
                     continue
-            for part in parts:
-                shape.draw_polyline(part)
             w = max(fp.width * v.scale * PT, 0.6)
-            shape.finish(color=rgb, width=w, closePath=False, lineCap=1)
+            ops.append(pdf.polyline_ops(page, [[(q.x, q.y) for q in part] for part in parts], rgb, w, cap=1))
         else:
             lo, hi = fp.box3d
             corners = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
@@ -64,9 +62,9 @@ def draw_model_3d(page, v, footprints):
                 hull = hull.intersection(frame)
             if hull.geom_type != "Polygon" or hull.is_empty:
                 continue
-            shape.draw_polyline([pdf.Point(x, y) for x, y in hull.exterior.coords])
-            shape.finish(color=rgb, fill=(1, 1, 1), width=0.4, closePath=True)
-        shape.commit()
+            ops.append(pdf.polyline_ops(page, [list(hull.exterior.coords)], rgb, 0.4, fill=(1, 1, 1), close=True))
+    if ops:
+        pdf.stroke_raw(page, "".join(ops))
     return len(items)
 
 
