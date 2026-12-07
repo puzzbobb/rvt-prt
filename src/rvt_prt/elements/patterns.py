@@ -58,18 +58,33 @@ def material_cut_patterns(rf, path):
     return out
 
 
-def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):
-    """(dashes [(p, q)], dots [p]) of `grids` clipped to the shapely polygon `poly`, all in the
-    polygon's units; the pattern's origin at `anchor`, its lengths times `scale`. A grid's lines
-    are clipped to the polygon in one call (Snowdon's 18 sheets: 133k lines, 9.8 s one by one)."""
-    import numpy as np
+def _edges(poly):
+    """((E, 2), (E, 2)): the start and end of every ring edge of the polygons in `poly` (lines
+    or points beside them, as a clip can leave, are not hatched)."""
     import shapely
-    dashes, dots = [], []
-    if poly.is_empty:
-        return dashes, dots
+    polys = [p for p in shapely.get_parts(poly) if p.geom_type == "Polygon" and not p.is_empty]
+    if not polys:
+        return None, None
+    xy, ring = shapely.get_coordinates(shapely.get_rings(polys), return_index=True)
+    same = ring[1:] == ring[:-1]
+    return xy[:-1][same], xy[1:][same]
+
+
+def _spans(poly, grids, anchor, scale):
+    """Per grid, its lines' runs inside the polygon: (grid, line numbers k, direction d, normal n,
+    offset, shift, origin, rows into k, run starts, run ends), the runs along each line from its
+    base point. A scanline clip: each line crosses the edges whose ends lie on either side of
+    it (one end on the line counts as above it, so a line through a vertex crosses once or
+    twice, not in between), and the crossings, in order along the line, pair up inside / outside
+    (even-odd, holes included). Snowdon's 18 sheets: 133k lines, the same runs as GEOS's
+    intersection to 1e-14 ft, in 1.6 s against 3.7 s."""
+    import numpy as np
+    p0, p1 = _edges(poly)
+    out = []
+    if p0 is None:
+        return out
     x0, y0, x1, y1 = poly.bounds
     corners = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)]
-    shapely.prepare(poly)
     for g in grids:
         d = (math.cos(g.angle), math.sin(g.angle))
         n = (-d[1], d[0])
@@ -78,27 +93,41 @@ def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):
             continue
         o = (anchor[0] + g.origin[0] * scale, anchor[1] + g.origin[1] * scale)
         ks = [((c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1]) / off for c in corners]
-        period = sum(g.segments) * scale
-        bases, ends = [], []
-        for k in range(math.floor(min(ks)), math.ceil(max(ks)) + 1):
-            base = (o[0] + k * (sh * d[0] + off * n[0]), o[1] + k * (sh * d[1] + off * n[1]))
-            ts = [(c[0] - base[0]) * d[0] + (c[1] - base[1]) * d[1] for c in corners]
-            t0, t1 = min(ts), max(ts)
-            bases.append(base)
-            ends.append(((base[0] + t0 * d[0], base[1] + t0 * d[1]), (base[0] + t1 * d[0], base[1] + t1 * d[1])))
-        if not ends:
+        k = np.arange(math.floor(min(ks)), math.ceil(max(ks)) + 1)
+        if not len(k):
             continue
-        inside = shapely.intersection(shapely.linestrings(np.array(ends)), poly)
-        parts, line_of = shapely.get_parts(inside, return_index=True)
-        is_line = (shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)  # points where a line only touches left out
-        parts, line_of = parts[is_line], line_of[is_line]
-        xy, part_of = shapely.get_coordinates(parts, return_index=True)
-        first = np.searchsorted(part_of, np.arange(len(parts)))
-        last = np.searchsorted(part_of, np.arange(len(parts)), side="right") - 1
-        for base, (ax, ay), (bx, by) in zip([bases[i] for i in line_of.tolist()], xy[first].tolist(), xy[last].tolist()):
-            ta = (ax - base[0]) * d[0] + (ay - base[1]) * d[1]
-            tb = (bx - base[0]) * d[0] + (by - base[1]) * d[1]
-            ta, tb = min(ta, tb), max(ta, tb)
+        s0 = (p0[:, 0] - o[0]) * n[0] + (p0[:, 1] - o[1]) * n[1]
+        s1 = (p1[:, 0] - o[0]) * n[0] + (p1[:, 1] - o[1]) * n[1]
+        a0 = (p0[:, 0] - o[0]) * d[0] + (p0[:, 1] - o[1]) * d[1]
+        a1 = (p1[:, 0] - o[0]) * d[0] + (p1[:, 1] - o[1]) * d[1]
+        c = (k * off)[:, None]
+        cross = (np.minimum(s0, s1) <= c) & (c < np.maximum(s0, s1))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = a0 + (c - s0) / (s1 - s0) * (a1 - a0) - (k * sh)[:, None]
+        t = np.sort(np.where(cross, t, np.inf), axis=1)
+        m = cross.sum(1).max()
+        if not m:
+            continue
+        t = t[:, :m - m % 2]
+        ta, tb = t[:, 0::2], t[:, 1::2]
+        ok = np.isfinite(tb) & (tb > ta)
+        rows, cols = np.nonzero(ok)
+        out.append((g, k, d, n, off, sh, o, rows, ta[rows, cols], tb[rows, cols]))
+    return out
+
+
+def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):
+    """(dashes [(p, q)], dots [p]) of `grids` clipped to the shapely polygon `poly`, all in the
+    polygon's units; the pattern's origin at `anchor`, its lengths times `scale`."""
+    dashes, dots = [], []
+    if poly.is_empty:
+        return dashes, dots
+    for g, k, d, n, off, sh, o, rows, tas, tbs in _spans(poly, grids, anchor, scale):
+        period = sum(g.segments) * scale
+        kk = k.tolist()
+        for r, ta, tb in zip(rows.tolist(), tas.tolist(), tbs.tolist()):
+            kr = kk[r]
+            base = (o[0] + kr * (sh * d[0] + off * n[0]), o[1] + kr * (sh * d[1] + off * n[1]))
             if not g.segments or period <= 0:
                 dashes.append(((base[0] + ta * d[0], base[1] + ta * d[1]), (base[0] + tb * d[0], base[1] + tb * d[1])))
                 continue

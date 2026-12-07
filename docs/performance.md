@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 10 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 9 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -88,6 +88,10 @@ building, removing hidden lines is the largest part.
   (0.5 ms each); the same operators are now written directly, all of the view at once
   (2026-12-07: Snowdon's cover sheet M000, 2,800 elements, 3.4 s to 1.4 s; a reprint 10.2–10.4 s
   to 9.8–9.9 s; the page's operators identical).
+- **Cut patterns clipped by scanline.** A cut pattern's lines are clipped to their region with
+  arithmetic on the region's edges, all of a pattern grid's lines at once, where GEOS was asked
+  for each line's intersection (2026-12-07: Snowdon's 133,000 hatch lines 3.7 s to 1.6 s, the
+  same lines to 1e-14 ft; a reprint 9.8–9.9 s to 9.1–9.2 s, every line written as before).
 - **Pages compressed a little below zlib's default effort** (`compression_effort=50`): plan
   pages are written 2.3 times as fast for 5% more bytes (Snowdon: 10.7–10.9 s to 10.2–10.4 s,
   the file 23.1 to 23.8 MB).
@@ -183,7 +187,8 @@ no housekeeping on a warm print, then 17 to 18 s with each plan view's linework 
 sheets started by what they need, then 16.8 s with saved graphics read as joined arrays; with
 rvt-rs 0.28.0 (2026-12-07) 13.4 to 14.3 s, then 10.7 to 10.9 s with each view's linework
 drawn in few calls, 10.2 to 10.4 s with pages compressed at a lower effort,
-and 9.8 to 9.9 s with a 3D view drawn as one content stream. Its
+9.8 to 9.9 s with a 3D view drawn as one content stream, and 9.1 to 9.2 s with cut
+patterns clipped by scanline. Its
 peak in the printing process fell from 1.2 GB to 0.67 GB. A first print takes 6 to 11 s more
 since elements demolished before the last phase are meshed too (one more export of Snowdon's
 Facades link).

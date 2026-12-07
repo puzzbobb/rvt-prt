@@ -19,9 +19,10 @@ All notable changes are listed here. The format follows
 ### Changed
 
 - Faster warm prints: a view's linework is clipped to its crop in one go and drawn as one content
-  stream, as is a 3D view, cut patterns are clipped a pattern grid at a time, and pages are
-  compressed a little below zlib's default effort. Snowdon HVAC's 18 sheets reprint in 9.8–9.9 s
-  (13.4–14.3 s before), the pages the same to the pixel, the file 23.8 MB (26.4 MB before).
+  stream, as is a 3D view, cut patterns are clipped by scanline rather than line by line with
+  GEOS, and pages are compressed a little below zlib's default effort. Snowdon HVAC's 18 sheets
+  reprint in 9.1–9.2 s (13.4–14.3 s before), the pages the same to the pixel, the file 23.8 MB
+  (26.4 MB before).
 - rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.25.0). Snowdon's 7 models mesh to the same elements,
   triangles, boxes and volumes; 77 pile caps and round footings of the Structural link are now
   exported as IfcSlab rather than IfcFooting, which changes no page (rvt-prt draws them from
