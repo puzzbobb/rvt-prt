@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 11 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 130 to 150 s | 10 to 11 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -85,6 +85,9 @@ building, removing hidden lines is the largest part.
   process's peak 660 to 620 MB). Drawing consecutive elements in one pen as one stroke was tried
   and dropped: thin grey lines that overlap within one path print lighter, and M106's
   ink recall fell 0.8 points.
+- **Pages compressed a little below zlib's default effort** (`compression_effort=50`): plan
+  pages are written 2.3 times as fast for 5% more bytes (Snowdon: 10.7–10.9 s to 10.2–10.4 s,
+  the file 23.1 to 23.8 MB).
 - **Meshing in Rust.** Element meshes come from rvt-rs, compiled into the extension and run
   in-process on a thread that releases Python's lock.
 
@@ -176,7 +179,7 @@ triangles to 115,000): 38 s warm, then 30 s with pages finished in their sheets'
 no housekeeping on a warm print, then 17 to 18 s with each plan view's linework kept and the
 sheets started by what they need, then 16.8 s with saved graphics read as joined arrays; with
 rvt-rs 0.28.0 (2026-12-07) 13.4 to 14.3 s, then 10.7 to 10.9 s with each view's linework
-drawn in few calls. Its
+drawn in few calls, and 10.2 to 10.4 s with pages compressed at a lower effort. Its
 peak in the printing process fell from 1.2 GB to 0.67 GB. A first print takes 6 to 11 s more
 since elements demolished before the last phase are meshed too (one more export of Snowdon's
 Facades link).
