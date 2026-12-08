@@ -38,3 +38,29 @@ def test_targets(tmp_path):
     assert names(cachedir.targets(["(bench)"], root)) == ["oracle"]
     every = cachedir.targets(None, root)
     assert len(every) == 6 and all("sheets" not in p.parts for p in every)
+
+
+def test_a_cache_is_built_with_the_collector_off_and_left_as_it_was(tmp_path, monkeypatch):
+    import gc
+
+    import pytest
+
+    from rvt_prt.core import diskcache
+    monkeypatch.setattr(diskcache, "DIR", tmp_path / "cache")
+    model = tmp_path / "m.rvt"
+    model.write_bytes(b"m")
+    seen = []
+    assert diskcache.cached(model, "one", (), lambda: seen.append(gc.isenabled()) or 7) == 7
+    assert seen == [False] and gc.isenabled()
+
+    def fails():
+        raise RuntimeError("x")
+    with pytest.raises(RuntimeError):
+        diskcache.cached(model, "two", (), fails)
+    assert gc.isenabled()
+    gc.disable()
+    try:  # off already (a prefetch worker): left off
+        diskcache.cached(model, "three", (), lambda: 3)
+        assert not gc.isenabled()
+    finally:
+        gc.enable()

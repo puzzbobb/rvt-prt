@@ -5,6 +5,7 @@ it are unchanged, so editing a decoder never serves stale results.
 """
 import functools
 import hashlib
+import gc
 import os
 import pathlib
 import pickle
@@ -68,6 +69,20 @@ def stamp(path, modules):
     return (st.st_mtime_ns, st.st_size, _code_hash(tuple(modules)))
 
 
+def _uncollected(compute):
+    """compute() with the cyclic collector off: a cache is built of millions of new objects (a
+    model's records), few of them in cycles, and the collector's passes over them were 3.6 s of
+    the 33 s Snowdon HVAC took to print after a link changed. What cycles it leaves are collected
+    when it is done (memory.trim, below)."""
+    was = gc.isenabled()
+    gc.disable()
+    try:
+        return compute()
+    finally:
+        if was:
+            gc.enable()
+
+
 def cached(path, name, modules, compute):
     """compute() once per (file version, decoder source); `modules` are the decoder modules."""
     path = pathlib.Path(path)
@@ -83,7 +98,7 @@ def cached(path, name, modules, compute):
             pass
     from . import progress
     progress.step(f"  building the {name} cache of {path.name} (once per file or decoder change)")
-    data = pickle.dumps((key, compute()), protocol=pickle.HIGHEST_PROTOCOL)
+    data = pickle.dumps((key, _uncollected(compute)), protocol=pickle.HIGHEST_PROTOCOL)
     paths.private(DIR)
     # whole or not at all: another process (a prefetch worker, the print beside it) may build and
     # read the same entry at once

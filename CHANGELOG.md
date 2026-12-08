@@ -25,6 +25,10 @@ All notable changes are listed here. The format follows
   of the print: after one model is edited, a plan's linework of the others is read back. Snowdon
   HVAC printed after its Plumbing link changed: 39.5 s to 33.0 s (25 s of it rebuilding
   Plumbing's own caches), the pages the same.
+- A print after one model has changed rebuilds that model's caches sooner: rvt-rs meshes it on a
+  thread while the host and the other models are read, its saved graphics are decoded while that
+  runs, and caches are built with Python's cyclic collector off. Snowdon HVAC after its Plumbing
+  link changed: 32.7 s to 23.6–23.8 s, the pages the same.
 - A reprint starts drawing sooner: the models' saved graphics are cut back into their pieces by
   slicing rather than `np.split`. Snowdon HVAC's start-up 3.1 s to 2.5 s, its reprint 8.4 s to
   8.1–8.3 s.

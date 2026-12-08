@@ -311,6 +311,10 @@ class RevitModel:
         next print's sheet batches (render.batches)."""
         from .render import batches
         before = batches.resident()
+        if linkgeom.meshing(l):  # its saved graphics decoded while rvt-rs meshes it (an edited link)
+            from .elements import savedgraphics
+            with timer.stage("saved graphics", say=False):
+                savedgraphics.load(str(l.path))
         with timer.stage("link meshes", say=False):
             meshes = linkgeom.meshes(l)
         with timer.stage("link patterns", say=False):

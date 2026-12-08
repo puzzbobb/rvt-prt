@@ -214,6 +214,14 @@ def prefetch(link_list, jobs=None, task=None, current=None, need=None, on_done=N
     stale.sort(key=lambda l: l.path.stat().st_size, reverse=True)
     jobs = min(jobs or os.cpu_count() or 1, len(stale))
     if jobs <= 1:
+        if len(stale) == 1:
+            # one model to build (a link edited since the last print): built where it is read, in
+            # this process, after the host's own caches; rvt-rs meshes it meanwhile, on a thread
+            # (Snowdon HVAC after its Plumbing link changed: its 8 s beside the host's reading)
+            try:
+                start_meshing(stale[0])
+            except Exception:  # noqa: BLE001 - meshed where it is read instead
+                pass
         for l in stale:
             on_done(l)
         return []
@@ -365,6 +373,12 @@ def start_meshing(link):
         except BaseException as e:  # noqa: BLE001 - raised where meshes() takes it up
             done.set_exception(e)
     threading.Thread(target=run, daemon=True).start()
+
+
+def meshing(link):
+    """Whether rvt-rs is meshing the link's file on start_meshing's thread still."""
+    done = _started.get(str(link.path))
+    return done is not None and not done.done()
 
 
 def _earlier_phases(src):
