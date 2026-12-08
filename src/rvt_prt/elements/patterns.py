@@ -85,6 +85,9 @@ def _spans(poly, grids, anchor, scale):
         return out
     x0, y0, x1, y1 = poly.bounds
     corners = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)]
+    native = _native_spans()
+    if native is not None:
+        edges0, edges1 = np.ascontiguousarray(p0, np.float64).tobytes(), np.ascontiguousarray(p1, np.float64).tobytes()
     for g in grids:
         d = (math.cos(g.angle), math.sin(g.angle))
         n = (-d[1], d[0])
@@ -95,6 +98,11 @@ def _spans(poly, grids, anchor, scale):
         ks = [((c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1]) / off for c in corners]
         k = np.arange(math.floor(min(ks)), math.ceil(max(ks)) + 1)
         if not len(k):
+            continue
+        if native is not None:  # the same runs, each edge trying only the lines it crosses (hatch.rs)
+            rows, ta, tb = native(edges0, edges1, o, n, d, float(off), float(sh), int(k[0]), len(k))
+            if len(rows):
+                out.append((g, k, d, n, off, sh, o, np.frombuffer(rows, np.int64), np.frombuffer(ta), np.frombuffer(tb)))
             continue
         s0 = (p0[:, 0] - o[0]) * n[0] + (p0[:, 1] - o[1]) * n[1]
         s1 = (p1[:, 0] - o[0]) * n[0] + (p1[:, 1] - o[1]) * n[1]
@@ -114,6 +122,18 @@ def _spans(poly, grids, anchor, scale):
         rows, cols = np.nonzero(ok)
         out.append((g, k, d, n, off, sh, o, rows, ta[rows, cols], tb[rows, cols]))
     return out
+
+
+def _native_spans():
+    """The extension's hatch_spans, or None without it (RVT_PRT_PY_HATCH=1: numpy's, the reference)."""
+    import os
+    if os.environ.get("RVT_PRT_PY_HATCH") == "1":
+        return None
+    try:
+        from .. import _native  # type: ignore[attr-defined]
+        return _native.hatch_spans
+    except (ImportError, AttributeError):
+        return None
 
 
 def hatch(poly, grids, anchor=(0.0, 0.0), scale=1.0):

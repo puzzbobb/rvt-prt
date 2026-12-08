@@ -25,8 +25,8 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
-Snowdon Architectural now (2026-12-08): 91–97 s when its sections' and elevations' linework is
-worked out, then 17.5 s on a reprint, which reads it back.
+Snowdon Architectural now (2026-12-08): 87–97 s when its sections' and elevations' linework is
+worked out, then 17.5 s on a reprint, which reads it back. Snowdon HVAC's reprint: 7.2–7.3 s.
 
 Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
 sheets (plans) under 2 s each, then 1 s joining the pages. In sections and elevations of a whole
@@ -66,6 +66,10 @@ building, removing hidden lines is the largest part.
   their placement and the view's frame, depth, crop, detail level, phase and what it hides. It is
   kept beside the plans' (Snowdon Architectural's 55 sheets: a reprint 300 s to 17.6 s, its
   kept linework 132 MB to 232 MB), the pages the same.
+- **Cut patterns clipped in the extension.** A pattern grid's lines are clipped to a region by
+  scanline in Rust, each region edge meeting only the lines it crosses, rather than numpy's table
+  of every line against every edge: the same runs bit for bit, 2.2 s to 0.9–1.1 s of a warm
+  Snowdon HVAC print's drawing (reprint 7.6–7.7 s to 7.2–7.3 s).
 - **A plan walks only what reaches its crop.** Elements whose plan box lies more than 3 ft
   outside a plan's crop are not walked (they would be clipped away; a ceiling plan still hides
   lines behind the whole model's floors). On Snowdon 58% of the elements walked lay outside;

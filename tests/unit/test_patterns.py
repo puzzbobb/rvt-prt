@@ -97,3 +97,30 @@ def test_dashes_follow_the_pattern_from_each_lines_base():
     dashes, dots = patterns.hatch(box(0.1, 0.4, 1.0, 0.6), [g])
     xs = [(round(p[0], 9), round(q[0], 9)) for p, q in dashes]
     assert xs == [(0.1, 0.2), (0.5, 0.7)] and not dots
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_extensions_runs_are_numpys(seed, monkeypatch):
+    """The extension's scanline (hatch.rs) gives numpy's runs bit for bit, on regions with holes,
+    in pieces, and on a grid whose lines pass through the region's corners."""
+    if patterns._native_spans() is None:
+        pytest.skip("native extension not built")
+    rng = random.Random(seed)
+    outer = _blob(rng, 0, 0, 2.0, rng.randint(5, 30))
+    hole = _blob(rng, rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0.25, rng.randint(4, 7))
+    poly = Polygon(outer, [hole]) if Polygon(outer).contains(Polygon(hole)) else Polygon(outer)
+    if not poly.is_valid:
+        pytest.skip("random outline crosses itself")
+    poly = poly.union(box(3.0, -1.0, 4.0, 1.0))  # a second piece, its corners on the lines below
+    grids = [Grid(rng.uniform(0, math.pi), (rng.uniform(-1, 1), rng.uniform(-1, 1)), rng.uniform(-0.1, 0.1),
+                  rng.uniform(0.02, 0.2) * rng.choice((1, -1)), (0.1, 0.05)),
+             Grid(0.0, (0.0, 0.0), 0.0, 0.25, ())]
+    anchor, scale = (rng.uniform(-5, 5), rng.uniform(-5, 5)), rng.choice((1.0, 0.5, 1 / 96))
+    native = patterns._spans(poly, grids, anchor, scale)
+    monkeypatch.setenv("RVT_PRT_PY_HATCH", "1")
+    assert patterns._native_spans() is None
+    reference = patterns._spans(poly, grids, anchor, scale)
+    assert len(native) == len(reference)
+    for a, b in zip(native, reference):
+        for x, y in zip(a[7:], b[7:]):  # rows, run starts, run ends
+            assert x.dtype == y.dtype and np.array_equal(x, y)

@@ -32,6 +32,12 @@ All notable changes are listed here. The format follows
 - Strokes are written to the page as text in the native extension, to Python's `%.3f` digit for
   digit (`RVT_PRT_PY_STROKES=1`: in Python). Snowdon HVAC's reprint 8.1 s to 7.4 s, the pages the
   same.
+- Cut patterns' lines are clipped to their regions in the native extension, each region edge
+  meeting only the pattern lines it crosses (`RVT_PRT_PY_HATCH=1`: with numpy, the same runs
+  bit for bit); a family symbol's plan segments are made in one go; a section's wall joins test
+  each wall's faces once, and its pass 2 keeps the faces pass 1 found facing the view. Snowdon
+  HVAC's reprint 7.6–7.7 s to 7.2–7.3 s, Architectural's first print 88.9 s to 86.7 s, the pages
+  the same.
 - A reprint starts drawing sooner: the models' saved graphics are cut back into their pieces by
   slicing rather than `np.split`. Snowdon HVAC's start-up 3.1 s to 2.5 s, its reprint 8.4 s to
   8.1–8.3 s.
