@@ -116,6 +116,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
     elements = []  # (owner, category, item, vv, zlo, zhi, saved graphics' (saved, place, k) or None)
     box, kept, covers = [], [], []  # (x0, y0, x1, y1, nearest z); reaches the view plane; (triangles, element)
     families = []  # elements whose saved graphics are not drawn yet
+    facing = {}  # element -> its mesh's faces that can hide anything (_facing), from pass 1
 
     def mesh(e, it, vv, vlo, vhi):
         """A mesh's box and covers: its lines and triangles within its vertices' box, the part of it
@@ -127,7 +128,8 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             x1, y1 = min(x1, crop[2] + _MARGIN), min(y1, crop[3] + _MARGIN)
         if len(it.faces):
             fa = np.asarray(it.faces).reshape(-1, 3)
-            covers.append((_large(clip_tris(vv[fa[_facing(vv, fa, it.faces)]])), e))
+            facing[e] = _facing(vv, fa, it.faces)  # kept for pass 2
+            covers.append((_large(clip_tris(vv[fa[facing[e]]])), e))
         return (x0, y0, x1, y1, vhi[2])
 
     for k, (items, _cut_patterns, symbols, _stairs, _grey) in enumerate(link_items):
@@ -190,6 +192,8 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
         parts_of[e] = parts
     gone = _cull(box, kept, covers) | early
     covers.clear()
+    for e in [e for e in facing if gone[e]]:
+        del facing[e]
     for e in [e for e in parts_of if gone[e]]:
         del parts_of[e]
     # pass 2: the elements that show, in order
@@ -212,7 +216,8 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             continue
         if len(it.faces):
             faces = vv[it.faces]
-            tris = clip_tris(faces[_facing(vv, np.asarray(it.faces).reshape(-1, 3), it.faces)])
+            mask = facing.pop(e, None)
+            tris = clip_tris(faces[mask if mask is not None else _facing(vv, np.asarray(it.faces).reshape(-1, 3), it.faces)])
             if len(tris):
                 occluders.append(tris)
             if cat == WALLS:
@@ -576,14 +581,21 @@ _STRIP = 1_000_000  # triangles indexed at a time (_behind): 15M boxes in one ST
 _BANDS = (np.inf, 10.0, 0.1, 0.01, 1e-3, 1e-4)  # ft2 across the view: triangles by area, the largest tried first (_visible)
 
 
-def _flush(seg, tris, grow=2e-3, tol=1e-3):
+def _flush_faces(tris):
+    """_flush's wall: its triangles as _triangles leaves them, their edge normals and planes, or None."""
+    t = _triangles([tris])
+    return None if t is None else (t, *_edges_planes(t))
+
+
+def _flush(seg, tris, grow=2e-3, tol=1e-3, faces=None):
     """(k, 2) parameter spans of a 3D segment lying in the plane of triangles (within `tol` of
     it, toward the viewer or away) and within them, their outline grown by `grow`: butt-joined
-    walls' faces meet flush, their shared edge on both outlines (test02's corners)."""
-    t = _triangles([tris])
-    if t is None:
+    walls' faces meet flush, their shared edge on both outlines (test02's corners). `faces`: the
+    triangles' _flush_faces, where they are made once for many segments."""
+    faces = _flush_faces(tris) if faces is None else faces
+    if faces is None:
         return np.zeros((0, 2))
-    n, plane = _edges_planes(t)
+    t, n, plane = faces
     p, d = seg[0], seg[1] - seg[0]
     nd = (n * d[:2]).sum(axis=2)
     c = -grow - (n * (p[:2] - t[:, :, :2])).sum(axis=2)
@@ -737,6 +749,7 @@ def _visible(segs, occluders, cut_areas, owners, inset=1e-4, gap=1e-3, behind=1e
     # joined walls: a wall's edge lying in another wall's face (an end against the face it meets)
     # is not drawn, as Revit cleans up wall joins (test02's elevation corners)
     if len(walls) > 1:
+        prepared = {}  # wall -> its _flush_faces
         wlo = np.array([tris.reshape(-1, 3)[:, :2].min(axis=0) for tris, _tag in walls])
         whi = np.array([tris.reshape(-1, 3)[:, :2].max(axis=0) for tris, _tag in walls])
         for j in alive:
@@ -748,7 +761,9 @@ def _visible(segs, occluders, cut_areas, owners, inset=1e-4, gap=1e-3, behind=1e
             for w in np.flatnonzero(((wlo <= hi_s + 1e-3) & (whi >= lo_s - 1e-3)).all(axis=1)).tolist():
                 tris, tag = walls[w]
                 if tag != owner[0]:
-                    spans.setdefault(j, []).extend(map(tuple, _flush(seg, tris)))
+                    if w not in prepared:  # a wall's faces made once, for each line beside it
+                        prepared[w] = _flush_faces(tris)
+                    spans.setdefault(j, []).extend(map(tuple, _flush(seg, tris, faces=prepared[w])))
     if cut_areas:
         region = shapely.union_all(cut_areas).buffer(-inset)
         if not region.is_empty:

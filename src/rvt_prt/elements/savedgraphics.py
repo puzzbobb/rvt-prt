@@ -661,18 +661,26 @@ class Saved:
         """Per primitive: (conditions, kind, local segments (k, 2, 3), index), cached."""
         c = self._compiled_cache.get(sym)
         if c is None:
+            # every polyline's consecutive points as segments, all of the symbol's at once, then
+            # each primitive's its slice of them (one stack a primitive was most of the time a
+            # sheet process took to compile the symbols it draws)
+            prims = self.prims[sym]
+            lines = [[w for w in p.points if len(w) > 1] for p in prims]
+            ws = [w for line in lines for w in line]
+            if ws:
+                pts = np.concatenate(ws)
+                lengths = np.array([len(w) for w in ws], dtype=np.intp)
+                last = np.cumsum(lengths) - 1  # a polyline's last point starts no segment
+                start = np.ones(len(pts), bool)
+                start[last] = False
+                start = np.flatnonzero(start)
+                segs = np.stack([pts[start], pts[start + 1]], axis=1)
+                ends = np.cumsum([sum(len(w) - 1 for w in line) for line in lines]).tolist()
+            else:
+                segs, ends = np.zeros((0, 2, 3)), [0] * len(prims)
             c = []
-            for i, p in enumerate(self.prims[sym]):
-                ws = [w for w in p.points if len(w) > 1]
-                if len(ws) == 1:  # most: one polyline
-                    segs = np.stack([ws[0][:-1], ws[0][1:]], axis=1)
-                elif ws:  # each polyline's consecutive points, all of the primitive's at once
-                    pts = np.concatenate(ws)
-                    start = np.delete(np.arange(len(pts) - 1), np.cumsum([len(w) for w in ws[:-1]], dtype=np.intp) - 1)
-                    segs = np.stack([pts[start], pts[start + 1]], axis=1)
-                else:
-                    segs = np.zeros((0, 2, 3))
-                c.append((p.conds, p.kind, segs, i))
+            for i, (p, a, b) in enumerate(zip(prims, [0] + ends[:-1], ends)):
+                c.append((p.conds, p.kind, segs[a:b] if b > a else np.zeros((0, 2, 3)), i))
             self._compiled_cache[sym] = c
         return c
 
