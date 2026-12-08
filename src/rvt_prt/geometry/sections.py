@@ -725,7 +725,12 @@ def _visible(segs, occluders, cut_areas, owners, inset=1e-4, gap=1e-3, behind=1e
     if cut_areas:
         region = shapely.union_all(cut_areas).buffer(-inset)
         if not region.is_empty:
-            for j, g in zip(alive, shapely.intersection(shapely.linestrings(segs[alive, :, :2]), region)):
+            # intersected only where they meet it, as tried against it prepared: most lines lie
+            # beside the cut (Snowdon Towers Architectural's first print: 55 s of intersections)
+            lines = shapely.linestrings(segs[alive, :, :2])
+            shapely.prepare(region)
+            meet = shapely.intersects(region, lines)
+            for j, g in zip(alive[meet], shapely.intersection(lines[meet], region)):
                 if g.is_empty:
                     continue
                 d = segs[j, 1, :2] - segs[j, 0, :2]
