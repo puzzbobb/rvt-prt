@@ -26,8 +26,8 @@ All notable changes are listed here. The format follows
   before), the pages the same to the pixel, the file 23.3 MB (26.4 MB before).
 - Faster first prints: element records are read in the native extension rather than in Python,
   into the same objects, and a family solid's faces are triangulated with one call to the
-  geometry library for them all rather than three or four a face. Snowdon HVAC's first print
-  104 s to 88 s, the pages the same.
+  geometry library for them all rather than three or four a face, and its faces and edges are
+  walked in the native extension. Snowdon HVAC's first print 104 s to 87 s, the pages the same.
 - rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.25.0). Snowdon's 7 models mesh to the same elements,
   triangles, boxes and volumes; 77 pile caps and round footings of the Structural link are now
   exported as IfcSlab rather than IfcFooting, which changes no page (rvt-prt draws them from

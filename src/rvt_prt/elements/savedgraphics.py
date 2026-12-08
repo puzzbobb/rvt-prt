@@ -116,6 +116,14 @@ class Link:
                 return _id(o.fields["m_symbolId"]), _matrix(o.fields["m_Trf"])
         return None
 
+    def brep(self, sym, g):
+        """The extension's walker of symbol `sym`'s B-reps (graph `g`), made once; None without it
+        (RVT_PRT_PY_BREP=1: the Python walk, as the reference)."""
+        breps = self.__dict__.setdefault("_breps", {})
+        if sym not in breps:
+            breps[sym] = _native_brep(g)
+        return breps[sym]
+
     # ------------------------------------------------------------------ primitives
 
     def primitives(self, sym):
@@ -154,7 +162,7 @@ class Link:
                 return
             elif name == "Geometry":
                 seen.add(i)
-                edges = _solid_edges(g, i)
+                edges = _solid_edges(g, i, self.brep(sym, g))
                 if edges:
                     out.append(Prim(conds, "solid", [_apply(m, e) for e in edges], _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
                 return
@@ -195,7 +203,7 @@ def _solid_mesh(link, sym, gi):
     g = link.graph(sym)
     surfaces = {}  # each face's surface, made once for the solid: a face's neighbours are other faces of it
     try:
-        tris = _solid_faces(g, gi, surfaces)
+        tris = _solid_faces(g, gi, surfaces, link.brep(sym, g))
     except Exception:  # noqa: BLE001 - shapely failed on some face of the batch: face by face, as it always was
         tris = None
     if tris is None:
@@ -218,36 +226,62 @@ def _solid_mesh(link, sym, gi):
     return cache[key]
 
 
-def _solid_faces(g, gi, surfaces):
+def _native_brep(g):
+    if os.environ.get("RVT_PRT_PY_BREP") == "1" or type(g.objects) is not list or type(g.edges) is not dict:
+        return None
+    try:
+        from .. import _native
+        return _native.BRep(g.objects, g.edges, objgraph.Ptr)
+    except (ImportError, AttributeError):
+        return None
+
+
+def _rings(g, gi, surfaces, brep=None):
+    """([(surface, its count of rings)] of a solid's faces with rings, the rings' (u, v) points
+    (n, 2), each ring's count of points): _face_rings of each face it would not fail on, walked
+    by the extension's BRep where it can (native/src/brep.rs), or here."""
+    got = brep.rings(gi) if brep is not None else None
+    if got is not None:
+        fis, counts, lengths, buf = got
+        try:
+            found = [(_surface(g, fi, surfaces), n) for fi, n in zip(fis, counts)]
+        except (ValueError, KeyError, IndexError, ZeroDivisionError):
+            found = None  # not as the walk found: walked here
+        if found is not None:
+            return found, np.frombuffer(buf).reshape(-1, 2), lengths
+    found, rings = [], []
+    for fi in _faces(g, gi):
+        try:
+            surf = _surface(g, fi, surfaces)
+            rs = _face_rings(g, fi, surf, surfaces)
+        except (ValueError, KeyError, IndexError, ZeroDivisionError):
+            continue
+        if rs:
+            found.append((surf, len(rs)))
+            rings += rs
+    return found, (np.concatenate(rings) if rings else np.zeros((0, 2))), [len(r) for r in rings]
+
+
+def _solid_faces(g, gi, surfaces, brep=None):
     """[_face_triangles] of a solid's faces, the ones it would not fail on, with shapely called
     once for all their rings, regions and triangulations rather than for each face (Snowdon's
     solids have 12 faces on average, and the calls' own cost was most of a face's); None if
     shapely fails on any, for face by face to tell which."""
     import shapely
-    found = []
-    for fi in _faces(g, gi):
-        try:
-            surf = _surface(g, fi, surfaces)
-            rings = _face_rings(g, fi, surf, surfaces)
-        except (ValueError, KeyError, IndexError, ZeroDivisionError):
-            continue
-        if rings:
-            found.append((surf, rings))
+    found, coords, lengths = _rings(g, gi, surfaces, brep)
     if not found:
         return []
-    rings = [r for _surf, rs in found for r in rs]
-    lengths = [len(r) for r in rings]
-    shells = shapely.linearrings(np.concatenate(rings), indices=np.repeat(np.arange(len(rings)), lengths))
+    shells = shapely.linearrings(coords, indices=np.repeat(np.arange(len(lengths)), lengths))
     regions = shapely.buffer(shapely.polygons(shells), 0, quad_segs=16)  # as Polygon(r).buffer(0)
     areas = []
     k = 0
-    for _surf, rs in found:
+    for _surf, n in found:
         area = regions[k]
-        for p in regions[k + 1:k + len(rs)]:  # holes by even-odd
+        for p in regions[k + 1:k + n]:  # holes by even-odd
             area = area.symmetric_difference(p)
-        k += len(rs)
+        k += n
         areas.append(None if area.is_empty else area)
-    planar = [i for i, (surf, _rs) in enumerate(found) if not surf.curved and areas[i] is not None]
+    planar = [i for i, (surf, _n) in enumerate(found) if not surf.curved and areas[i] is not None]
     uvs = {}
     if planar:
         parts, owner = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array([areas[i] for i in planar])), return_index=True)
@@ -262,7 +296,7 @@ def _solid_faces(g, gi, surfaces):
             if cuts[j + 1] > cuts[j]:
                 uvs[i] = xy[cuts[j]:cuts[j + 1]].reshape(-1, 2)
     out = []
-    for i, (surf, _rs) in enumerate(found):
+    for i, (surf, _n) in enumerate(found):
         try:
             if areas[i] is None:
                 tri = None
@@ -433,8 +467,14 @@ def _edge_uv_list(e, side):
     return pts
 
 
-def _solid_edges(g, gi):
-    """Every Edge of a Geometry's faces as an xyz polyline, evaluated on its curved side if any."""
+def _solid_edges(g, gi, brep=None):
+    """Every Edge of a Geometry's faces as an xyz polyline, evaluated on its curved side if any:
+    walked by the extension's BRep where it can (native/src/brep.rs), or here."""
+    got = brep.edges(gi) if brep is not None else None
+    if got is not None:
+        lengths, buf = got
+        pts = np.frombuffer(buf).reshape(-1, 3).copy()
+        return np.split(pts, np.cumsum(lengths)[:-1]) if lengths else []
     cache, done, out = {}, set(), []
     for fi in _faces(g, gi):
         for ei in _loop_edges(g, fi):

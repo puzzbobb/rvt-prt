@@ -1,6 +1,7 @@
 //! rvt-prt's native extension, `rvt_prt._native`: rvt-rs's IFC export in-process, in place of
 //! the `rvt-ifc` binary. Each call releases the GIL while rvt-rs works. And element record bodies
-//! read as object graphs (objgraph.rs), for the Python decoders.
+//! read as object graphs (objgraph.rs), for the Python decoders, and family solids' B-reps walked
+//! (brep.rs).
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
@@ -8,6 +9,7 @@ use rvt::RevitFile;
 use rvt::ifc::{ExportQualityMode, RvtDocExporter, recount_exported, saved_meshes, write_step};
 use rvt::walker::WalkerLimits;
 
+mod brep;
 mod ifc_names;
 mod mesh;
 mod objgraph;
@@ -168,6 +170,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(capabilities, m)?)?;
     m.add_function(wrap_pyfunction!(element_meshes, m)?)?;
     m.add_class::<objgraph::GraphReader>()?;
+    m.add_class::<brep::BRep>()?;
     m.add(
         "GEOMETRY_RELEASES",
         (*GEOMETRY_RELEASES.start(), *GEOMETRY_RELEASES.end()),

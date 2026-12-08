@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 88 s | 8.5 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 87 s | 8.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -124,6 +124,15 @@ building, removing hidden lines is the largest part.
   remains for a solid shapely fails on. Every solid of Snowdon's 7 models meshes to the same
   vertices and triangles (2026-12-08: meshing 33.9 s to 17.8 s on one core, Architectural's
   15.6 s to 8.9 s; the first print 96 s to 88 s; the pages the same).
+- **A family solid's B-rep walked in Rust.** Its faces' loops as (u, v) rings and its edges as
+  xyz polylines (`_face_rings`, `_solid_edges`) come from the extension (`native/src/brep.rs`),
+  which reads the objects the record reader made and does the Python code's arithmetic in its
+  order (numpy's `@` as its BLAS's chain of fused multiply-adds). What the Python code would
+  fail at in an unexpected way, it hands back, for Python to walk. Every solid of Snowdon's 7
+  models meshes and outlines the same, none handed back (2026-12-08: a model's symbols and
+  meshes 39.4 s to 29.8 s on one core, Architectural's 20.3 s to 15.2 s; the first print 88 s
+  to 87 s, its models' caches now waiting on the order they are built in; the pages the same).
+  `RVT_PRT_PY_BREP=1` walks in Python.
 
 ## Memory
 

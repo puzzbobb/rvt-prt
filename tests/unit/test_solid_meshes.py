@@ -103,3 +103,37 @@ def test_a_ring_chained_from_lists_and_arrays_is_as_chained_from_arrays():
         assert (got is None) == (want is None)
         if want is not None:
             assert np.array_equal(got, want)
+
+
+def _close(a, b):
+    """The same to the last bits a BLAS may round differently (numpy's `@`, on another machine's kernel)."""
+    return a.shape == b.shape and np.allclose(a, b, rtol=1e-13, atol=1e-13)
+
+
+@pytest.mark.parametrize("name", ["test02/TestProject2.rvt", "testfamily/TestProject.rvt"])
+def test_a_solid_walked_in_rust_is_as_walked_in_python(name):
+    link, solids = _solids(name)
+    for sym, gi in solids:
+        g = link.graph(sym)
+        brep = link.brep(sym, g)
+        assert brep is not None and brep.rings(gi) is not None and brep.edges(gi) is not None
+        found, coords, lengths = savedgraphics._rings(g, gi, {}, brep)
+        py_found, py_coords, py_lengths = savedgraphics._rings(g, gi, {})
+        assert [n for _s, n in found] == [n for _s, n in py_found] and lengths == py_lengths
+        assert [s.kind for s, _n in found] == [s.kind for s, _n in py_found]
+        assert _close(coords, py_coords)
+        edges, py_edges = savedgraphics._solid_edges(g, gi, brep), savedgraphics._solid_edges(g, gi)
+        assert len(edges) == len(py_edges) and all(_close(a, b) for a, b in zip(edges, py_edges))
+
+
+def test_a_solid_the_rust_walk_cannot_follow_is_handed_back(monkeypatch):
+    link, solids = _solids("testfamily/TestProject.rvt")
+    sym, gi = solids[0]
+    g = link.graph(sym)
+    objects = list(g.objects)
+    i = next(i for i, o in enumerate(objects) if o.name == "Edge")
+    objects[i] = objects[i]._replace(fields={**objects[i].fields, "m_interiorEdgePnts": None})  # not a list
+    brep = savedgraphics._native_brep(type(g)(objects, g.edges))
+    assert brep.rings(gi) is None and brep.edges(gi) is None
+    monkeypatch.setenv("RVT_PRT_PY_BREP", "1")
+    assert savedgraphics._native_brep(g) is None
