@@ -159,3 +159,24 @@ def test_a_plan_walks_only_the_elements_reaching_its_crop():
     # in the crop; far away; 16 ft beyond its edge; 1.5 ft beyond it, within CROP_MARGIN
     assert kept == [items[0], items[3]]
     assert linework.in_crop(items[:1], v) is not None and linework.in_crop([], v) == []
+
+
+def test_strokes_written_in_the_extension_are_pythons_text(monkeypatch):
+    # every coordinate as Python's %.3f writes it: ties to even (k / 16), a ulp either side,
+    # negative zeros, numbers past the fast path's 10^12, infinities and NaN
+    import math
+
+    from rvt_prt.render import primitives
+    if primitives._native_text() is None:
+        pytest.skip("the extension is not built")
+    rng = np.random.default_rng(11)
+    ties = np.arange(-4000, 4000) / 16.0
+    special = [0.0, -0.0, -1e-9, 0.0005, -0.0005, 0.9995, -0.9995, 999999999999.9995, 1e300, -1e13, math.inf, -math.inf, math.nan]
+    nums = np.concatenate([rng.uniform(-3000, 3000, 40000), rng.normal(0, 1e-3, 4000), ties,
+                           np.nextafter(ties, np.inf), np.nextafter(ties, -np.inf), special])
+    nums = np.concatenate([nums, np.zeros(-len(nums) % 4)]).reshape(-1, 2, 2)
+    strokes = [(nums[k:k + 500, 0], nums[k:k + 500, 1], (0.2, 0.4, 0.6), 0.25 * (1 + k % 3), k % 2, "3 2" if k % 3 else None)
+               for k in range(0, len(nums), 500)]
+    native = primitives.stroke_ops(strokes)
+    monkeypatch.setenv("RVT_PRT_PY_STROKES", "1")
+    assert native == primitives.stroke_ops(strokes)

@@ -22,7 +22,8 @@ rvt-rs builds, and `1` to log a print in a clone to the committed `bench/prints.
 the untracked `bench/prints.local.jsonl`). `RVT_PRT_PY_GRAPH=1` reads element records with the
 Python reader rather than the extension's, the reference it is tested against, and
 `RVT_PRT_PY_BREP=1` walks family solids' faces and edges in Python rather than in the extension,
-and `RVT_PRT_PY_BEHIND=1` finds the lines a section's or elevation's faces hide in Python.
+`RVT_PRT_PY_BEHIND=1` finds the lines a section's or elevation's faces hide in Python, and
+`RVT_PRT_PY_STROKES=1` writes the drawing's coordinates as text in Python.
 
 ## Fonts
 

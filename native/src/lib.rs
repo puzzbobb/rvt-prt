@@ -10,6 +10,7 @@ use rvt::ifc::{ExportQualityMode, RvtDocExporter, recount_exported, saved_meshes
 use rvt::walker::WalkerLimits;
 
 mod behind;
+mod strokes;
 mod brep;
 mod ifc_names;
 mod mesh;
@@ -173,6 +174,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<objgraph::GraphReader>()?;
     m.add_class::<brep::BRep>()?;
     m.add_function(wrap_pyfunction!(behind::behind_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(strokes::stroke_text, m)?)?;
     m.add(
         "GEOMETRY_RELEASES",
         (*GEOMETRY_RELEASES.start(), *GEOMETRY_RELEASES.end()),

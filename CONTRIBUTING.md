@@ -75,7 +75,7 @@ What you have after that:
 | Path | What it is |
 |---|---|
 | `src/rvt_prt/` | The package. [How it works](docs/how-it-works.md) maps it |
-| `native/src/` | The Rust extension: rvt-rs's export and meshes, the element-record reader (`objgraph.rs`, which reads with the layouts `core/objgraph.py` compiles: keep `Decoder.op` in step with `Decoder.reader`), the family-solid walk (`brep.rs`: keep it in step with `_face_rings`, `_solid_edges` and `_Surface` in `elements/savedgraphics.py`), and a section's hidden lines (`behind.rs`: keep its hit test and merging in step with `_behind` and `_union` in `geometry/sections.py`) |
+| `native/src/` | The Rust extension: rvt-rs's export and meshes, the element-record reader (`objgraph.rs`, which reads with the layouts `core/objgraph.py` compiles: keep `Decoder.op` in step with `Decoder.reader`), the family-solid walk (`brep.rs`: keep it in step with `_face_rings`, `_solid_edges` and `_Surface` in `elements/savedgraphics.py`), a section's hidden lines (`behind.rs`: keep its hit test and merging in step with `_behind` and `_union` in `geometry/sections.py`), and strokes written as text (`strokes.rs`: Python's `%.3f`, as `stroke_ops` in `render/primitives.py` writes it) |
 | `native/Cargo.toml` | The extension's dependencies, rvt-rs among them: the `rvt` crate, pinned to one release (`rvt = "=0.28.0"`) |
 | `tests/unit/` | Tests on synthetic data |
 | `tests/integration/` | Tests on real models, skipped when the files are absent |

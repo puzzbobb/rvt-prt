@@ -51,7 +51,7 @@ def stroke_ops(strokes):
     """The path operators of `strokes` [(x, y, colour, width, cap, dashes)], each as
     stroke_segments draws it, in order: all of them formatted at once (a plan's thousands of
     strokes, an element and pen each, cost more called one by one than their numbers)."""
-    fmt, nums = [], []
+    heads, counts, nums = [], [], []
     for x, y, colour, width, cap, dashes in strokes:
         if not len(x):
             continue
@@ -61,13 +61,30 @@ def stroke_ops(strokes):
             if not len(x):
                 continue
         dash_cmd = f"[{dashes}] 0 d" if dashes else "[] 0 d"
-        head = f"q {width:g} w {cap} J {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n"
-        fmt.append(head.replace("%", "%%") + _SEGMENT * len(x) + "S Q\n")
+        heads.append(f"q {width:g} w {cap} J {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n")
+        counts.append(len(x))
         x, y = np.asarray(x, float), np.asarray(y, float)
         nums.append(np.stack([x[:, 0], y[:, 0], x[:, 1], y[:, 1]], 1).ravel())
-    if not fmt:
+    if not heads:
         return ""
-    return "".join(fmt) % tuple(np.concatenate(nums).tolist())
+    nums = np.concatenate(nums).astype(np.float64)
+    native = _native_text()
+    if native is not None:  # the same text (strokes.rs), several times faster
+        return native(heads, np.array(counts, np.int64).tobytes(), nums.tobytes())
+    return "".join(h.replace("%", "%%") + _SEGMENT * n + "S Q\n" for h, n in zip(heads, counts)) % tuple(nums.tolist())
+
+
+def _native_text():
+    """The extension's stroke_text, or None without it (RVT_PRT_PY_STROKES=1: Python's, the
+    reference)."""
+    import os
+    if os.environ.get("RVT_PRT_PY_STROKES") == "1":
+        return None
+    try:
+        from .. import _native  # type: ignore[attr-defined]
+        return _native.stroke_text
+    except (ImportError, AttributeError):
+        return None
 
 
 def _joined_runs(x, y, tol=0.01):
