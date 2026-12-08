@@ -25,7 +25,7 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
-Snowdon Architectural now (2026-12-08): 106 s when its sections' and elevations' linework is
+Snowdon Architectural now (2026-12-08): 91–97 s when its sections' and elevations' linework is
 worked out, then 17.5 s on a reprint, which reads it back.
 
 Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
@@ -226,6 +226,14 @@ arithmetic numpy's to the bit: A200's two views 18.0 s and 10.6 s to 6.0 s and 2
 2026-12-08: Snowdon Architectural's A200, two whole-building elevations, 122 s to 62 s before the
 extension's part; the 55 sheets' first print 300 s to 121 s with it, and 106 s with lines
 intersected with the view plane's cut sections only where a prepared test finds they meet them.
+Whether an element is hidden whole behind several faces is found by taking them from its box one
+at a time; it is no longer tried when a corner, the middle of a side or the centre of its box is
+reached by none of them, nor tried on once a point of what is left is reached by none of the
+faces still to come (within 10⁻⁶ ft, so a sliver GEOS takes away counts as reached). That left
+out half of the subtractions, with the same elements hidden on every one of the five heaviest
+sheets' 22 views (38.4 s to 24.1 s). A family's saved graphics, drawn in the first pass for its
+box, are kept for the second rather than drawn again. The 55 sheets' first print 106 s to
+91–97 s, the pages the same.
 
 An elevation with no far clip (Snowdon's are) reaches through the whole building: its depth and
 crop leave nothing out, and what lies behind the facade must be found hidden, not skipped.

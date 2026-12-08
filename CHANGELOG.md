@@ -37,8 +37,11 @@ All notable changes are listed here. The format follows
   whether a family's mesh is closed is found once, not each time it is placed; the search grid's
   large boxes are listed once; joined walls are found by one test of all their boxes a line; and
   the lines hidden behind faces are found in the native extension, to the same numbers; lines are
-  intersected with the cut sections only where they meet them. Snowdon Architectural's 55 sheets
-  reprint in 17.5 s (300 s before) and print first in 106 s (300 s);
+  intersected with the cut sections only where they meet them; an element whose box has a corner,
+  side's middle or centre that no nearer face reaches is not tried further for being hidden whole,
+  nor one when a point of what is left of it is reached by none of the faces still to try; and a
+  family's saved graphics, drawn for its box, are kept for drawing it. Snowdon Architectural's 55
+  sheets reprint in 17.5 s (300 s before) and print first in 91–97 s (300 s);
   its kept linework 132 MB to 232 MB; the pages the same.
 - Less memory on a first print: a model's meshes are taken up from rvt-rs before its saved
   graphics are decoded, not beside them. Snowdon Architectural's cache build 3.36 GB to 2.79 GB by

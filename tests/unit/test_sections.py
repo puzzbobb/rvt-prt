@@ -156,3 +156,51 @@ def test_lines_hidden_in_the_extension_are_those_hidden_in_python(monkeypatch):
                 got[strip, py] = tuple(np.asarray(x).tolist() for x in _union(*(np.concatenate(a) for a in zip(*hidden))))
         assert got[10**6, ""] == got[10**6, "1"] == got[60, ""] == got[60, "1"]
         assert len(got[10**6, ""][0]) > 50  # something was hidden
+
+
+def _cull_plain(box, kept, covers):
+    """sections._cull without its shortcuts (points no cover reaches): every element with several
+    covers over it has them taken from its box till nothing is left or none are."""
+    import shapely
+    gone = np.zeros(len(box), bool)
+    tris = shapely.polygons(np.concatenate([c[0][0] for c in covers]))
+    cz = np.concatenate([c[0][1] for c in covers])
+    area = shapely.area(tris)
+    for e, (x0, y0, x1, y1, z) in enumerate(box):
+        if kept[e]:
+            continue
+        rest = shapely.box(x0 - sections._COVER_GAP, y0 - sections._COVER_GAP, x1 + sections._COVER_GAP, y1 + sections._COVER_GAP)
+        over = [j for j in np.argsort(-area, kind="stable") if cz[j] > z + sections._COVER_GAP and tris[j].intersects(rest)]
+        if len(over) == 1:
+            gone[e] = tris[over[0]].covers(rest)
+        elif 1 < len(over) <= sections._COVER_MAX:
+            for j in over:
+                rest = rest.difference(tris[j])
+                if rest.is_empty:
+                    gone[e] = True
+                    break
+    return gone
+
+
+def test_elements_hidden_whole_are_those_the_covers_leave_nothing_of():
+    # boxes behind tilings of triangles with holes, and some in front of them: the shortcuts
+    # (sample points, a point of what is left no cover still to come reaches) change nothing
+    rng = np.random.default_rng(5)
+    for _ in range(4):
+        corners = []
+        for gx in range(8):
+            for gy in range(8):
+                if rng.random() < 0.15:
+                    continue  # a hole in the tiling
+                x, y = gx * 1.5, gy * 1.5
+                a, b, c, d = (x, y), (x + 1.5, y), (x + 1.5, y + 1.5), (x, y + 1.5)
+                corners += [(a, b, c), (a, c, d)]
+        corners = np.array(corners, float)
+        covers = [((corners, np.full(len(corners), 5.0)), 0)]
+        lo = rng.uniform(-1, 11, (300, 2))
+        size = rng.uniform(0.05, 4.0, (300, 2))
+        box = np.column_stack([lo, lo + size, rng.choice([1.0, 9.0], 300)])
+        kept = rng.random(300) < 0.1
+        got = sections._cull(box, kept, covers)
+        assert got.any() and not got.all()
+        assert np.array_equal(got, _cull_plain(box, kept, covers))

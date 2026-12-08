@@ -117,18 +117,18 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
     box, kept, covers = [], [], []  # (x0, y0, x1, y1, nearest z); reaches the view plane; (triangles, element)
     families = []  # elements whose saved graphics are not drawn yet
 
-    def mesh(e, it, vv, zhi):
+    def mesh(e, it, vv, vlo, vhi):
         """A mesh's box and covers: its lines and triangles within its vertices' box, the part of it
         in the crop (grown by _MARGIN) all that shows or hides anything there."""
-        x0, y0 = vv[:, :2].min(axis=0)
-        x1, y1 = vv[:, :2].max(axis=0)
+        x0, y0 = vlo[:2]
+        x1, y1 = vhi[:2]
         if crop is not None:
             x0, y0 = max(x0, crop[0] - _MARGIN), max(y0, crop[1] - _MARGIN)
             x1, y1 = min(x1, crop[2] + _MARGIN), min(y1, crop[3] + _MARGIN)
         if len(it.faces):
             fa = np.asarray(it.faces).reshape(-1, 3)
             covers.append((_large(clip_tris(vv[fa[_facing(vv, fa, it.faces)]])), e))
-        return (x0, y0, x1, y1, zhi)
+        return (x0, y0, x1, y1, vhi[2])
 
     for k, (items, _cut_patterns, symbols, _stairs, _grey) in enumerate(link_items):
         saved = getattr(symbols, "saved", None)
@@ -139,24 +139,26 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
                 continue
             owner = (it.tag, it.family or "", cat)
             vv = _apply(m, it.verts)
-            zlo, zhi = vv[:, 2].min(), vv[:, 2].max()
+            vlo, vhi = vv.min(axis=0), vv.max(axis=0)
+            zlo, zhi = vlo[2], vhi[2]
             if zhi < bottom or zlo > 0:
                 continue  # beyond the far clip or in front of the view plane
-            if crop is not None and _beside(vv[:, 0].min(), vv[:, 1].min(), vv[:, 0].max(), vv[:, 1].max(), crop, _ELEMENT_MARGIN):
+            if crop is not None and _beside(vlo[0], vlo[1], vhi[0], vhi[1], crop, _ELEMENT_MARGIN):
                 continue
             if saved is not None and it.tag in saved.instances:
-                lo, hi = vv[:, :2].min(axis=0) - _ELEMENT_MARGIN, vv[:, :2].max(axis=0) + _ELEMENT_MARGIN
+                lo, hi = vlo[:2] - _ELEMENT_MARGIN, vhi[:2] + _ELEMENT_MARGIN
                 box.append((*lo, *hi, zhi + _ELEMENT_MARGIN))
                 kept.append(zhi + _ELEMENT_MARGIN > -_COVER_GAP)
                 families.append(len(elements))
                 elements.append((owner, cat, it, vv, zlo, zhi, (saved, place, k)))
                 continue
-            box.append(mesh(len(elements), it, vv, zhi))
+            box.append(mesh(len(elements), it, vv, vlo, vhi))
             kept.append(zhi > -_COVER_GAP)
             elements.append((owner, cat, it, vv, zlo, zhi, None))
     kept = np.array(kept, dtype=bool)
     box = np.array(box, dtype=float).reshape(-1, 5)
     early = np.zeros(len(elements), bool)
+    parts_of = {}  # family's element -> its saved graphics drawn here, kept for pass 2 till _cull
     if families:
         only = np.ones(len(elements), bool)
         only[families] = False  # families alone tried
@@ -169,7 +171,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
         parts = drawn(saved, place, it.tag, k)
         reaches = zhi > -_COVER_GAP
         if parts is None:  # drawn from its mesh
-            box[e] = mesh(e, it, vv, zhi)
+            box[e] = mesh(e, it, vv, vv.min(axis=0), vv.max(axis=0))
             kept[e] = reaches
             elements[e] = (owner, cat, it, vv, zlo, zhi, None)
             continue
@@ -185,8 +187,11 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
                 covers.append((_large(p[1]), e))
         box[e] = (*lo, *hi, z)
         kept[e] = reaches
+        parts_of[e] = parts
     gone = _cull(box, kept, covers) | early
     covers.clear()
+    for e in [e for e in parts_of if gone[e]]:
+        del parts_of[e]
     # pass 2: the elements that show, in order
     walls = []  # [(triangles, element id)] of walls: joined walls' shared faces (_visible)
     for e, (owner, cat, it, vv, zlo, zhi, family) in enumerate(elements):
@@ -194,7 +199,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             continue
         linkgeom._Owned.owner = owner
         if family is not None:
-            for part in drawn(family[0], family[1], it.tag, family[2]):
+            for part in parts_of.pop(e):
                 if part[0] == "cut":
                     linkgeom._Owned.style = part[1]
                     cut_owned.extend(part[2])
@@ -238,6 +243,9 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
 _COVER_AREA = 1.0  # ft2 across the view: triangles tried as covers (_cull)
 _COVER_GAP = 0.01  # feet: a cover's margin around an element, across the view and in front: over _visible's grow, behind and _flush's tol
 _COVER_MAX = 2000  # covers unioned for one element at most (_cull)
+_COVER_POINTS = [(0, 0), (1, 0), (0, 1), (1, 1), (.5, 0), (.5, 1), (0, .5), (1, .5), (.5, .5)]  # tried before the covers (_cull)
+_COVER_CHECK = 8  # covers taken from an element between tries of a point left uncovered (_cull)
+_COVER_NEAR = 1e-6  # feet: a point this near a cover counts as reached by it (_cull: GEOS takes slivers thinner away)
 
 
 def _large(tris):
@@ -277,18 +285,37 @@ def _cull(box, kept, covers):
     gone[cand[bi[whole]]] = True
     left = ~gone[cand[bi]]
     bi, ti = bi[left], ti[left]
+    # a box with a point no triangle over it reaches is not covered: its corners, the middles of
+    # its sides and its centre tried first, which leaves out half the groups below (Snowdon
+    # Towers Architectural's elevations and sections)
+    blo, bhi = lo[cand[bi]] - _COVER_GAP, hi[cand[bi]] + _COVER_GAP
+    reached = np.ones(n, bool)
+    for fx, fy in _COVER_POINTS:
+        px, py = blo[:, 0] + fx * (bhi[:, 0] - blo[:, 0]), blo[:, 1] + fy * (bhi[:, 1] - blo[:, 1])
+        hit = shapely.intersects_xy(tris[ti], px, py)
+        some = np.zeros(n, bool)
+        some[cand[bi[hit]]] = True
+        again = np.flatnonzero(~some[cand[bi]])  # missed: tried again within _COVER_NEAR
+        if len(again):
+            near = shapely.dwithin(tris[ti[again]], shapely.points(px[again], py[again]), _COVER_NEAR)
+            some[cand[bi[again[near]]]] = True
+        reached &= some
     # several over it: taken from it one at a time, the largest first, till nothing is left (a
-    # union of them all cost 3.7 ms an element, Snowdon Towers' South 15 s)
+    # union of them all cost 3.7 ms an element, Snowdon Towers' South 15 s); every _COVER_CHECK
+    # steps, a point of what is left that none of the triangles still to come reaches ends it
     area = shapely.area(tris)
     starts = np.flatnonzero(np.r_[True, bi[1:] != bi[:-1]]) if len(bi) else []
     for a, b in zip(starts, np.r_[starts[1:], len(bi)] if len(bi) else []):
-        if not 1 < b - a <= _COVER_MAX:
+        if not 1 < b - a <= _COVER_MAX or not reached[cand[bi[a]]]:
             continue
         rest = boxes[bi[a]]
-        for j in ti[a:b][np.argsort(-area[ti[a:b]], kind="stable")]:
+        order = ti[a:b][np.argsort(-area[ti[a:b]], kind="stable")]
+        for k, j in enumerate(order):
             rest = rest.difference(tris[j])
             if rest.is_empty:
                 gone[cand[bi[a]]] = True
+                break
+            if k % _COVER_CHECK == _COVER_CHECK - 1 and not shapely.dwithin(tris[order[k + 1:]], shapely.point_on_surface(rest), _COVER_NEAR).any():
                 break
     return gone
 
