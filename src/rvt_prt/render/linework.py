@@ -210,7 +210,10 @@ def draw_links(page, v, link_items):
         compute = lambda: linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, filters, view_top=_top,  # noqa: E731, B023
                                               record=True, right=tuple(bx), detail=v.detail_level,
                                               occluder_items=all_items)
-        res = viewlines.kept(_view_key(k, symbols, v, min(bottom, depth), cut, hidden, top, filters, _top, tuple(bx)), compute)
+        # where none of the model's elements reach the crop, its stairs' lines at most: no file
+        # (worked out again at no cost; most models in most views of a job of many links)
+        res = viewlines.kept(_view_key(k, symbols, v, min(bottom, depth), cut, hidden, top, filters, _top, tuple(bx)), compute,
+                             keep_empty=bool(items))
         cuts, proj, regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)

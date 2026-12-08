@@ -11,6 +11,12 @@ elevation's (Snowdon Towers Architectural's A200: 97 of its 101 s), so it is kep
   changes, the folder is a new one and the old ones are removed;
 - the key names the model, its placement and the view's parameters.
 
+A model's folder is kept under RVT_PRT_VIEWS_MB (default 1024; 0 keeps nothing): past it, the
+files read or written longest ago are removed (a file read is touched, so its time is its last
+use). A plan view no element of a model reaches keeps no file for that model: it is worked out
+again at no cost, and a job of many linked models would otherwise keep one for most models and
+views.
+
 Segment lists (linkgeom._Owned) are kept as one array each, with their owners and styles as
 codes (Lines).
 """
@@ -164,23 +170,80 @@ def read(f):
         return None
 
 
-def write(f, res):
-    """Keep `res` (plan_lines' five, or sections.lines' two) as `f`, whole or not at all; a full disk is no error."""
+def limit():
+    """Bytes a model's kept linework may take (RVT_PRT_VIEWS_MB), 0 for none kept."""
     try:
+        return max(0, int(float(os.environ.get("RVT_PRT_VIEWS_MB", "1024")) * 1e6))
+    except ValueError:
+        return int(1024e6)
+
+
+_SIZE = {}  # {folder: bytes it holds, as this process last found it and has written since}
+
+
+def _trim(d, cap):
+    """Remove the files of `d` used longest ago till it holds 90% of `cap` at most; what it holds then."""
+    files = []
+    for e in os.scandir(d):
+        try:
+            if e.name.endswith(".pkl"):
+                st = e.stat()
+                files.append((st.st_mtime_ns, st.st_size, e.path))
+        except OSError:
+            pass  # removed meanwhile by another sheet's process
+    total = sum(f[1] for f in files)
+    if total > cap:
+        for _t, size, path in sorted(files):
+            if total <= 0.9 * cap:
+                break
+            try:
+                os.unlink(path)
+                total -= size
+            except OSError:
+                pass
+    return total
+
+
+def write(f, res):
+    """Keep `res` (plan_lines' five, or sections.lines' two) as `f`, whole or not at all, the folder
+    then trimmed to limit(); a full disk is no error."""
+    cap = limit()
+    if not cap:
+        return
+    try:
+        data = pickle.dumps(pack(res), protocol=pickle.HIGHEST_PROTOCOL)
         tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
-        tmp.write_bytes(pickle.dumps(pack(res), protocol=pickle.HIGHEST_PROTOCOL))
+        tmp.write_bytes(data)
         os.replace(tmp, f)
+        d = f.parent
+        if d not in _SIZE:
+            _SIZE[d] = _trim(d, cap)
+        else:
+            _SIZE[d] += len(data)
+            if _SIZE[d] > cap:
+                _SIZE[d] = _trim(d, cap)
     except OSError:
         pass
 
 
-def kept(key, compute):
-    """compute() (plan_lines' five, or sections.lines' two), read from disk where this `key` was worked out before."""
+def _empty(res):
+    return all(len(x) == 0 for x in res)
+
+
+def kept(key, compute, keep_empty=True):
+    """compute() (plan_lines' five, or sections.lines' two), read from disk where this `key` was
+    worked out before. A result with nothing in it is not kept unless `keep_empty`."""
     f = file_for(key)
     if f is None:
         return compute()
     res = read(f) if f.exists() else None
     if res is None:
         res = compute()
-        write(f, res)
+        if keep_empty or not _empty(res):
+            write(f, res)
+    else:
+        try:
+            os.utime(f)  # used: kept longest (_trim)
+        except OSError:
+            pass
     return res

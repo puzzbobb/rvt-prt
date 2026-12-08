@@ -18,6 +18,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Kept view linework (`<model>.views` in the cache folder) is limited to 1 GB per model
+  (`RVT_PRT_VIEWS_MB`; `0` keeps none): past it, the views used longest ago are removed first. A
+  plan view that none of a linked model's elements reach keeps no file for that model.
 - Faster warm prints: a view's linework is clipped to its crop in one go and drawn as one content
   stream, as is a 3D view, cut patterns are clipped by scanline rather than line by line with
   GEOS, images are deflated once and kept in the model's cache, kept linework is sorted into

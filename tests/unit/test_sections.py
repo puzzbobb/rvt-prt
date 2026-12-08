@@ -84,3 +84,44 @@ def test_faces_of_a_mesh_placed_again_are_those_worked_out_afresh():
             assert np.array_equal(sections._facing(vv, fa, fa), fresh)  # remembered
     assert sections._CLOSED[id(closed)][1] and not sections._CLOSED[id(open_)][1]
     assert sections._facing(v, closed).sum() < len(closed)  # a closed box: only the faces toward the viewer
+
+
+def _plan(n):
+    from rvt_prt.geometry import linkgeom
+    proj = linkgeom._Owned()
+    proj.extend(np.zeros((n, 2, 2)))
+    return (linkgeom._Owned(), proj, [], {}, linkgeom._Owned())
+
+
+def test_kept_linework_past_its_limit_loses_what_was_used_longest_ago(tmp_path, monkeypatch):
+    import os
+
+    from rvt_prt.render import viewlines
+    monkeypatch.setattr(viewlines, "_SIZE", {})
+    files = [tmp_path / f"{k}.pkl" for k in range(6)]
+    for k, f in enumerate(files):
+        viewlines.write(f, _plan(1000))
+        os.utime(f, ns=(k * 10**9, k * 10**9))  # written one after another
+    size = files[0].stat().st_size
+    monkeypatch.setattr(viewlines, "file_for", lambda key: files[key])
+    assert len(viewlines.kept(0, lambda: None)[1]) == 1000  # read: used now
+    monkeypatch.setenv("RVT_PRT_VIEWS_MB", str(5.5 * size / 1e6))
+    monkeypatch.setattr(viewlines, "_SIZE", {})
+    viewlines.write(tmp_path / "new.pkl", _plan(1000))  # 7 files over a limit of 5.5: down to 90% of it
+    assert sorted(f.name for f in tmp_path.glob("*.pkl")) == ["0.pkl", "4.pkl", "5.pkl", "new.pkl"]
+
+
+def test_nothing_is_kept_of_a_view_no_element_reaches_nor_with_no_room(tmp_path, monkeypatch):
+    from rvt_prt.render import viewlines
+    f = tmp_path / "view.pkl"
+    monkeypatch.setattr(viewlines, "file_for", lambda key: f)
+    assert len(viewlines.kept(0, lambda: _plan(0), keep_empty=False)[1]) == 0 and not f.exists()
+    viewlines.kept(0, lambda: _plan(2), keep_empty=False)
+    assert f.exists()  # stairs' lines, say: kept
+    f.unlink()
+    viewlines.kept(0, lambda: _plan(0))
+    assert f.exists()  # elements there, all hidden: kept
+    f.unlink()
+    monkeypatch.setenv("RVT_PRT_VIEWS_MB", "0")
+    viewlines.kept(0, lambda: _plan(2))
+    assert not f.exists()

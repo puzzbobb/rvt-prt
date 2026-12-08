@@ -13,6 +13,7 @@ linked models, and a cache folder. A few environment variables change where it l
 | `RVT_PRT_SHEET_TIMEOUT` | Seconds a sheet may take to draw before it is stopped (`--sheet-timeout`) | no limit |
 | `RVT_PRT_DEBUG` | Set to `1` to see a traceback where the command would print one line | off |
 | `RVT_PRT_MODELS_GB` | The memory the models of a print may take together. Over it, the sheets are drawn in groups, each with only the models its sheets show (see [Performance](performance.md#many-linked-models)) | half the free memory, less a reserve |
+| `RVT_PRT_VIEWS_MB` | The most disk, in MB, one model's kept view linework may take (below). Past it, what was used longest ago is removed. `0` keeps none | `1024` |
 | `RVT_PRT_GEOMETRY_JOBS` | Models and links whose caches are built at once on a first print. `0` means as many as cores and free memory allow, `1` one at a time | `0` |
 
 Three more, `RVT_PRT_CORPUS`, `RVT_PRT_CMP` and `RVT_PRT_BENCH_RECORD`, are read only by the
@@ -115,7 +116,11 @@ is "cold" and builds the caches. Later prints are "warm" and read them.
 
 - `cache/`: what each decoder read from each model, one file per model and decoder, and per
   model a `<model>.selections` folder: which lines of each family type its own solids hide,
-  worked out as sheets are drawn and kept for the next print (a few MB per model);
+  worked out as sheets are drawn and kept for the next print (a few MB per model), and a
+  `<model>.views` folder: each plan, section and elevation view's linework, so that a reprint
+  only reads it (Snowdon Architectural's 55 sheets: 240 MB). It is kept to `RVT_PRT_VIEWS_MB`
+  per model, the views used longest ago removed first, and holds nothing for a linked model no
+  element of which reaches a plan view;
 - `links/`: each model's element meshes, one `.npz` file per model;
 - `fonts.json`: the index of font files.
 
@@ -130,8 +135,8 @@ but each one is cold. Rename one of them, or give each its own `RVT_PRT_CACHE`.
 
 **Housekeeping.** `rvt-prt cache` lists what the folder holds per model, and
 `rvt-prt cache --clear [MODEL ...]` removes a model's entries, or all of them
-([Command line](usage.md#cache)). There is no size limit: entries for models you no longer print
-stay until you clear them. Deleting the cache folder is always safe. It only makes the next
+([Command line](usage.md#cache)). Apart from the views' linework, there is no size limit:
+entries for models you no longer print stay until you clear them. Deleting the cache folder is always safe. It only makes the next
 print slow again.
 
 **Trust.** The entries in `cache/` are Python pickles, which run code when loaded. They are
