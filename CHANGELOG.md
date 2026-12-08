@@ -27,7 +27,10 @@ All notable changes are listed here. The format follows
 - Faster first prints: element records are read in the native extension rather than in Python,
   into the same objects, and a family solid's faces are triangulated with one call to the
   geometry library for them all rather than three or four a face, and its faces and edges are
-  walked in the native extension. Snowdon HVAC's first print 104 s to 87 s, the pages the same.
+  walked in the native extension. Snowdon HVAC's first print 104 s to 85 s, the pages the same.
+- Less memory on a first print: a model's meshes are taken up from rvt-rs before its saved
+  graphics are decoded, not beside them. Snowdon Architectural's cache build 3.36 GB to 2.79 GB by
+  itself; the least memory left free during Snowdon HVAC's first print 2.2 GB to 2.95 GB.
 - rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.25.0). Snowdon's 7 models mesh to the same elements,
   triangles, boxes and volumes; 77 pile caps and round footings of the Structural link are now
   exported as IfcSlab rather than IfcFooting, which changes no page (rvt-prt draws them from

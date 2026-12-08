@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 87 s | 8.5 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 85 s | 8.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -133,6 +133,14 @@ building, removing hidden lines is the largest part.
   meshes 39.4 s to 29.8 s on one core, Architectural's 20.3 s to 15.2 s; the first print 88 s
   to 87 s, its models' caches now waiting on the order they are built in; the pages the same).
   `RVT_PRT_PY_BREP=1` walks in Python.
+- **A model's meshes taken up before its saved graphics are decoded.** rvt-rs meshes a model on
+  a thread while its lighter caches are decoded; its meshes are then taken up and saved, and
+  only then are its saved graphics decoded. Decoded beside the meshing, they peaked while rvt-rs
+  still held its memory (2026-12-08: Snowdon Architectural by itself 3.36 GB to 2.79 GB, Plumbing
+  1.46 to 1.10; the first print 86.3–87.8 s to 83.8–85.3 s, the least memory left free during it
+  2.2–2.5 GB to 2.95–3.04 GB; the pages the same). The model waiting for its meshes takes
+  longer by itself (Architectural 30.5 s to 43.5 s), but its main thread waits while the other
+  models' workers have the cores.
 
 ## Memory
 

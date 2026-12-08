@@ -26,11 +26,16 @@ def _model_caches(source, host_path):
     if not isinstance(source, links.Host):
         families.view_owned(source.path)
     patterns.link_cut_patterns(source.path)
+    # rvt-rs's meshes taken up (waiting for its thread) and saved, before the saved graphics are
+    # decoded: decoded beside it, they peaked while rvt-rs still held its memory (a cold Snowdon
+    # Architectural: 3.36 GB by itself, 2.79 GB so; its print 86.3-87.8 s, 83.8-85.3 s so, the
+    # least memory left free during it 2.2-2.5 GB, 2.95 GB so: the others' workers have the cores
+    # while one waits). As _load_model reads them
+    linkgeom.meshes(source)
     savedgraphics.load(str(source.path))
     linkgeom.decoded(source)
-    # what was decoded from the file is held no longer, before rvt-rs's meshes are taken up
+    # what was decoded from the file is held no longer
     memory.forget(source.path)
-    linkgeom.meshes(source)
 
 
 def _prefetch(sources, jobs, task, ready):

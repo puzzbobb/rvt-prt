@@ -338,8 +338,9 @@ _started = {}  # {file: Future of its _native.element_meshes}, begun by start_me
 def start_meshing(link):
     """Begin rvt-rs's meshing of a link's file on a thread of its own, when its cache is stale and
     rvt-rs reads its release, for meshes() to take up: element_meshes releases the GIL, so it runs
-    beside the decoding of the file's other caches (a cold Snowdon Architectural: 22 s of 67 in
-    its prefetch worker). Its memory is held only while it runs (1.2 GB at its peak there)."""
+    beside the decoding of the file's lighter caches (api._model_caches). Its memory is held until
+    meshes() has taken up and saved what it made (1.2 GB at its peak in a cold Snowdon
+    Architectural's worker)."""
     src = link.path
     if src is None or str(src) in _started or _load(CACHE / (link.file_name + ".npz"), src) is not None:
         return
