@@ -25,6 +25,9 @@ All notable changes are listed here. The format follows
   of the print: after one model is edited, a plan's linework of the others is read back. Snowdon
   HVAC printed after its Plumbing link changed: 39.5 s to 33.0 s (25 s of it rebuilding
   Plumbing's own caches), the pages the same.
+- A reprint starts drawing sooner: the models' saved graphics are cut back into their pieces by
+  slicing rather than `np.split`. Snowdon HVAC's start-up 3.1 s to 2.5 s, its reprint 8.4 s to
+  8.1–8.3 s.
 - Faster warm prints: a view's linework is clipped to its crop in one go and drawn as one content
   stream, as is a 3D view, cut patterns are clipped by scanline rather than line by line with
   GEOS, images are deflated once and kept in the model's cache, kept linework is sorted into

@@ -1269,7 +1269,7 @@ def _unpack(value):
     if not (isinstance(value, tuple) and value and value[0] == "packed"):
         return value  # a cache from before packing
     _tag, instances, prims, counts, points, lengths, keys, verts, nverts, faces, nfaces = value
-    parts = np.split(points, np.cumsum(lengths)[:-1]) if len(lengths) else []
+    parts = _pieces(points, lengths)
     at = 0
     k = 0
     for ps in prims.values():
@@ -1278,9 +1278,14 @@ def _unpack(value):
             p.points = parts[at:at + n]
             at += n
             k += 1
-    vs = np.split(verts, np.cumsum(nverts)[:-1]) if len(nverts) else []
-    fs = np.split(faces, np.cumsum(nfaces)[:-1]) if len(nfaces) else []
-    return instances, prims, dict(zip(keys, zip(vs, fs)))
+    return instances, prims, dict(zip(keys, zip(_pieces(verts, nverts), _pieces(faces, nfaces))))
+
+
+def _pieces(joined, lengths):
+    """`joined` cut into pieces of `lengths` rows, views of it (np.split's, by slicing: it took
+    0.9 s of Snowdon HVAC's reprint for its models' 110,000 point arrays and 7,600 meshes)."""
+    ends = np.cumsum(lengths).tolist()
+    return [joined[a:b] for a, b in zip([0] + ends[:-1], ends)]
 
 
 @memory.per_model
