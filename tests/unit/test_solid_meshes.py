@@ -13,6 +13,8 @@ from rvt_prt.elements import families, savedgraphics
 
 def _solids(name):
     path = paths.ROOT / "oracle" / name
+    if not path.exists():
+        pytest.skip(f"{name} not unpacked")
     link = savedgraphics.Link(path)
     syms = set()
     for t in families.instance_transforms(path):
