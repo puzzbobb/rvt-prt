@@ -590,12 +590,26 @@ def _union(si, lo, hi):
     return si[first], a[first] - off[order][first], reach[last] - off[order][first]
 
 
+def _native_behind():
+    """The extension's behind_spans, or None: not built, or RVT_PRT_PY_BEHIND=1."""
+    import os
+    if os.environ.get("RVT_PRT_PY_BEHIND") == "1":
+        return None
+    try:
+        from .. import _native
+        return _native.behind_spans
+    except (ImportError, AttributeError):
+        return None
+
+
 def _behind(segs, sidx, t, tidx, grow, behind):
     """[(segment, lo, hi)] merged spans of segments segs[sidx] (n, 2, 3) behind triangles t[tidx]
     (_visible). In strips across the view, a few triangles' boxes indexed at a time (by their left
     edges' quantiles), each (segment, triangle) pair whose boxes meet tried in the one strip where
     their meeting box's left edge lies; boxes grown like the outlines, or a line just outside a box
-    is never tested against it."""
+    is never tested against it. In the native extension (behind.rs) where it is built, unless
+    RVT_PRT_PY_BEHIND=1."""
+    native = _native_behind()
     hidden = []
     txlo = t[tidx, :, 0].min(axis=1) - grow
     txhi = t[tidx, :, 0].max(axis=1) + grow
@@ -610,6 +624,12 @@ def _behind(segs, sidx, t, tidx, grow, behind):
         ts, tl = t[tidx[tsel]], txlo[tsel]
         n, plane = _edges_planes(ts)
         blo, bhi, box_tri = _boxes(ts, grow)
+        if native is not None:  # the pairs and their spans in the extension, to the same numbers
+            ss = sidx[ssel]
+            arrays = (segs[ss], ss.astype(np.int64), ts[:, :, :2], n, plane, blo, bhi, box_tri.astype(np.int64))
+            si, lo, hi = native(*(np.ascontiguousarray(a).tobytes() for a in arrays), grow, behind, float(x0), float(x1))
+            hidden.append((np.frombuffer(si, np.int64), np.frombuffer(lo), np.frombuffer(hi)))
+            continue
         grid = _Grid(blo, bhi)
         del blo, bhi
         # (segment, triangle) pairs a block at a time: each pair costs ~400 bytes of temporaries,
@@ -690,18 +710,18 @@ def _visible(segs, occluders, cut_areas, owners, inset=1e-4, gap=1e-3, behind=1e
     # joined walls: a wall's edge lying in another wall's face (an end against the face it meets)
     # is not drawn, as Revit cleans up wall joins (test02's elevation corners)
     if len(walls) > 1:
-        walls = [(tris, tag, tris.reshape(-1, 3).min(axis=0), tris.reshape(-1, 3).max(axis=0)) for tris, tag in walls]
+        wlo = np.array([tris.reshape(-1, 3)[:, :2].min(axis=0) for tris, _tag in walls])
+        whi = np.array([tris.reshape(-1, 3)[:, :2].max(axis=0) for tris, _tag in walls])
         for j in alive:
             (owner, _style), seg = owners[j], segs[j]
             if not owner or owner[2] != WALLS:
                 continue
-            lo_s, hi_s = seg.min(axis=0), seg.max(axis=0)
-            for tris, tag, bmin, bmax in walls:
-                if tag == owner[0]:
-                    continue
-                if (bmin[:2] > hi_s[:2] + 1e-3).any() or (bmax[:2] < lo_s[:2] - 1e-3).any():
-                    continue
-                spans.setdefault(j, []).extend(map(tuple, _flush(seg, tris)))
+            lo_s, hi_s = seg[:, :2].min(axis=0), seg[:, :2].max(axis=0)
+            # the walls whose boxes it meets across the view, in order
+            for w in np.flatnonzero(((wlo <= hi_s + 1e-3) & (whi >= lo_s - 1e-3)).all(axis=1)).tolist():
+                tris, tag = walls[w]
+                if tag != owner[0]:
+                    spans.setdefault(j, []).extend(map(tuple, _flush(seg, tris)))
     if cut_areas:
         region = shapely.union_all(cut_areas).buffer(-inset)
         if not region.is_empty:

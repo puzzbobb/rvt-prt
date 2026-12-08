@@ -25,8 +25,8 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
-Snowdon Architectural now (2026-12-08): 237 s when its sections' and elevations' linework is
-worked out, then 17.6 s on a reprint, which reads it back.
+Snowdon Architectural now (2026-12-08): 121 s when its sections' and elevations' linework is
+worked out, then 17.5 s on a reprint, which reads it back.
 
 Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
 sheets (plans) under 2 s each, then 1 s joining the pages. In sections and elevations of a whole
@@ -220,8 +220,11 @@ walls, floors and other elements drawn from their meshes; only if that leaves it
 saved graphics drawn, the costly part (Snowdon Architectural's South elevation: 12,775 of its
 15,237 family instances left out so). Whether a family's mesh is closed is worked out once, not
 once each time it is placed, and the boxes too large for the search grid's cells are listed once
-a grid, not once for each block of lines. 2026-12-08: Snowdon Architectural's A200, two
-whole-building elevations, 122 s to 62 s; the 55 sheets' first print 300 s to 237 s.
+a grid, not once for each block of lines. Which lines lie behind which triangles, each pair of
+a line and a triangle whose boxes meet tried, is found in the native extension (`behind.rs`), its
+arithmetic numpy's to the bit: A200's two views 18.0 s and 10.6 s to 6.0 s and 2.7 s.
+2026-12-08: Snowdon Architectural's A200, two whole-building elevations, 122 s to 62 s before the
+extension's part; the 55 sheets' first print 300 s to 121 s with it.
 
 An elevation with no far clip (Snowdon's are) reaches through the whole building: its depth and
 crop leave nothing out, and what lies behind the facade must be found hidden, not skipped.

@@ -35,8 +35,10 @@ All notable changes are listed here. The format follows
   out faster the first time: a family instance is tried by its mesh's box, behind the walls' and
   floors' faces, before its saved graphics are drawn, and drawn only if that leaves it in;
   whether a family's mesh is closed is found once, not each time it is placed; the search grid's
-  large boxes are listed once. Snowdon Architectural's 55 sheets reprint in 17.6 s (300 s before)
-  and print first in 237 s (300 s); its kept linework 132 MB to 232 MB; the pages the same.
+  large boxes are listed once; joined walls are found by one test of all their boxes a line; and
+  the lines hidden behind faces are found in the native extension, to the same numbers. Snowdon
+  Architectural's 55 sheets reprint in 17.5 s (300 s before) and print first in 121 s (300 s);
+  its kept linework 132 MB to 232 MB; the pages the same.
 - Less memory on a first print: a model's meshes are taken up from rvt-rs before its saved
   graphics are decoded, not beside them. Snowdon Architectural's cache build 3.36 GB to 2.79 GB by
   itself; the least memory left free during Snowdon HVAC's first print 2.2 GB to 2.95 GB.

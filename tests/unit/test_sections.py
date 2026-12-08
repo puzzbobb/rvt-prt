@@ -125,3 +125,34 @@ def test_nothing_is_kept_of_a_view_no_element_reaches_nor_with_no_room(tmp_path,
     monkeypatch.setenv("RVT_PRT_VIEWS_MB", "0")
     viewlines.kept(0, lambda: _plan(2))
     assert not f.exists()
+
+
+def _scene(seed, n_segs=400, n_tris=300):
+    rng = np.random.default_rng(seed)
+    a = rng.uniform(0, 50, (n_segs, 3)) * [1, 1, -0.4]
+    segs = np.stack([a, a + rng.normal(0, 4, (n_segs, 3))], axis=1)
+    c = rng.uniform(0, 50, (n_tris, 3)) * [1, 1, -0.2]
+    t = c[:, None, :] + rng.normal(0, 3, (n_tris, 3, 3))
+    t[:5] = c[:5, None, :] + rng.normal(0, 30, (5, 3, 3))  # large: boxes over many cells
+    t[5:40, 2] = t[5:40, 0] + (t[5:40, 1] - t[5:40, 0]) * 0.999  # slivers: slabs
+    segs[:20] = t[40:60, :2]  # lines along triangles' edges, in their planes
+    return segs, sections._triangles([t])
+
+
+def test_lines_hidden_in_the_extension_are_those_hidden_in_python(monkeypatch):
+    from rvt_prt.geometry.sections import _behind, _native_behind, _union
+    if _native_behind() is None:
+        import pytest
+        pytest.skip("the extension has no behind_spans")
+    for seed in range(4):
+        segs, t = _scene(seed)
+        sidx, tidx = np.arange(5, len(segs)), np.arange(len(t))
+        got = {}
+        for strip in (10**6, 60):  # one strip, and several
+            monkeypatch.setattr(sections, "_STRIP", strip)
+            for py in ("", "1"):
+                monkeypatch.setenv("RVT_PRT_PY_BEHIND", py)
+                hidden = _behind(segs, sidx, t, tidx, 2e-3, 1e-3)
+                got[strip, py] = tuple(np.asarray(x).tolist() for x in _union(*(np.concatenate(a) for a in zip(*hidden))))
+        assert got[10**6, ""] == got[10**6, "1"] == got[60, ""] == got[60, "1"]
+        assert len(got[10**6, ""][0]) > 50  # something was hidden
