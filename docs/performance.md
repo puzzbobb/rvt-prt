@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 96 s | 8.5 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 88 s | 8.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -116,6 +116,14 @@ building, removing hidden lines is the largest part.
   slowly. Every record of Snowdon's 7 models (1.19 million) reads the same with both
   (2026-12-07: the models' caches on a first print 83 s to 74 s, the first print 104 s to 96 s;
   the pages the same). `RVT_PRT_PY_GRAPH=1` reads with Python.
+- **A family solid's faces meshed together.** A solid's faces (12 on average in Snowdon) are
+  traced in Python and then made regions and triangles by shapely in one call each for all of
+  them, rather than three or four calls a face; the face's surfaces are made once for the solid,
+  not again for each neighbouring face, and its loops are chained and its curved edges divided
+  with plain floats rather than an array per edge. Face by face (`savedgraphics._face_triangles`)
+  remains for a solid shapely fails on. Every solid of Snowdon's 7 models meshes to the same
+  vertices and triangles (2026-12-08: meshing 33.9 s to 17.8 s on one core, Architectural's
+  15.6 s to 8.9 s; the first print 96 s to 88 s; the pages the same).
 
 ## Memory
 

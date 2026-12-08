@@ -193,13 +193,21 @@ def _solid_mesh(link, sym, gi):
     if key in cache:
         return cache[key]
     g = link.graph(sym)
+    surfaces = {}  # each face's surface, made once for the solid: a face's neighbours are other faces of it
+    try:
+        tris = _solid_faces(g, gi, surfaces)
+    except Exception:  # noqa: BLE001 - shapely failed on some face of the batch: face by face, as it always was
+        tris = None
+    if tris is None:
+        tris = []
+        for fi in _faces(g, gi):
+            try:
+                tris.append(_face_triangles(g, fi, surfaces))
+            except (ValueError, KeyError, IndexError, ZeroDivisionError):
+                pass
     verts, faces = [], []
     n = 0
-    for fi in _faces(g, gi):
-        try:
-            tri = _face_triangles(g, fi)
-        except (ValueError, KeyError, IndexError, ZeroDivisionError):
-            tri = None
+    for tri in tris:
         if tri is None:
             continue
         v, f = tri
@@ -208,6 +216,67 @@ def _solid_mesh(link, sym, gi):
         n += len(v)
     cache[key] = (np.vstack(verts), np.vstack(faces)) if verts else None
     return cache[key]
+
+
+def _solid_faces(g, gi, surfaces):
+    """[_face_triangles] of a solid's faces, the ones it would not fail on, with shapely called
+    once for all their rings, regions and triangulations rather than for each face (Snowdon's
+    solids have 12 faces on average, and the calls' own cost was most of a face's); None if
+    shapely fails on any, for face by face to tell which."""
+    import shapely
+    found = []
+    for fi in _faces(g, gi):
+        try:
+            surf = _surface(g, fi, surfaces)
+            rings = _face_rings(g, fi, surf, surfaces)
+        except (ValueError, KeyError, IndexError, ZeroDivisionError):
+            continue
+        if rings:
+            found.append((surf, rings))
+    if not found:
+        return []
+    rings = [r for _surf, rs in found for r in rs]
+    lengths = [len(r) for r in rings]
+    shells = shapely.linearrings(np.concatenate(rings), indices=np.repeat(np.arange(len(rings)), lengths))
+    regions = shapely.buffer(shapely.polygons(shells), 0, quad_segs=16)  # as Polygon(r).buffer(0)
+    areas = []
+    k = 0
+    for _surf, rs in found:
+        area = regions[k]
+        for p in regions[k + 1:k + len(rs)]:  # holes by even-odd
+            area = area.symmetric_difference(p)
+        k += len(rs)
+        areas.append(None if area.is_empty else area)
+    planar = [i for i, (surf, _rs) in enumerate(found) if not surf.curved and areas[i] is not None]
+    uvs = {}
+    if planar:
+        parts, owner = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array([areas[i] for i in planar])), return_index=True)
+        keep = (shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)  # the triangles
+        parts, owner = parts[keep], owner[keep]
+        xy = shapely.get_coordinates(shapely.get_exterior_ring(parts))
+        if len(xy) != 4 * len(parts):
+            return None
+        xy = xy.reshape(-1, 4, 2)[:, :3]  # each a closed ring of 4: its first 3
+        cuts = np.searchsorted(owner, np.arange(len(planar) + 1))
+        for j, i in enumerate(planar):
+            if cuts[j + 1] > cuts[j]:
+                uvs[i] = xy[cuts[j]:cuts[j + 1]].reshape(-1, 2)
+    out = []
+    for i, (surf, _rs) in enumerate(found):
+        try:
+            if areas[i] is None:
+                tri = None
+            elif surf.curved:
+                tri = _grid_triangles(surf, areas[i])
+            elif i in uvs:
+                uv = uvs[i]
+                tri = surf.eval(uv), np.arange(len(uv), dtype=np.int64).reshape(-1, 3)
+            else:
+                tri = None
+        except (ValueError, KeyError, IndexError, ZeroDivisionError):
+            continue
+        out.append(tri)
+    return out
 
 
 def _apply(m, pts):
@@ -328,27 +397,40 @@ def _surface(g, fi, cache):
 
 
 def _densify(uv, surf):
-    """uv polyline with points added every STEP of parameter on a curved surface."""
+    """uv polyline with points added every STEP of parameter on a curved surface: each segment
+    a to b as a + j / k (b - a), j = 1..k, k = ceil(its parameter span / STEP), its last b - a
+    exactly. Python floats, not arrays: an edge has few points, and numpy's cost per call was
+    most of it (Snowdon Architectural's 46,000 calls)."""
     if not surf.curved or len(uv) < 2:
         return uv
-    a, b = uv[:-1], uv[1:]
-    d = np.abs(b[:, 0] - a[:, 0])
-    if surf.kind == "SurfRev":
-        d = np.maximum(d, np.abs(b[:, 1] - a[:, 1]))
-    k = np.maximum(1, np.ceil(d / STEP)).astype(np.intp)
-    # each segment's np.linspace(0, 1, k + 1)[1:]: j * (1 / k), its last exactly 1
-    seg = np.repeat(np.arange(len(k)), k)
-    j = np.arange(len(seg)) - np.repeat(np.cumsum(k) - k, k) + 1
-    t = np.where(j == k[seg], 1.0, j * (1.0 / k[seg]))[:, None]
-    return np.vstack([uv[:1], a[seg] + t * (b[seg] - a[seg])])
+    pts = uv.tolist()
+    rev = surf.kind == "SurfRev"
+    out = [pts[0]]
+    ceil = math.ceil
+    for (a0, a1), (b0, b1) in zip(pts, pts[1:]):
+        du, dv = b0 - a0, b1 - a1
+        d = abs(du)
+        if rev:
+            d = max(d, abs(dv))
+        k = max(1, ceil(d / STEP))
+        r = 1.0 / k
+        out += [(a0 + j * r * du, a1 + j * r * dv) for j in range(1, k)]
+        out.append((a0 + du, a1 + dv))
+    return np.array(out)
 
 
 def _edge_uv(e, side):
+    return np.array(_edge_uv_list(e, side), dtype=float)
+
+
+def _edge_uv_list(e, side):
+    """An Edge's (u, v) points on its face `side`, as saved: a list of pairs."""
     f = e.fields
-    pts = [f["m_firstAndLastEdgePnts"][0]["uv"][side]]
+    ends = f["m_firstAndLastEdgePnts"]
+    pts = [ends[0]["uv"][side]]
     pts += [p["uv"][side] for p in f["m_interiorEdgePnts"]]
-    pts.append(f["m_firstAndLastEdgePnts"][1]["uv"][side])
-    return np.array(pts, dtype=float)
+    pts.append(ends[1]["uv"][side])
+    return pts
 
 
 def _solid_edges(g, gi):
@@ -417,7 +499,7 @@ def _face_rings(g, fi, surf, cache):
             e = objs[cur]
             sides = [g.target(cur, p) for p in e.fields["m_pFace"]]
             side = sides.index(fi) if fi in sides else 0
-            uv = _edge_uv(e, side)
+            uv = _edge_uv_list(e, side)  # a list of pairs, or an array where refined (_chain takes both)
             other = sides[1 - side] if len(sides) == 2 else None
             if surf.kind == "Plane" and other is not None:
                 try:
@@ -429,7 +511,7 @@ def _face_rings(g, fi, surf, cache):
                     d = xyz - surf.o
                     uv = np.column_stack([d @ surf.x, d @ surf.y]) / np.array([surf.x @ surf.x, surf.y @ surf.y])
             elif surf.curved:
-                uv = _densify(uv, surf)
+                uv = _densify(np.array(uv, dtype=float), surf)
             segs.append(uv)
             cur = g.target(cur, e.fields["m_next"][side])
         ring = _chain(segs)
@@ -440,32 +522,38 @@ def _face_rings(g, fi, surf, cache):
 
 
 def _chain(segs):
+    """The (u, v) polylines `segs` joined end to end (each turned round where it meets the last
+    by its end) into one ring, the first taken backwards if forwards does not chain; None if
+    neither does or the ring has under 3 points."""
     if len(segs) < 1:
         return None
+    segs = [s.tolist() if isinstance(s, np.ndarray) else s for s in segs]  # pairs of floats: no array per point
+    hypot = math.hypot
     for rev in (False, True):
-        out = list(segs[0][::-1] if rev else segs[0])
+        out = segs[0][::-1] if rev else list(segs[0])
         ok = True
         for s in segs[1:]:
-            last = out[-1]
-            if np.hypot(*(last - s[0])) < 1e-6:
+            lx, ly = out[-1]
+            a, b = s[0], s[-1]
+            if hypot(lx - a[0], ly - a[1]) < 1e-6:
                 out.extend(s[1:])
-            elif np.hypot(*(last - s[-1])) < 1e-6:
-                out.extend(s[::-1][1:])
+            elif hypot(lx - b[0], ly - b[1]) < 1e-6:
+                out.extend(s[-2::-1])
             else:
                 ok = False
                 break
         if ok and len(out) >= 3:
-            return np.array(out)
+            return np.array(out, dtype=float)
     return None
 
 
-def _face_triangles(g, fi):
+def _face_triangles(g, fi, cache=None):
     """(verts, triangles) of one face: a planar face's trimmed (u, v) region triangulated
     (constrained Delaunay); a curved face as a (u, v) grid (STEP across curvature) whose cells
     have their centre inside the trim region; mapped to xyz."""
     import shapely
     from shapely.geometry import Polygon
-    cache = {}
+    cache = {} if cache is None else cache
     surf = _surface(g, fi, cache)
     rings = _face_rings(g, fi, surf, cache)
     if not rings:
@@ -477,12 +565,22 @@ def _face_triangles(g, fi):
     if area is None or area.is_empty:
         return None
     if not surf.curved:
-        t = shapely.constrained_delaunay_triangles(area)
-        tris = [np.asarray(x.exterior.coords)[:3] for x in getattr(t, "geoms", [t]) if not x.is_empty and x.geom_type == "Polygon"]
-        if not tris:
+        parts = shapely.get_parts(shapely.constrained_delaunay_triangles(area))
+        parts = parts[(shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)]  # its triangles
+        if not len(parts):
             return None
-        uv = np.concatenate(tris)
+        xy = shapely.get_coordinates(shapely.get_exterior_ring(parts))
+        if len(xy) == 4 * len(parts):  # each a closed ring of 4: its first 3
+            uv = xy.reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+        else:
+            uv = np.concatenate([np.asarray(x.exterior.coords)[:3] for x in parts])
         return surf.eval(uv), np.arange(len(uv), dtype=np.int64).reshape(-1, 3)
+    return _grid_triangles(surf, area)
+
+
+def _grid_triangles(surf, area):
+    """(verts, triangles) of a curved face whose trimmed (u, v) region is `area` (_face_triangles)."""
+    import shapely
     u0, v0, u1, v1 = area.bounds
     nu = max(1, int(math.ceil((u1 - u0) / STEP)))
     # a surface of revolution is curved along v unless its profile is a line (a cone or cylinder:
