@@ -45,6 +45,43 @@ def test_a_sections_key_names_its_models_by_file_and_placement_and_its_view():
     assert key != linework._section_key(SimpleNamespace(**{**vars(v), "phase": 4}), [host, link], frozenset({-2000011}))
 
 
+def test_linework_is_kept_against_the_files_of_the_models_it_is_drawn_from(tmp_path, monkeypatch):
+    # an edited link: a plan's linework of another model, and the kept folder, stay; that of the
+    # edited model, and a section's drawn from it, are worked out again
+    import os
+    from types import SimpleNamespace
+
+    from rvt_prt.core import diskcache
+    from rvt_prt.render import linework, state, viewlines
+
+    monkeypatch.setattr(diskcache, "DIR", tmp_path / "cache")
+    monkeypatch.setattr(viewlines, "_FOLDER", {})
+    host, link = tmp_path / "host.rvt", tmp_path / "link.rvt"
+    host.write_bytes(b"h")
+    link.write_bytes(b"l")
+    place = np.eye(4)
+    sources = [([], {}, SimpleNamespace(saved=SimpleNamespace(path=str(f)), place=place), None, None) for f in (host, link)]
+    v = SimpleNamespace(view_origin=(0.0, 0.0, 0.0), view_basis=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+                        depth=(0.0, 100.0), crop=(0.0, 0.0, 10.0, 10.0), detail_level=2, phase=3)
+
+    def plan(k):
+        return linework._view_key(k, sources[k][2], v, -4.0, 4.0, frozenset(), None, (), 9.0, (1.0, 0.0, 0.0))
+
+    old_pen, old_items = state.PEN_PATH, state.LINK_ITEMS
+    state.PEN_PATH, state.LINK_ITEMS = str(host), sources
+    try:
+        keys = plan(0), plan(1), linework._section_key(v, sources, frozenset())
+        folder = viewlines.folder()
+        st = link.stat()
+        os.utime(link, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
+        assert plan(0) == keys[0]
+        assert plan(1) != keys[1]
+        assert linework._section_key(v, sources, frozenset()) != keys[2]
+        assert viewlines.folder() == folder
+    finally:
+        state.PEN_PATH, state.LINK_ITEMS = old_pen, old_items
+
+
 def test_grid_pairs_are_every_pair_of_boxes_that_meet(monkeypatch):
     monkeypatch.setattr(sections._Grid, "LIMIT", 16)  # cells a box covers past which it is tried against all
     rng = np.random.default_rng(5)

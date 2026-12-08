@@ -165,13 +165,13 @@ def in_crop(items, v):
 
 
 def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right):
-    """What a plan view's linework of the model `k` depends on, beside the models' files and the
-    code (viewlines.folder): the model and its placement, and the view's range, direction, detail
-    level, phase and what it hides."""
+    """What a plan view's linework of the model `k` depends on, beside the code
+    (viewlines.folder): the model's file (viewlines.stamp) and placement, and the view's range,
+    direction, detail level, phase and what it hides."""
     # the model by its file and placement, not its place in the list (`k`): the sheet batches
     # (render.batches) list a different set of models each
     place = getattr(symbols, "place", None)
-    return (getattr(getattr(symbols, "saved", None), "path", None), None if place is None else place.tobytes().hex(),
+    return (viewlines.stamp(getattr(getattr(symbols, "saved", None), "path", None)), None if place is None else place.tobytes().hex(),
             bottom, cut, sorted(hidden), top, repr(filters), view_top, right, v.detail_level, repr(v.phase),
             _rounded((v.crop, v.view_origin, v.view_basis)), CROP_MARGIN)
 
@@ -291,13 +291,13 @@ def _rounded(x, places=6):
 
 
 def _section_key(v, link_items, hidden):
-    """What a section's or elevation's linework depends on, beside the models' files and the code
-    (viewlines.folder): the models, in order, by file and placement (the sheet batches list a
-    different set each), and the view's frame, depth, crop, detail level, phase and what it hides."""
+    """What a section's or elevation's linework depends on, beside the code (viewlines.folder): the
+    models, in order, by file (viewlines.stamp) and placement (the sheet batches list a different
+    set each), and the view's frame, depth, crop, detail level, phase and what it hides."""
     models = []
     for it in link_items:
         place = getattr(it[2], "place", None)
-        models.append((getattr(getattr(it[2], "saved", None), "path", None), None if place is None else place.tobytes().hex()))
+        models.append((viewlines.stamp(getattr(getattr(it[2], "saved", None), "path", None)), None if place is None else place.tobytes().hex()))
     return ("section", models, _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), sorted(hidden),
             v.detail_level, repr(v.phase))
 

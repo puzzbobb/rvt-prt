@@ -121,7 +121,10 @@ is "cold" and builds the caches. Later prints are "warm" and read them.
   `<model>.views` folder: each plan, section and elevation view's linework, so that a reprint
   only reads it (Snowdon Architectural's 55 sheets: 240 MB). It is kept to `RVT_PRT_VIEWS_MB`
   per model, the views used longest ago removed first, and holds nothing for a linked model no
-  element of which reaches a plan view;
+  element of which reaches a plan view. Each view's linework is kept against the files of the
+  models it is drawn from: after one model is edited, a plan's linework of the others is read
+  back, and only what is drawn from the edited one (and sections and elevations that show it) is
+  worked out again;
 - `links/`: each model's element meshes, one `.npz` file per model;
 - `fonts.json`: the index of font files.
 

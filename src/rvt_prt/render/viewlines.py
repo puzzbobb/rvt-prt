@@ -7,9 +7,12 @@ is over half of the time a heavy plan sheet takes to draw, and nearly all of a s
 elevation's (Snowdon Towers Architectural's A200: 97 of its 101 s), so it is kept, in
 <cache>/cache/<host file>.views/<generation>/<key>.pkl:
 
-- the generation names the code and every model's file (size and mtime): when any of them
-  changes, the folder is a new one and the old ones are removed;
-- the key names the model, its placement and the view's parameters.
+- the generation names the code: when it changes, the folder is a new one and the old ones are
+  removed;
+- the key names the model (its file, size and mtime: `stamp`), its placement and the view's
+  parameters; a section's or an elevation's names every model it draws. When one model of a job
+  changes, only the linework drawn from it is worked out again (an edited link: the plans' of the
+  other models read back); what was kept of its earlier file is left to the limit below.
 
 A model's folder is kept under RVT_PRT_VIEWS_MB (default 1024; 0 keeps nothing): past it, the
 files read or written longest ago are removed (a file read is touched, so its time is its last
@@ -41,6 +44,12 @@ def _stamp(path):
         return (str(path), 0, 0)
 
 
+def stamp(path):
+    """What linework drawn from the model file `path` is valid for: its size and mtime; where the
+    model is not known (None), every model's of the print (they all name it then)."""
+    return _stamp(path) if path else tuple(_stamp(p) for p in _sources())
+
+
 def _sources():
     """The files of the models being drawn (state.LINK_ITEMS), the host's first."""
     out = [state.PEN_PATH]
@@ -57,7 +66,7 @@ def folder():
     from ..core import diskcache, paths
     if state.PEN_PATH is None:
         return None
-    key = repr((diskcache.package_hash(), [_stamp(p) for p in _sources()], os.environ.get("LINK_SKIP", "")))
+    key = repr((diskcache.package_hash(), os.environ.get("LINK_SKIP", "")))
     gen = hashlib.sha1(key.encode()).hexdigest()[:12]
     if gen not in _FOLDER:
         try:
