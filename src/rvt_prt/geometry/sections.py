@@ -109,9 +109,27 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
     # lines and triangles are made in pass 2, only if it shows: an elevation of a whole building
     # is mostly what lies behind its facade (Snowdon Towers' South: 20,034 of 21,704 elements, 1 GB
     # of triangles). A family's saved graphics are drawn for their box (their lines reach beyond
-    # its mesh) and again in pass 2, not kept: they are most of it (15,038 of the 21,704)
+    # its mesh) and again in pass 2, not kept: they are most of it (15,038 of the 21,704). So a
+    # family is first tried by its mesh's box, grown by _ELEMENT_MARGIN across the view and toward
+    # the viewer, behind the meshes' covers alone, and its saved graphics drawn only if that leaves
+    # it in (Snowdon Towers Architectural's Existing South: 12,775 of 15,237 left out so)
     elements = []  # (owner, category, item, vv, zlo, zhi, saved graphics' (saved, place, k) or None)
     box, kept, covers = [], [], []  # (x0, y0, x1, y1, nearest z); reaches the view plane; (triangles, element)
+    families = []  # elements whose saved graphics are not drawn yet
+
+    def mesh(e, it, vv, zhi):
+        """A mesh's box and covers: its lines and triangles within its vertices' box, the part of it
+        in the crop (grown by _MARGIN) all that shows or hides anything there."""
+        x0, y0 = vv[:, :2].min(axis=0)
+        x1, y1 = vv[:, :2].max(axis=0)
+        if crop is not None:
+            x0, y0 = max(x0, crop[0] - _MARGIN), max(y0, crop[1] - _MARGIN)
+            x1, y1 = min(x1, crop[2] + _MARGIN), min(y1, crop[3] + _MARGIN)
+        if len(it.faces):
+            fa = np.asarray(it.faces).reshape(-1, 3)
+            covers.append((_large(clip_tris(vv[fa[_facing(vv, fa, it.faces)]])), e))
+        return (x0, y0, x1, y1, zhi)
+
     for k, (items, _cut_patterns, symbols, _stairs, _grey) in enumerate(link_items):
         saved = getattr(symbols, "saved", None)
         place = m @ symbols.place if saved is not None else None
@@ -126,38 +144,49 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
                 continue  # beyond the far clip or in front of the view plane
             if crop is not None and _beside(vv[:, 0].min(), vv[:, 1].min(), vv[:, 0].max(), vv[:, 1].max(), crop, _ELEMENT_MARGIN):
                 continue
-            reaches = zhi > -_COVER_GAP
-            parts = drawn(saved, place, it.tag, k) if saved is not None and it.tag in saved.instances else None
-            if parts is not None:
-                lo, hi, z = np.full(2, np.inf), np.full(2, -np.inf), -np.inf
-                for p in parts:
-                    if p[0] == "cut":
-                        reaches = True
-                        continue
-                    pts = p[1].reshape(-1, 3)
-                    lo, hi = np.minimum(lo, pts[:, :2].min(axis=0)), np.maximum(hi, pts[:, :2].max(axis=0))
-                    z = max(z, pts[:, 2].max())
-                    if p[0] == "tris":
-                        covers.append((_large(p[1]), len(elements)))
-                box.append((*lo, *hi, z))
-                kept.append(reaches)
+            if saved is not None and it.tag in saved.instances:
+                lo, hi = vv[:, :2].min(axis=0) - _ELEMENT_MARGIN, vv[:, :2].max(axis=0) + _ELEMENT_MARGIN
+                box.append((*lo, *hi, zhi + _ELEMENT_MARGIN))
+                kept.append(zhi + _ELEMENT_MARGIN > -_COVER_GAP)
+                families.append(len(elements))
                 elements.append((owner, cat, it, vv, zlo, zhi, (saved, place, k)))
                 continue
-            # a mesh: its lines and triangles within its vertices' box, the part of it in the crop
-            # (grown by _MARGIN) all that shows or hides anything there
-            x0, y0 = vv[:, :2].min(axis=0)
-            x1, y1 = vv[:, :2].max(axis=0)
-            if crop is not None:
-                x0, y0 = max(x0, crop[0] - _MARGIN), max(y0, crop[1] - _MARGIN)
-                x1, y1 = min(x1, crop[2] + _MARGIN), min(y1, crop[3] + _MARGIN)
-            box.append((x0, y0, x1, y1, zhi))
-            if len(it.faces):
-                fa = np.asarray(it.faces).reshape(-1, 3)
-                covers.append((_large(clip_tris(vv[fa[_facing(vv, fa, it.faces)]])), len(elements)))
-            kept.append(reaches)
+            box.append(mesh(len(elements), it, vv, zhi))
+            kept.append(zhi > -_COVER_GAP)
             elements.append((owner, cat, it, vv, zlo, zhi, None))
-    gone = _cull(np.array(box, dtype=float).reshape(-1, 5), np.array(kept, dtype=bool), covers)
-    del covers
+    kept = np.array(kept, dtype=bool)
+    box = np.array(box, dtype=float).reshape(-1, 5)
+    early = np.zeros(len(elements), bool)
+    if families:
+        only = np.ones(len(elements), bool)
+        only[families] = False  # families alone tried
+        early = _cull(box, kept | only, covers)
+    for e in families:
+        if early[e]:
+            kept[e] = True  # left out: not tried again, and no covers
+            continue
+        owner, cat, it, vv, zlo, zhi, (saved, place, k) = elements[e]
+        parts = drawn(saved, place, it.tag, k)
+        reaches = zhi > -_COVER_GAP
+        if parts is None:  # drawn from its mesh
+            box[e] = mesh(e, it, vv, zhi)
+            kept[e] = reaches
+            elements[e] = (owner, cat, it, vv, zlo, zhi, None)
+            continue
+        lo, hi, z = np.full(2, np.inf), np.full(2, -np.inf), -np.inf
+        for p in parts:
+            if p[0] == "cut":
+                reaches = True
+                continue
+            pts = p[1].reshape(-1, 3)
+            lo, hi = np.minimum(lo, pts[:, :2].min(axis=0)), np.maximum(hi, pts[:, :2].max(axis=0))
+            z = max(z, pts[:, 2].max())
+            if p[0] == "tris":
+                covers.append((_large(p[1]), e))
+        box[e] = (*lo, *hi, z)
+        kept[e] = reaches
+    gone = _cull(box, kept, covers) | early
+    covers.clear()
     # pass 2: the elements that show, in order
     walls = []  # [(triangles, element id)] of walls: joined walls' shared faces (_visible)
     for e, (owner, cat, it, vv, zlo, zhi, family) in enumerate(elements):
