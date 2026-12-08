@@ -153,7 +153,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             box.append((x0, y0, x1, y1, zhi))
             if len(it.faces):
                 fa = np.asarray(it.faces).reshape(-1, 3)
-                covers.append((_large(clip_tris(vv[fa[_facing(vv, fa)]])), len(elements)))
+                covers.append((_large(clip_tris(vv[fa[_facing(vv, fa, it.faces)]])), len(elements)))
             kept.append(reaches)
             elements.append((owner, cat, it, vv, zlo, zhi, None))
     gone = _cull(np.array(box, dtype=float).reshape(-1, 5), np.array(kept, dtype=bool), covers)
@@ -178,7 +178,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             continue
         if len(it.faces):
             faces = vv[it.faces]
-            tris = clip_tris(faces[_facing(vv, np.asarray(it.faces).reshape(-1, 3))])
+            tris = clip_tris(faces[_facing(vv, np.asarray(it.faces).reshape(-1, 3), it.faces)])
             if len(tris):
                 occluders.append(tris)
             if cat == WALLS:
@@ -278,21 +278,38 @@ def _solids(saved, tag, M, detail):
         mesh = saved.meshes.get((sym, i)) if kind == "solid" else None
         if mesh is not None and len(mesh[1]):
             v, fa = _apply(M, mesh[0].astype(float)), np.asarray(mesh[1]).reshape(-1, 3)
-            out.append(v[fa[_facing(v, fa)]])
+            out.append(v[fa[_facing(v, fa, mesh[1])]])
     return out
 
 
-def _facing(v, fa):
+_CLOSED = {}  # {id(faces): (faces, closed and wound alike)} (_facing): a family's mesh is placed many times
+
+
+def _closed(fa, n):
+    """Whether faces (k, 3) of a mesh of n vertices make a closed mesh wound alike: each edge in
+    two faces, once either way."""
+    a, b = fa.reshape(-1).astype(np.int64), fa[:, [1, 2, 0]].reshape(-1).astype(np.int64)
+    ab = np.sort(a * n + b)
+    return not (ab[1:] == ab[:-1]).any() and np.array_equal(ab, np.sort(b * n + a))
+
+
+def _facing(v, fa, source=None):
     """Faces (k, 3) of a mesh (vertices v in the view) that may hide anything (k,) bool: all, but
     of a closed mesh wound alike (each edge in two faces, once either way) those facing the viewer.
     What lies behind a face of a solid facing away lies behind one of it facing the viewer too:
-    half a duct's triangles (Golden Nugget's TGA-RLT-LPH 2: 1.5M of 3M)."""
+    half a duct's triangles (Golden Nugget's TGA-RLT-LPH 2: 1.5M of 3M). `source`, the faces as
+    kept (by the model or a family's meshes), names them for _CLOSED."""
     keep = np.ones(len(fa), bool)
     if len(fa) < 4:
         return keep
-    a, b = fa.reshape(-1).astype(np.int64), fa[:, [1, 2, 0]].reshape(-1).astype(np.int64)
-    ab = np.sort(a * len(v) + b)
-    if (ab[1:] == ab[:-1]).any() or not np.array_equal(ab, np.sort(b * len(v) + a)):
+    hit = _CLOSED.get(id(source)) if source is not None else None
+    if hit is None or hit[0] is not source:
+        hit = (source, _closed(fa, len(v)))
+        if source is not None:
+            if len(_CLOSED) >= 200_000:
+                _CLOSED.clear()
+            _CLOSED[id(source)] = hit
+    if not hit[1]:
         return keep  # open, or not wound alike: which side is out unknown
     t = v[fa]
     volume = np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()
@@ -404,6 +421,7 @@ class _Grid:
         c0, c1 = self._cells(lo), self._cells(hi)
         count = (c1 - c0 + 1).prod(axis=1)
         self.big = np.flatnonzero(count > self.LIMIT)
+        self._celled = None  # the boxes in cells (not big), made when a query first needs them (pairs)
         keys, boxes = self._expand(c0, c1, count, np.flatnonzero(count <= self.LIMIT))
         order = np.argsort(keys, kind="stable")
         self.keys, self.boxes = keys[order], boxes[order]
@@ -453,7 +471,9 @@ class _Grid:
         rest = [(np.arange(len(qlo)), self.big)]
         wide = np.flatnonzero(count > self.LIMIT)
         if len(wide):
-            rest.append((wide, np.setdiff1d(np.arange(len(self.lo)), self.big)))
+            if self._celled is None:
+                self._celled = np.setdiff1d(np.arange(len(self.lo)), self.big)
+            rest.append((wide, self._celled))
         for q, bx in rest:
             step = max(1, 4_000_000 // max(len(q), 1))
             for k0 in range(0, len(bx), step):
@@ -641,15 +661,15 @@ def _visible(segs, occluders, cut_areas, owners, inset=1e-4, gap=1e-3, behind=1e
     # joined walls: a wall's edge lying in another wall's face (an end against the face it meets)
     # is not drawn, as Revit cleans up wall joins (test02's elevation corners)
     if len(walls) > 1:
+        walls = [(tris, tag, tris.reshape(-1, 3).min(axis=0), tris.reshape(-1, 3).max(axis=0)) for tris, tag in walls]
         for j in alive:
             (owner, _style), seg = owners[j], segs[j]
             if not owner or owner[2] != WALLS:
                 continue
             lo_s, hi_s = seg.min(axis=0), seg.max(axis=0)
-            for tris, tag in walls:
+            for tris, tag, bmin, bmax in walls:
                 if tag == owner[0]:
                     continue
-                bmin, bmax = tris.reshape(-1, 3).min(axis=0), tris.reshape(-1, 3).max(axis=0)
                 if (bmin[:2] > hi_s[:2] + 1e-3).any() or (bmax[:2] < lo_s[:2] - 1e-3).any():
                     continue
                 spans.setdefault(j, []).extend(map(tuple, _flush(seg, tris)))

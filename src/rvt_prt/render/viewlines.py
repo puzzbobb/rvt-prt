@@ -1,8 +1,10 @@
-"""A plan view's linework of one model (linkgeom.plan_lines), kept on disk between prints.
+"""A plan view's linework of one model (linkgeom.plan_lines), and a section's or elevation's of
+every model (sections.lines), kept on disk between prints.
 
 What plan_lines returns depends on the model's file, where it is placed, and the view's range,
 direction, detail level, phase and what it hides: not on the sheet, nor on the output format. It
-is over half of the time a heavy plan sheet takes to draw, so it is kept, in
+is over half of the time a heavy plan sheet takes to draw, and nearly all of a section's or an
+elevation's (Snowdon Towers Architectural's A200: 97 of its 101 s), so it is kept, in
 <cache>/cache/<host file>.views/<generation>/<key>.pkl:
 
 - the generation names the code and every model's file (size and mtime): when any of them
@@ -134,11 +136,15 @@ def _unpack(packed):
 
 
 def pack(res):
+    if len(res) == 2:  # a section's (cut, projected)
+        return ("section", _pack(res[0]), _pack(res[1]))
     cuts, proj, regions, coloured, dashed = res
     return (_pack(cuts), _pack(proj), regions, {rgb: _pack(s) for rgb, s in coloured.items()}, _pack(dashed))
 
 
 def unpack(packed):
+    if packed[0] == "section":
+        return (_unpack(packed[1]), _unpack(packed[2]))
     cuts, proj, regions, coloured, dashed = packed
     return (_unpack(cuts), _unpack(proj), regions, {rgb: _unpack(s) for rgb, s in coloured.items()}, _unpack(dashed))
 
@@ -159,7 +165,7 @@ def read(f):
 
 
 def write(f, res):
-    """Keep `res` (plan_lines' five) as `f`, whole or not at all; a full disk is no error."""
+    """Keep `res` (plan_lines' five, or sections.lines' two) as `f`, whole or not at all; a full disk is no error."""
     try:
         tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
         tmp.write_bytes(pickle.dumps(pack(res), protocol=pickle.HIGHEST_PROTOCOL))
@@ -169,7 +175,7 @@ def write(f, res):
 
 
 def kept(key, compute):
-    """compute() (plan_lines' five), read from disk where this `key` was worked out before."""
+    """compute() (plan_lines' five, or sections.lines' two), read from disk where this `key` was worked out before."""
     f = file_for(key)
     if f is None:
         return compute()

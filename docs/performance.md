@@ -25,6 +25,9 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | model fc817f | 40 | 768 s |
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
+Snowdon Architectural now (2026-12-08): 285 s when its sections' and elevations' linework is
+worked out, then 17.4 s on a reprint, which reads it back.
+
 Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
 sheets (plans) under 2 s each, then 1 s joining the pages. In sections and elevations of a whole
 building, removing hidden lines is the largest part.
@@ -58,6 +61,11 @@ building, removing hidden lines is the largest part.
   It is kept on disk (`<model>.views` in the cache folder, 96 MB for Snowdon's 18 sheets) and
   read by later prints, PDF, DWFx and DXF alike, until a model or the code changes (Snowdon,
   reprinted: drawing 25 s to 12 s; the heaviest sheet 12 s to 4 s).
+- **Each section's and elevation's linework kept between prints.** A section or elevation
+  of a whole building is nearly all hidden-line removal, and it depends only on the models,
+  their placement and the view's frame, depth, crop, detail level, phase and what it hides. It is
+  kept beside the plans' (Snowdon Architectural's 55 sheets: a reprint 300 s to 17.4 s, its
+  kept linework 132 MB to 232 MB), the pages the same.
 - **A plan walks only what reaches its crop.** Elements whose plan box lies more than 3 ft
   outside a plan's crop are not walked (they would be clipped away; a ceiling plan still hides
   lines behind the whole model's floors). On Snowdon 58% of the elements walked lay outside;
@@ -207,6 +215,10 @@ Snowdon Towers' south elevation that is 3.1 million lines and 13 million triangl
 anything is done about it. rvt-prt leaves out what cannot matter before testing: elements,
 lines and triangles outside the view's crop, elements wholly hidden behind nearer faces, and the
 back faces of closed solids. That leaves 0.3 million lines and 1.4 million triangles.
+Whether a family's mesh is closed is worked out once, not once each time it is placed, and the
+boxes too large for the search grid's cells are listed once a grid, not once for each block of
+lines (2026-12-08: Snowdon Architectural's A200, two whole-building elevations, 122 s to 97 s;
+the 55 sheets' first print 300 s to 285 s, its slowest sheets setting it).
 
 ## Tuning
 

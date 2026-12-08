@@ -287,6 +287,18 @@ def _rounded(x, places=6):
     return round(x, places) if isinstance(x, float) else x
 
 
+def _section_key(v, link_items, hidden):
+    """What a section's or elevation's linework depends on, beside the models' files and the code
+    (viewlines.folder): the models, in order, by file and placement (the sheet batches list a
+    different set each), and the view's frame, depth, crop, detail level, phase and what it hides."""
+    models = []
+    for it in link_items:
+        place = getattr(it[2], "place", None)
+        models.append((getattr(getattr(it[2], "saved", None), "path", None), None if place is None else place.tobytes().hex()))
+    return ("section", models, _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), sorted(hidden),
+            v.detail_level, repr(v.phase))
+
+
 def draw_section(page, v, link_items):
     """A section or elevation viewport's model linework (sections.py): cut at the view plane in
     cut pens, projected beyond it with hidden lines removed, each line in its category's pen,
@@ -301,7 +313,7 @@ def draw_section(page, v, link_items):
     hit = _SECTION_LINES.get(key)
     if hit is None:
         items = [(phases.visible(it[0], v.phase),) + tuple(it[1:]) for it in link_items]
-        hit = sections.lines(v, items, hidden, v.detail_level)
+        hit = viewlines.kept(_section_key(v, link_items, hidden), lambda: sections.lines(v, items, hidden, v.detail_level))
         if len(_SECTION_LINES) >= 4:  # a sheet's few: its viewports interleave them (V3, V1, V2)
             del _SECTION_LINES[next(iter(_SECTION_LINES))]
         _SECTION_LINES[key] = hit
