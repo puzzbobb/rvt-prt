@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 85 s | 8.5 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 84–85 s | 7.2–7.3 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):

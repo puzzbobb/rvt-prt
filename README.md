@@ -2,7 +2,7 @@
 
 **Print Autodesk Revit sheets to vector PDF, straight from the `.rvt` file, without Revit.**
 
-rvt-prt is a python project that uses rvt-rs (Rust toolchain) to read a Revit project file (2014-2027) and draws its sheets the way Revit prints them: title
+rvt-prt is a Python project that uses rvt-rs (Rust) to read a Revit project file (2014-2027) and draws its sheets the way Revit prints them: title
 blocks, plans, ceiling plans, sections and elevations, schedules and annotations, in the model's
 own line weights, colours and line patterns. It works on a standalone model and on a model with
 linked models. It is a Python package with a command-line tool.
@@ -17,9 +17,11 @@ project measures itself.
 
 ## Install
 
-rvt-prt is installed from a GitHub clone. One part, a native extension built on
+rvt-prt is installed from a GitHub clone. One part is a native extension built on
 [rvt-rs](https://github.com/DrunkOnJava/rvt-rs), which is compiled on your machine, so you need a Rust
-toolchain as well as Python 3.10 or newer.
+toolchain as well as Python 3.10 or newer. The latest release is
+[0.2.0](https://github.com/puzzbobb/rvt-prt/releases/tag/v0.2.0); `git checkout v0.2.0` installs it
+rather than the latest commit.
 
 ```bash
 git clone https://github.com/puzzbobb/rvt-prt.git
@@ -39,6 +41,8 @@ untested.
 rvt-prt list model.rvt                    # the sheets and the views on each
 rvt-prt print model.rvt -o sheets         # every sheet, each to its own PDF in sheets/
 rvt-prt print model.rvt -o sheets.pdf     # every sheet in one PDF
+rvt-prt list model.rvt --params           # each sheet's parameters
+rvt-prt print model.rvt -o issue.pdf --where "Appears In Sheet List=Yes"   # sheets chosen by parameter
 rvt-prt compare revit/A101.dxf out/A101.dwfx   # how close is it to Revit's own export?
 ```
 
@@ -74,6 +78,10 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   in a fallback font, so Japanese, Chinese and Korean always print.
 - **Heavy models on small machines**: sheets are drawn in parallel, each in its own process
   under a memory cap, and a sheet short of memory is retried with more of it.
+- **Fast reprints**: each model's meshes, graphics and every view's linework are kept on disk, so
+  a print after the first reads them back (Snowdon Towers' 18 HVAC sheets in about 7 s, its 55
+  Architectural sheets in about 18 s), and after one linked model is edited only that model's
+  work is redone. [Performance](docs/performance.md) has the numbers.
 
 What it does not draw yet (dimensions, legends, shaded views, compound wall layers and more) is
 in [Limitations](docs/limitations.md).

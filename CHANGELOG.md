@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
 - Sheet parameters: `rvt-prt list --params`, `--csv` and `--json` show each sheet's built-in
@@ -13,67 +15,50 @@ All notable changes are listed here. The format follows
   ones (text, whole numbers, Yes/No). `--where NAME=VALUE` (also `!=` and `~` for contains, `*`
   and `?` wildcards) chooses the sheets `list` shows and `print` prints. In Python:
   `RevitModel.sheet_parameters` and `RevitModel.select_sheets`.
-- Prebuilt wheels for Linux (x86_64, aarch64) and macOS (arm64, x86_64), built and published
-  by a release workflow, so installing a release needs no Rust toolchain.
+- A release workflow that builds abi3 wheels for Linux (x86_64, aarch64) and macOS (arm64,
+  x86_64) and the sdist, and checks each wheel on a clean runner. rvt-prt is not on PyPI yet, so
+  installing still means a clone and a Rust toolchain.
+- `RVT_PRT_VIEWS_MB`: kept view linework (`<model>.views` in the cache folder) is limited to 1 GB
+  per model by default; past it, the views used longest ago are removed first (`0` keeps none).
 
 ### Changed
 
-- Kept view linework (`<model>.views` in the cache folder) is limited to 1 GB per model
-  (`RVT_PRT_VIEWS_MB`; `0` keeps none): past it, the views used longest ago are removed first. A
-  plan view that none of a linked model's elements reach keeps no file for that model.
-- Kept view linework is kept against the files of the models it is drawn from, not every model
-  of the print: after one model is edited, a plan's linework of the others is read back. Snowdon
-  HVAC printed after its Plumbing link changed: 39.5 s to 33.0 s (25 s of it rebuilding
-  Plumbing's own caches), the pages the same.
-- A print after one model has changed rebuilds that model's caches sooner: rvt-rs meshes it on a
-  thread while the host and the other models are read, its saved graphics are decoded while that
-  runs, and caches are built with Python's cyclic collector off. Snowdon HVAC after its Plumbing
-  link changed: 32.7 s to 23.6–23.8 s, the pages the same.
-- Strokes are written to the page as text in the native extension, to Python's `%.3f` digit for
-  digit (`RVT_PRT_PY_STROKES=1`: in Python). Snowdon HVAC's reprint 8.1 s to 7.4 s, the pages the
-  same.
-- Cut patterns' lines are clipped to their regions in the native extension, each region edge
-  meeting only the pattern lines it crosses (`RVT_PRT_PY_HATCH=1`: with numpy, the same runs
-  bit for bit); a family symbol's plan segments are made in one go; a section's wall joins test
-  each wall's faces once, and its pass 2 keeps the faces pass 1 found facing the view. Snowdon
-  HVAC's reprint 7.6–7.7 s to 7.2–7.3 s, Architectural's first print 88.9 s to 86.7 s, the pages
-  the same.
-- A reprint starts drawing sooner: the models' saved graphics are cut back into their pieces by
-  slicing rather than `np.split`. Snowdon HVAC's start-up 3.1 s to 2.5 s, its reprint 8.4 s to
-  8.1–8.3 s.
-- Faster warm prints: a view's linework is clipped to its crop in one go and drawn as one content
-  stream, as is a 3D view, cut patterns are clipped by scanline rather than line by line with
-  GEOS, images are deflated once and kept in the model's cache, kept linework is sorted into
-  strokes per element rather than per segment, and pages are compressed a little below zlib's
-  default effort. Snowdon HVAC's 18 sheets reprint in 8.2–8.5 s (13.4–14.3 s
-  before), the pages the same to the pixel, the file 23.3 MB (26.4 MB before).
-- Faster first prints: element records are read in the native extension rather than in Python,
-  into the same objects, and a family solid's faces are triangulated with one call to the
-  geometry library for them all rather than three or four a face, and its faces and edges are
-  walked in the native extension. Snowdon HVAC's first print 104 s to 85 s, the pages the same.
-- Sections and elevations: their linework is kept between prints, as plans' is, and works
-  out faster the first time: a family instance is tried by its mesh's box, behind the walls' and
-  floors' faces, before its saved graphics are drawn, and drawn only if that leaves it in;
-  whether a family's mesh is closed is found once, not each time it is placed; the search grid's
-  large boxes are listed once; joined walls are found by one test of all their boxes a line; and
-  the lines hidden behind faces are found in the native extension, to the same numbers; lines are
-  intersected with the cut sections only where they meet them; an element whose box has a corner,
-  side's middle or centre that no nearer face reaches is not tried further for being hidden whole,
-  nor one when a point of what is left of it is reached by none of the faces still to try; and a
-  family's saved graphics, drawn for its box, are kept for drawing it. Snowdon Architectural's 55
-  sheets reprint in 17.5 s (300 s before) and print first in 91–97 s (300 s);
-  its kept linework 132 MB to 232 MB; the pages the same.
-- Less memory on a first print: a model's meshes are taken up from rvt-rs before its saved
-  graphics are decoded, not beside them. Snowdon Architectural's cache build 3.36 GB to 2.79 GB by
-  itself; the least memory left free during Snowdon HVAC's first print 2.2 GB to 2.95 GB.
-- rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.25.0). Snowdon's 7 models mesh to the same elements,
-  triangles, boxes and volumes; 77 pile caps and round footings of the Structural link are now
-  exported as IfcSlab rather than IfcFooting, which changes no page (rvt-prt draws them from
-  their families, as Structural Foundations). `native/NOTICE-rvt-rs` follows rvt-rs's NOTICE.
-  `bench/rvtrs.md` has the comparison.
-- rvt-rs 0.25.0 (`rvt = "=0.25.0"`, from 0.24.0). Snowdon's 7 models mesh to the same elements,
-  triangles, boxes and volumes; 17 stair landings of the Architectural link now carry their
-  family name (Non-Monolithic Landing). `bench/rvtrs.md` has the comparison.
+Prints are much faster, every page the same as before. At 0.1.0 Snowdon HVAC printed in 126 s
+into an empty cache and 20 s warm. Measured before and after this release's speed work (4 cores,
+8 GB):
+
+| | Before | 0.2.0 |
+|---|---:|---:|
+| Snowdon HVAC, 18 sheets, reprint | 13.4–14.3 s | 7.2–7.3 s |
+| Snowdon HVAC, first print | 104 s | 84–85 s |
+| Snowdon HVAC, after one linked model is edited | 39.5 s | 23.6–23.8 s |
+| Snowdon Architectural, 55 sheets, reprint | 300 s | 17.5 s |
+| Snowdon Architectural, first print | 300 s | 87 s |
+
+- **Sections and elevations** keep their linework between prints, as plans do. Worked out the
+  first time, a family is tried by its mesh's box behind walls and floors before its graphics are
+  drawn, elements hidden whole are found with fewer tests, and hidden lines are found in the
+  native extension.
+- **After an edit** only the changed model's caches and linework are rebuilt: kept linework is
+  filed against the files of the models it is drawn from, and the changed model is meshed on a
+  thread while the rest is read.
+- **First prints**: element records are read and family solids walked in the native extension,
+  each solid triangulated in one call, and a model's meshes taken up before its saved graphics
+  are decoded, so less memory is held at once (Snowdon Architectural's cache build 3.36 GB to
+  2.79 GB).
+- **Drawing**: a view's linework is clipped to its crop in one go, sorted into pens per element,
+  and written as one content stream, its coordinates formatted in the native extension; cut
+  patterns are clipped by scanline in the native extension; images are compressed once and kept;
+  a 3D view is drawn as one stream.
+- Each native path has its Python reference, the one it is tested against: `RVT_PRT_PY_GRAPH`,
+  `RVT_PRT_PY_BREP`, `RVT_PRT_PY_BEHIND`, `RVT_PRT_PY_STROKES` and `RVT_PRT_PY_HATCH` (`=1`)
+  ([configuration](docs/configuration.md)).
+- rvt-rs 0.28.0 (`rvt = "=0.28.0"`, from 0.24.0). Snowdon's 7 models mesh to the same elements,
+  triangles, boxes and volumes; 17 stair landings of the Architectural link now carry their family
+  name, and 77 pile caps and round footings of the Structural link are exported as IfcSlab rather
+  than IfcFooting, which changes no page. `native/NOTICE-rvt-rs` follows rvt-rs's NOTICE (its
+  `phi-ag/rvt` sources MIT, their sample files CC BY-NC-SA 3.0). `bench/rvtrs.md` has the
+  comparison.
 
 ### Fixed
 

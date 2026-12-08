@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "rvt-prt"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fast, standalone vector PDF sheet renderer for Autodesk Revit (.rvt) models"
 readme = "package_readme.md"
 license = "Apache-2.0"

@@ -12,6 +12,6 @@ from .core.container import UnsupportedFile
 try:
     __version__ = _metadata.version("rvt-prt")
 except _metadata.PackageNotFoundError:  # run from a source tree that was never installed
-    __version__ = "0.1.0"
+    __version__ = "0.2.0"
 
 __all__ = ["NoSheets", "RevitModel", "UnsupportedFile", "__version__"]
