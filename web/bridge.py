@@ -14,11 +14,13 @@ MODELS = pathlib.Path("/models")
 OUT = pathlib.Path("/out")
 
 
-def analyze():
+def analyze(each=None):
     """JSON [{name, sheets: [{number, name, width_in, height_in}], links: [{file, found}], error}]
-    for each dropped .rvt."""
+    for each dropped .rvt; each(index, name), if given, is called as each is begun."""
     out = []
-    for path in sorted(p for p in MODELS.iterdir() if p.suffix.lower() == ".rvt"):
+    for i, path in enumerate(sorted(p for p in MODELS.iterdir() if p.suffix.lower() == ".rvt")):
+        if each is not None:
+            each(i, path.name)
         entry = {"name": path.name, "sheets": [], "links": [], "error": None}
         try:
             m = RevitModel(path)

@@ -30,6 +30,9 @@ function onMessage(msg) {
     case "status":
       work(msg.text);
       break;
+    case "step":
+      if (state.busy) state.step = msg.text;
+      break;
     case "log":
       log(msg.line);
       break;
