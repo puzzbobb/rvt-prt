@@ -38,3 +38,8 @@ def test_numbers_print_in_their_unit_and_accuracy():
 def test_a_heading_wraps_at_spaces_to_its_column():
     assert wrap("CABLE REF", ("Arial", False, False), 10, 40) == ["CABLE", "REF"]
     assert wrap("CSA", ("Arial", False, False), 10, 40) == ["CSA"]
+
+
+def test_text_sizes_round_up_to_the_half_point():
+    from rvt_prt.elements.schedules import CellStyle
+    assert [CellStyle("Arial", px).size_pt for px in (12, 18, 9, 18.9, 9.45)] == [12.5, 19, 9.5, 20, 10]

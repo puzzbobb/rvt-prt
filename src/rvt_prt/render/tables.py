@@ -52,6 +52,9 @@ def cell_font(style, fallback):
 
 
 PAD_IN = 0.04  # text's inset from a cell's side
+# a wrapped heading's lines are this many times its text's size apart (Arial Narrow 14 pt, 16.5
+# pt): closer than rows; its row is one line's row and the rest at this pitch
+LINE_PER_PT = 16.5 / 14
 
 
 def wrap(text, font, size, width):
@@ -95,10 +98,6 @@ def draw_table(page, so):
             tx = {"centre": cx + (cw - w) / 2, "left": cx + PAD_IN * 72, "right": cx + cw - PAD_IN * 72 - w}[align]
             put_text(page, (tx, top + h / 2 + 0.35 * size), t, fontname=font, fontsize=size)
 
-    def lines(cx, cw, top, t, sf, align, each):
-        for k, ln in enumerate(t):
-            text(cx, cw, top + k * each, each, ln, sf, align)
-
     def cells(top, h):
         for a, b in zip(xs, xs[1:]):
             shape.draw_rect(pdf.Rect(a, top, b, top + h))
@@ -110,20 +109,33 @@ def draw_table(page, so):
     h = row_h * 72
     heads = [wrap(name, sf[1], sf[0], b - a - 2 * PAD_IN * 72) if sc.header_styles else [name]
              for (name, _w), a, b, (sf, _al) in zip(so.schedule.columns, xs, xs[1:], head)]
+    # headings sit at the row's foot, a one-line heading level with a two-line one's last line
     each = max(line_in(sf) for sf, _a in head) * 72 if sc.header_styles else h
-    head_h = max(h, each * max(len(t) for t in heads)) if heads else h
+    pitch = max(sf[0] for sf, _a in head) * LINE_PER_PT if sc.header_styles else h
+    head_h = max(h, each + pitch * (max(len(t) for t in heads) - 1)) if heads else h
     cells(y, head_h)
     for t, a, b, (sf, al) in zip(heads, xs, xs[1:], head):
-        lines(a, b - a, y + (head_h - each * len(t)) / 2, t, sf, al, each)
+        for k, ln in enumerate(t):
+            text(a, b - a, y + head_h - each - pitch * (len(t) - 1 - k), each, ln, sf, al)
     y += head_h
     for kind, row in so.table:
-        if kind == "row":
-            cells(y, h)
-        for i, (t, a, b) in enumerate(zip(row, xs, xs[1:])):
+        style = [bodyst[i] if i < len(bodyst) else bodyst[-1] for i in range(len(row))]
+        if kind != "row":
             # footers and totals start in the first column and run on, as Revit prints them
-            sf, al = bodyst[i] if i < len(bodyst) else bodyst[-1]
-            text(a, b - a, y, h, t, sf, "left" if kind != "row" else al)
-        y += h
+            for t, a, b, (sf, _al) in zip(row, xs, xs[1:], style):
+                text(a, b - a, y, h, t, sf, "left")
+            y += h
+            continue
+        # a cell's text too long for its column wraps, and its row grows to hold it
+        texts = [wrap(t, sf[1], sf[0], b - a - 2 * PAD_IN * 72) if t and sc.body_styles and text_len(t, sf[1], sf[0]) > b - a - 2 * PAD_IN * 72 else [t]
+                 for t, a, b, (sf, _al) in zip(row, xs, xs[1:], style)]
+        pitch = max(sf[0] for sf, _a in style) * LINE_PER_PT
+        rh = h + pitch * (max((len(t) for t in texts), default=1) - 1)
+        cells(y, rh)
+        for t, a, b, (sf, al) in zip(texts, xs, xs[1:], style):
+            for k, ln in enumerate(t):
+                text(a, b - a, y + pitch * k, h, ln, sf, al)
+        y += rh
     # the cells' border line style (-2000042) gives the grid's pen; M002's measured 0.24 pt else
     shape.finish(color=(0, 0, 0), width=_style_width(sc.grid_style or BORDER_STYLE) or 0.24)
     shape.commit()

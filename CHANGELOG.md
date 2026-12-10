@@ -18,8 +18,10 @@ All notable changes are listed here. The format follows
   family parameters' values; before, only a few categories had rows. Numbers print in the
   field's unit, or the project's for that kind of value (100 A, 36 kA). Group headings and blank
   lines between groups print as the schedule sets them, and footers only where it asks for one.
-- Schedule rows are as high as their text type makes them, and long column headings wrap onto
-  more lines; the grid takes the schedule's border line style.
+- Schedule rows are as high as their text type makes them. Column headings and cells too long
+  for their column wrap onto more lines, set closer than rows as Revit sets them, with headings
+  at the foot of their row; the grid takes the schedule's border line style. Text sizes round up
+  to the half point (a 5 mm title prints at 20 pt, not 19.5).
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

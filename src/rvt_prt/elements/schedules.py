@@ -45,8 +45,9 @@ class CellStyle:
 
     @property
     def size_pt(self):
-        """As Revit prints it: px × 25/24, to the half point up (12 → 12.5, 18 → 19, 9 → 9.5)."""
-        return math.floor(self.size_px * 25 / 24 * 2 + 0.5) / 2
+        """As Revit prints it: px × 25/24, to the half point up (12 → 12.5, 18 → 19, 9 → 9.5,
+        18.9 → 20)."""
+        return math.ceil(self.size_px * 25 / 24 * 2 - 1e-6) / 2
 
 
 @dataclass
