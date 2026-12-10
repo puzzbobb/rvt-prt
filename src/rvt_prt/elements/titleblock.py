@@ -66,13 +66,31 @@ class TitleBlock:
 
     @property
     def extent(self):
-        """(x0, y0, x1, y1) of its lines and its sheet plane, sheet feet; None without either."""
+        """(x0, y0, x1, y1) of its lines and its sheet plane, sheet feet; None without either.
+        Its lines alone where they measure a paper size and the plane's envelope does not: that
+        envelope can outgrow the paper (a 62 x 35 in one around an A0 frame drawn in lines, the
+        frame's corner marks the edge of Revit's A0 print)."""
         xs = [x for x0, _y0, x1, _y1 in self.lines for x in (x0, x1)]
         ys = [y for _x0, y0, _x1, y1 in self.lines for y in (y0, y1)]
+        drawn = (min(xs), min(ys), max(xs), max(ys)) if xs else None
+        if drawn and self.sheet and is_paper_size(drawn) and not is_paper_size(self.sheet):
+            return drawn
         if self.sheet:
             xs += self.sheet[0::2]
             ys += self.sheet[1::2]
         return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+
+# (width, height) inches, landscape: ISO A4-A0, ANSI A-E, ARCH A-E1
+PAPER_SIZES_IN = ((11.69, 8.27), (16.54, 11.69), (23.39, 16.54), (33.11, 23.39), (46.81, 33.11),
+                  (11, 8.5), (17, 11), (22, 17), (34, 22), (44, 34),
+                  (12, 9), (18, 12), (24, 18), (36, 24), (48, 36), (42, 30))
+
+
+def is_paper_size(box, tol_in=0.05):
+    """Whether a box (x0, y0, x1, y1, feet) is a standard paper size, either way round."""
+    w, h = sorted(((box[2] - box[0]) * 12, (box[3] - box[1]) * 12), reverse=True)
+    return any(abs(w - pw) <= tol_in and abs(h - ph) <= tol_in for pw, ph in PAPER_SIZES_IN)
 
 
 def rtf_family(rtf, default="Arial"):

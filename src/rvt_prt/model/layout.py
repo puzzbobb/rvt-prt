@@ -53,14 +53,15 @@ class Sheet:
 
 def _paper(title_block):
     """A sheet's paper (left edge, (width, height)) in feet: its title block's extent from the
-    sheet origin, or from its left edge for one lying left of the origin (Golden Nugget's, whose
-    origin is the paper's lower right). Without one, a working page that the printed page is then
-    fitted to (render.fit_to_content: Revit's page for such a sheet is its content and a margin)."""
+    sheet origin, or from its left edge where that lies left of the origin (Golden Nugget's, whose
+    origin is the paper's lower right; corner marks drawn left of it). Without one, a working page
+    that the printed page is then fitted to (render.fit_to_content: Revit's page for such a sheet is
+    its content and a margin)."""
     ext = title_block.extent if title_block is not None else None
     if ext is None:
         return 0.0, (3.5, 2.5)
     x0, _y0, x1, y1 = ext
-    left = x0 if x1 <= 1e-6 else 0.0
+    left = min(x0, 0.0)
     return left, (x1 - left, y1)
 
 

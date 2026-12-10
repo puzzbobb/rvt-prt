@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
+  even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
+  The page also starts at the title block's left edge when that lies left of the sheet origin,
+  instead of cutting off what is drawn there.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
