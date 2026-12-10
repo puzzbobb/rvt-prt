@@ -307,8 +307,8 @@ def _numbering(path):
         if values:
             seqs[eid] = lambda k, v=values, sx=suffix: v[k % len(v)] * (k // len(v) + 1) + sx
         elif "m_startNumber" in st:
-            seqs[eid] = lambda k, a=st.get("m_startNumber", 1), d=st.get("m_incrementSize", 1), n=st.get("m_minimumDigits", 1), sx=suffix: \
-                str(a + k * d).zfill(n) + sx
+            a, d, n = st.get("m_startNumber", 1), st.get("m_incrementSize", 1), st.get("m_minimumDigits", 1)
+            seqs[eid] = lambda k, a=a, d=d, n=n, sx=suffix: str(a + k * d).zfill(n) + sx
     return per_sheet, revs, seqs
 
 
