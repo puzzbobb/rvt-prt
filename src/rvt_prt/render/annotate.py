@@ -229,13 +229,27 @@ def draw_annotation_instances(page, sheet, items):
 
 
 def _draw_family(page, place, curves, texts):
-    """A family's curves and texts, `place` taking its points (family feet) to sheet feet."""
+    """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
+    curve in its line style's colour, annotation pen and pattern where it carries one
+    (families.Styled), else black at 0.24 pt."""
     H = page.rect.height
     n = 0
+    path = state.PEN_PATH
+    colours = pens.style_colours(path) if path else {}
+    weights = pens.style_pens(path) if path else {}
+    dashes = pens.style_dashes(path) if path else {}
+    groups = {}
     for pts in curves:
+        style = getattr(pts, "style", None)
+        pen = weights.get(style)
+        key = (colours.get(style, (0, 0, 0)), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))
         w = np.array([place(p) for p in pts])
         x, y = w[:, 0] * PT, w[:, 1] * PT
-        stroke_segments(page, np.stack([x[:-1], x[1:]], 1), np.stack([y[:-1], y[1:]], 1), (0, 0, 0), 0.24)
+        gx, gy = groups.setdefault(key, ([], []))
+        gx.append(np.stack([x[:-1], x[1:]], 1))
+        gy.append(np.stack([y[:-1], y[1:]], 1))
+    for (colour, width, dash), (gx, gy) in groups.items():
+        stroke_segments(page, np.concatenate(gx), np.concatenate(gy), colour, width, dashes=dash)
     for t in texts:
         o = place(t.origin)
         tip = place(tuple(np.add(t.origin, t.base)))

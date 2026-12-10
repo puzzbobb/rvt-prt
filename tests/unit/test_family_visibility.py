@@ -109,3 +109,12 @@ def test_formulas_choose_a_key_plans_tile():
 def test_a_formula_needing_an_unknown_value_keeps_the_stored_one(monkeypatch):
     monkeypatch.setattr(families, "formulas", lambda recs, d: {"Shown": ("cmp", 6, ("param", "Missing"), ("num", 1.0))})
     assert families.evaluated(None, None, {"Shown": 1})["Shown"] == 1
+
+
+def test_visible_curves_keep_their_line_style(monkeypatch):
+    monkeypatch.setattr(families, "instance_transforms", lambda path: {})
+    doc = NS(curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
+             members=set())
+    recs = NS(of=lambda classes, ids: [])
+    out = families._visible_curves("model.rvt", {7: doc}, recs, 7, {2: ("Box", False)}, {})
+    assert [(list(c), c.style) for c in out] == [([(0, 0, 0), (1, 0, 0)], 55)]

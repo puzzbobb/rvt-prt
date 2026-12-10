@@ -45,6 +45,8 @@ All notable changes are listed here. The format follows
   are drawn where its Yes/No parameters show them. Their parameters take the title block's
   values where it drives them, and parameters set by formula (comparisons, if, and, or) are
   worked out from those, so a key plan highlights the sheet's own tile.
+- Annotation families' lines take their line style's colour, weight and pattern (a level
+  marker's dashed grey line, a key plan's heavy outline); before, all were thin and black.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

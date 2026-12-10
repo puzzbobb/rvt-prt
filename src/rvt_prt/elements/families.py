@@ -52,6 +52,13 @@ class FamilyText:
 class Curve:
     element_id: int
     points: list  # family coordinates (feet), sampled for arcs
+    style: int | None = None  # its line style (m_GInfo.m_categoryId, a GStyleElem)
+
+
+class Styled(list):
+    """A curve's points (family feet) with its line style, as an annotation family's curves are
+    handed to the renderer (_visible_curves); a plain list draws in the default style."""
+    style = None
 
 
 PROJECT_CLASSES = ("Family", "FamilySymbol", "FamilyInstance", "TagNoteAttributes", "TextNoteAttributes",
@@ -217,10 +224,11 @@ def curve(eid, g):
         return None
     o = g.objects[j]
     f = o.fields
+    style = objgraph.ref((f.get("m_GInfo") or {}).get("m_categoryId"))
     if o.name == "GLine":
         t0, t1 = f["m_endParams"]
         p, d = f["m_origin"], f["m_dirVec"]
-        return Curve(eid, [tuple(p[k] + t0 * d[k] for k in range(3)), tuple(p[k] + t1 * d[k] for k in range(3))])
+        return Curve(eid, [tuple(p[k] + t0 * d[k] for k in range(3)), tuple(p[k] + t1 * d[k] for k in range(3))], style)
     if o.name in ("GArc", "GEllipse"):
         a0, a1 = f["m_endParams"]
         if not f["m_GInfo"]["m_flags"] & BOUND:
@@ -235,7 +243,7 @@ def curve(eid, g):
             a = a0 + (a1 - a0) * i / n
             ca, sa = rx * math.cos(a), ry * math.sin(a)
             pts.append(tuple(cen[k] + ca * xa[k] + sa * ya[k] for k in range(3)))
-        return Curve(eid, pts)
+        return Curve(eid, pts, style)
     return None
 
 
@@ -726,7 +734,12 @@ def _visible_curves(path, docs, recs, fam, vis, values):
     (its own curves and nested families; what those nest is drawn whole)."""
     import numpy as np
     d = docs[fam]
-    out = [c.points for c in d.curves if _shown(vis, values, c.element_id)]
+    out = []
+    for c in d.curves:
+        if _shown(vis, values, c.element_id):
+            pts = Styled(c.points)
+            pts.style = getattr(c, "style", None)
+            out.append(pts)
     tr = instance_transforms(path)
     for i in recs.of(("FamilyInstance",), d.members):
         nested = instance_family(recs, i)
