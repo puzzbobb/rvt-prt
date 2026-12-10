@@ -233,6 +233,19 @@ class DetailCurve:
     style: int | None = None  # its line style: the curve's m_GInfo.m_categoryId, a GStyleElem
 
 
+def curve_object(g):
+    """A CurveElem graph's curve: the GLine, GArc or GEllipse its CurveElemDriver's m_pCrv points
+    to. Else the first of them that has a length: an arc's record holds a GLine too, of no
+    length at its centre (m_endParams 0, 0), before its GArc."""
+    drv = next((i for i, o in enumerate(g.objects) if o.name == "CurveElemDriver"), None)
+    j = g.target(drv, g.objects[drv].fields.get("m_pCrv")) if drv is not None and g.objects[drv].fields.get("m_pCrv") is not None else None
+    if j is not None and g.objects[j].name in ("GLine", "GArc", "GEllipse"):
+        return g.objects[j]
+    curves = [o for o in g.objects if o.name in ("GLine", "GArc", "GEllipse")]
+    real = [o for o in curves if not (o.name == "GLine" and len(set(o.fields.get("m_endParams") or ())) == 1)]
+    return (real or curves or [None])[0]
+
+
 def _detail_curves(rf, path):
     """CurveElem records (detail and model lines): m_ownerDBViewId and the curve its
     m_pCurveDriver holds (a GLine, GArc or GEllipse in the record's graph), and the line style
@@ -241,7 +254,7 @@ def _detail_curves(rf, path):
     from . import savedgraphics
     out = []
     for eid, g in objgraph.elements(path, ("CurveElem",)):
-        curve = next((o for o in g.objects if o.name in ("GLine", "GArc", "GEllipse")), None)
+        curve = curve_object(g)
         if curve is None:
             continue
         pts = savedgraphics._curve_points(curve.name, curve.fields)

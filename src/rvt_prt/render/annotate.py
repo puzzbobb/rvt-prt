@@ -366,7 +366,9 @@ def draw_curves(page, v, curves):
 
 def draw_regions(page, v, regions, curves):
     """Filled regions of the viewport's view: the boundary curves polygonised, filled solid in the
-    type's colour (white when masking), no stroke (see fills.py)."""
+    type's colour (white when masking) or hatched in it with its pattern, no stroke (see fills.py)."""
+    from ..elements import patterns
+    from .linework import HATCH_PT
     from shapely.ops import polygonize, unary_union
     if not (regions and v.view_basis and v.view_origin):
         return 0
@@ -379,6 +381,17 @@ def draw_regions(page, v, regions, curves):
         segs = [tuple(tuple(round(x, 6) for x in to_sheet(v, p)) for p in by_id[i].points) for i in r.curve_ids if i in by_id]
         area = unary_union(list(polygonize(segs)))
         polys = getattr(area, "geoms", [area])
+        if getattr(r, "grids", None):
+            # the pattern's origin at the view's: a drafting pattern's lengths on paper, a model
+            # one's with the view's scale
+            anchor = to_sheet(v, (0.0, 0.0, 0.0))
+            dashes, dots = patterns.hatch(area, r.grids, anchor, v.scale if r.model_pattern else 1.0)
+            if dashes or dots:
+                x = np.array([(p[0], q[0]) for p, q in dashes] + [(p[0], p[0] + 0.1 / PT) for p in dots]) * PT
+                y = np.array([(p[1], q[1]) for p, q in dashes] + [(p[1], p[1]) for p in dots]) * PT
+                stroke_segments(page, x, y, r.colour, HATCH_PT)
+                n += 1
+            continue
         shape = page.new_shape()
         for poly in polys:
             if poly.is_empty:

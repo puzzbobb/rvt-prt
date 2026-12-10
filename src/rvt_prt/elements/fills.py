@@ -6,7 +6,10 @@ and its shadow), from the records' object graphs (channel 102).
 - Boundary: the CurveElems whose SketchMembership.m_groupId is the sketch.
 - Colour: the type's m_lineAndTextAttr.m_categoryId (a subcategory) -> its projection graphics
   style's GStyle.m_color ("Solid Gray" 192, 192, 192, as Revit prints it). A masking region
-  fills white. Fill patterns are taken as solid (all Snowdon's).
+  fills white.
+- Pattern: the type's m_fillPatternElemId, a FillPatternElem: one with grids (patterns.py) hatches
+  the region in its colour, sized on paper (FillPattern m_fpTarget 0, a drafting pattern) or
+  with the view (1, a model pattern); one without (Solid fill) fills it.
 - A curve's line style is its curve's m_GInfo.m_categoryId (a GStyleElem); -2000064 is
   OST_InvisibleLines, which Revit does not print (the shadows' boundaries).
 """
@@ -22,15 +25,18 @@ class Region:
     owner_view: int
     colour: tuple
     curve_ids: list
+    grids: list | None = None  # its fill pattern's patterns.Grid, None for a solid fill
+    model_pattern: bool = False  # the pattern's lengths are model lengths, scaled with the view
 
 
 @functools.cache
 def curve_info(rf, path):
     """{CurveElem id: (style id, sketch id)}."""
     from ..core import objgraph
+    from .annotations import curve_object
     out = {}
     for eid, g in objgraph.elements(path, ("CurveElem",)):
-        curve = next((o for o in g.objects if o.name in ("GLine", "GArc", "GEllipse")), None)
+        curve = curve_object(g)
         sketch = next((o for o in g.objects if o.name == "SketchMembership"), None)
         style = objgraph.ref(curve.fields["m_GInfo"]["m_categoryId"]) if curve else None
         out[eid] = (style, objgraph.ref(sketch.fields.get("m_groupId")) if sketch else None)
@@ -49,14 +55,20 @@ def read(rf, path):
     info = curve_info(rf, path)
     colours = pens.style_colours(str(path))
     projection = {cat: sid for sid, (cat, kind) in pens.style_categories(str(path)).items() if kind == pens.PROJECTION}
+    from . import patterns
     types = {eid: g.objects[0].fields for eid, g in objgraph.elements(path, ("FilledRegionAttributes",))}
+    grids = patterns.by_id(rf, path)
+    model = {eid: any(o.fields.get("m_fpTarget") == 1 for o in g.objects if o.name == "FillPattern")
+             for eid, g in objgraph.elements(path, ("FillPatternElem",))}
     out = []
     for eid, g in objgraph.elements(path, ("FilledRegion",)):
         f = g.objects[0].fields
         sketch, type_id = objgraph.ref(f.get("m_sketchId")), objgraph.ref(f.get("m_attrId"))
-        colour = (1.0, 1.0, 1.0)
+        colour, pattern = (1.0, 1.0, 1.0), None
         if type_id is not None and not f.get("m_bMasking"):
             cat = objgraph.ref((types.get(type_id, {}).get("m_lineAndTextAttr") or {}).get("m_categoryId"))
             colour = colours.get(projection.get(cat), (0.0, 0.0, 0.0))
-        out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, [c for c, (_s, k) in info.items() if k == sketch]))
+            pattern = objgraph.ref(types.get(type_id, {}).get("m_fillPatternElemId"))
+        out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, [c for c, (_s, k) in info.items() if k == sketch],
+                          grids.get(pattern, (None, None))[1], model.get(pattern, False)))
     return out

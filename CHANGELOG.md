@@ -31,6 +31,11 @@ All notable changes are listed here. The format follows
 - A revision schedule built from the bottom up, as title blocks' are, prints its rows upwards
   from its foot with any empty rows above them, and without its header when it hides it. Its
   issued-by column is filled, and its outline is drawn as its grid unless it shows an outline.
+- Filled regions with a hatch pattern are hatched in it, a drafting pattern at its paper size and
+  a model one with the view's scale; before, every region was filled solid.
+- Detail arcs and circles are drawn. Their records also hold a zero-length line at the arc's
+  centre, which had been taken for the curve, so arcs were lost and regions bounded by them
+  were not filled.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
