@@ -87,6 +87,25 @@ def test_a_title_blocks_nested_families_show_as_its_values_say(monkeypatch):
     monkeypatch.setattr(families, "family_texts", lambda path, fam: [])
     monkeypatch.setattr(families, "_visible_curves", lambda path, docs, recs, fam, vis, values: [[(0, 0, 0), (1, 0, 0)]])
     monkeypatch.setattr(families, "element_id", lambda v: v)
+    monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
+    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
     vis = {10: ("Key Plan", False), 11: ("North Arrow", False)}
     out = families._nested("model.rvt", docs, recs, 99, shift(10.0), 1, vis, {"Key Plan": 1}, {})
     assert [(owner, m[0, 3], category) for owner, m, _c, _t, category in out] == [(99, 11.0, 2)]
+
+
+def test_formulas_choose_a_key_plans_tile():
+    # "if(and(Drawing Number = 13, or(Package Number = 7, Package Number = 8)), 1, 2) < 2"
+    num, param = (lambda v: ("num", v)), (lambda c: ("param", c))
+    tile = ("cmp", 8, ("fn", "if", [("fn", "and", [("cmp", 6, param("Drawing Number"), num(13.0)),
+                                                   ("fn", "or", [("cmp", 6, param("Package Number"), num(7.0)),
+                                                                 ("cmp", 6, param("Package Number"), num(8.0))])]),
+                                    num(1.0), num(2.0)]), num(2.0))
+    assert families._evaluate(tile, {"Drawing Number": 13, "Package Number": 8}) == 1
+    assert families._evaluate(tile, {"Drawing Number": 12, "Package Number": 8}) == 0
+    assert families._evaluate(tile, {"Drawing Number": 13, "Package Number": 3}) == 0
+
+
+def test_a_formula_needing_an_unknown_value_keeps_the_stored_one(monkeypatch):
+    monkeypatch.setattr(families, "formulas", lambda recs, d: {"Shown": ("cmp", 6, ("param", "Missing"), ("num", 1.0))})
+    assert families.evaluated(None, None, {"Shown": 1})["Shown"] == 1

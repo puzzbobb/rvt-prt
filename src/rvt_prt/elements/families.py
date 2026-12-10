@@ -511,11 +511,129 @@ def _sheet_annotations(path):
         if texts or curves:
             out.append((owner, m, curves, texts, category))
         if category == TITLE_BLOCKS:
-            out += _nested(path, docs, recs, owner, m, fam, vis, values, vis_of)
+            out += _nested(path, docs, recs, owner, m, fam, vis, evaluated(recs, docs[fam], values), vis_of)
     return out
 
 
 TITLE_BLOCKS = -2000280
+
+# a family parameter's formula (the document's own Family, FamilyParams m_params[].m_oExpression):
+# a tree of BinaryOperatorExpression (m_binaryOperator), FunctionExpression (m_function, its
+# arguments), ParameterExpression (m_paramId), NumberConstantExpression (m_value) and
+# StringConstantExpression. The codes read so far, from a key plan's tile switches
+# ("if(and(Drawing Number = 13, or(Package Number = 7, Package Number = 8)), 1, 2) < 2"):
+COMPARE = {6: lambda a, b: a == b, 7: lambda a, b: a > b, 8: lambda a, b: a < b}
+FUNCTIONS = {10: "if", 11: "or", 12: "and"}
+
+
+class _Unknown(Exception):
+    """A formula with a part not read, or a value it needs not known: its stored value stands."""
+
+
+def _formula(recs, g, i, depth=0):
+    """A formula's tree as tuples: ("num", v), ("str", s), ("param", caption), ("cmp", code, a,
+    b), ("fn", name, args); None where a part is not read."""
+    if i is None or not 0 <= i < len(g.objects) or depth > 32:
+        return None
+    o = g.objects[i]
+    f = o.fields
+    kids = []
+    for v in f.values():
+        for ptr in v if isinstance(v, list) else [v]:
+            if getattr(ptr, "token", 0) != 0:
+                kids.append(_formula(recs, g, g.target(i, ptr), depth + 1))
+    if o.name == "NumberConstantExpression":
+        return ("num", f.get("m_value"))
+    if o.name == "StringConstantExpression":
+        return ("str", f.get("m_value") if isinstance(f.get("m_value"), str) else f.get("m_str", ""))
+    if o.name == "ParameterExpression":
+        cap = _caption(recs, objgraph.ref(f.get("m_paramId")))
+        return ("param", cap) if cap else None
+    if o.name == "BinaryOperatorExpression" and f.get("m_binaryOperator") in COMPARE and len(kids) == 2 and None not in kids:
+        return ("cmp", f["m_binaryOperator"], *kids)
+    if o.name == "FunctionExpression" and f.get("m_function") in FUNCTIONS and kids and None not in kids:
+        return ("fn", FUNCTIONS[f["m_function"]], kids)
+    return None
+
+
+def formulas(recs, d):
+    """{parameter caption: formula tree} of a family document's parameters set by formula."""
+    key = (id(recs), d.family_id)
+    if key not in _FORMULAS:
+        out = {}
+        g = recs.graph(d.family_id)
+        for j, o in enumerate(g.objects if g is not None else ()):
+            if o.name != "FamilyParams":
+                continue
+            for e in o.fields.get("m_params", []):
+                ptr = e.get("m_oExpression")
+                if getattr(ptr, "token", 0) == 0:
+                    continue
+                cap = _caption(recs, objgraph.ref(e.get("m_paramId")))
+                tree = _formula(recs, g, g.target(j, ptr))
+                if cap and tree is not None:
+                    out[cap] = tree
+        _FORMULAS[key] = out
+    return _FORMULAS[key]
+
+
+_FORMULAS = {}
+
+
+def _evaluate(tree, values):
+    kind = tree[0]
+    if kind in ("num", "str"):
+        return tree[1]
+    if kind == "param":
+        if values.get(tree[1]) is None:
+            raise _Unknown(tree[1])
+        return values[tree[1]]
+    if kind == "cmp":
+        a, b = _evaluate(tree[2], values), _evaluate(tree[3], values)
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return int(COMPARE[tree[1]](round(a, 9), round(b, 9)))
+        return int(COMPARE[tree[1]](a, b))
+    name, args = tree[1], tree[2]
+    if name == "if" and len(args) == 3:
+        return _evaluate(args[1] if _evaluate(args[0], values) else args[2], values)
+    if name == "and":
+        return int(all(_evaluate(a, values) for a in args))
+    if name == "or":
+        return int(any(_evaluate(a, values) for a in args))
+    raise _Unknown(name)
+
+
+def evaluated(recs, d, values):
+    """An instance's values with its family's formulas worked out from them (a few passes, for
+    formulas of formulas); a formula not read, or needing a value not known, keeps the stored."""
+    out = dict(values)
+    trees = formulas(recs, d)
+    for _ in range(3):
+        for cap, tree in trees.items():
+            try:
+                out[cap] = _evaluate(tree, out)
+            except (_Unknown, TypeError):
+                pass
+    return out
+
+
+def associated(recs, iid, host_values):
+    """A nested instance's parameters its host family's parameters drive
+    (FamilyParametrizedElemParamsCell: m_elemPropId, a parameter of the nested family, set from
+    m_famParamId, the host's): {caption: the host's value}."""
+    g = recs.graph(iid)
+    out = {}
+    for o in g.objects if g is not None else ():
+        if o.name != "FamilyParametrizedElemParamsCell":
+            continue
+        for e in o.fields.get("m_paramDrivenData", []):
+            prop = (e.get("m_elemPropId") or {}).get("m_id", {}).get("m_id64")
+            if prop is None or prop < 0:
+                continue
+            mine, theirs = _caption(recs, prop), _caption(recs, objgraph.ref(e.get("m_famParamId")))
+            if mine and theirs in host_values:
+                out[mine] = host_values[theirs]
+    return out
 
 
 def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
@@ -531,7 +649,7 @@ def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
             continue
         if sub not in vis_of:
             vis_of[sub] = visibility(recs, docs[sub])
-        own = instance_values(recs, i)
+        own = evaluated(recs, docs[sub], {**instance_values(recs, i), **associated(recs, i, values)})
         texts = [_labelled(recs, t, own) for t in family_texts(path, sub) if _shown(vis_of[sub], own, t.element_id)]
         curves = _visible_curves(path, docs, recs, sub, vis_of[sub], own)
         if texts or curves:

@@ -42,7 +42,9 @@ All notable changes are listed here. The format follows
 - A text note's leader starts at the end of its text, not at the side of its text box, which
   can lie well beyond a short line.
 - The families a title block's family places, such as a key plan, a north arrow or a scale bar,
-  are drawn where its Yes/No parameters show them.
+  are drawn where its Yes/No parameters show them. Their parameters take the title block's
+  values where it drives them, and parameters set by formula (comparisons, if, and, or) are
+  worked out from those, so a key plan highlights the sheet's own tile.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
