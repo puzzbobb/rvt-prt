@@ -130,8 +130,6 @@ def draw_notes(page, v, notes):
             continue
         if not in_crop(v, t.origin) and not any(in_crop(v, pt) for leader in (t.leaders or []) for pt in leader):
             continue
-        for end, elbow, anchor in t.leaders or []:
-            draw_leader(page, v, [anchor, elbow, end])
         x, y = to_sheet(v, t.origin)
         width = (t.width_ft or 1.0) * PT
         size = t.size_pt
@@ -171,6 +169,7 @@ def draw_notes(page, v, notes):
         height = len(lines) * pitch
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
         baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
+        ends = []  # each printed line's left and right, page points
         for line, font, ind, hang, part in lines:
             if hang:
                 put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font)
@@ -178,12 +177,28 @@ def draw_notes(page, v, notes):
                 pieces = part or [(line, font)]
                 w = sum(text_len(rt, f, size) for rt, f in pieces)
                 lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
+                ends.append((lx, lx + w))
                 for rt, f in pieces:
                     put_text(page, (lx, baseline), rt, fontsize=size, fontname=f)
                     lx += text_len(rt, f, size)
             baseline += pitch
+        # a leader starts at the text, not at the box: its stored anchor is on the box's side,
+        # which can lie well beyond a short line (Revit draws "LIFT STEELWORK" leader from the
+        # word's end, its box twice as wide)
+        lo, hi = (min(a for a, _b in ends), max(b for _a, b in ends)) if ends else (None, None)
+        for end, elbow, anchor in t.leaders or []:
+            ax, ay = to_sheet(v, anchor)
+            px = ax * PT
+            if hi is not None and px > hi + LEADER_GAP_PT:
+                px = hi + LEADER_GAP_PT
+            elif lo is not None and px < lo - LEADER_GAP_PT:
+                px = lo - LEADER_GAP_PT
+            draw_leader(page, v, [anchor, elbow, end], start=(px, H - ay * PT))
         n += 1
     return n
+
+
+LEADER_GAP_PT = 1.0  # between a note's text and its leader (measured: about 1 pt)
 
 
 def draw_annotation_instances(page, sheet, items):

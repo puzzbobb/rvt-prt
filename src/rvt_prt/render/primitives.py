@@ -164,10 +164,13 @@ def arrow(shape, tip, tail, size=5.0):
     shape.draw_polyline([pdf.Point(*tip), pdf.Point(*a), pdf.Point(*b), pdf.Point(*tip)])
 
 
-def draw_leader(page, v, points, arrowhead=True):
-    """A leader through model points (first to last), arrow at the last."""
+def draw_leader(page, v, points, arrowhead=True, start=None):
+    """A leader through model points (first to last), arrow at the last; `start` (page
+    points) in place of the first."""
     H = page.rect.height
     pts = [(to_sheet(v, p)[0] * PT, H - to_sheet(v, p)[1] * PT) for p in points]
+    if start is not None:
+        pts[0] = start
     shape = page.new_shape()
     shape.draw_polyline([pdf.Point(*p) for p in pts])
     shape.finish(color=(0, 0, 0), width=0.5, closePath=False)

@@ -39,6 +39,8 @@ All notable changes are listed here. The format follows
 - Viewport titles are drawn from the viewport type's view title family where its document is
   read: its lines and labels, with the detail number, the view's Title on Sheet (else its
   name) and any view parameter a label shows, such as a written scale.
+- A text note's leader starts at the end of its text, not at the side of its text box, which
+  can lie well beyond a short line.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
