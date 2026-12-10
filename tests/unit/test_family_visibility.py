@@ -1,6 +1,8 @@
 """Unit tests for an annotation family's elements shown or hidden by its instance's values."""
 from types import SimpleNamespace as NS
 
+import numpy as np
+
 from rvt_prt.elements import families
 
 ID = lambda i: {"m_id": {"m_id64": i}}
@@ -169,3 +171,34 @@ def test_a_hosts_type_parameter_chooses_a_nested_instances_type():
     assert host["Symbol"] == 31
     assert families.nested_values(recs, 1, host) == (5, {"Rectangle": 1})
     assert families.nested_values(recs, 1, {}) == (5, {"Rectangle": 0})
+
+
+def test_a_symbols_own_curves_leave_out_what_revit_hides(monkeypatch):
+    from rvt_prt.elements import savedgraphics as sg
+    E = lambda style, flags: NS(name="Edge", fields={"m_GInfo": {"m_categoryId": {"m_id": {"m_id64": style}}, "m_flags": flags}})
+    region = lambda flags: NS(name="Geometry", fields={"m_GInfo": {"m_flags": flags}})
+    # objects: 0 a shown region, 1 a hidden one, 2-3 edges in a printed style (one with its own 0x20), 4 an invisible-lines edge
+    g = NS(objects=[region(0x8C004), region(0x8C0E4), E(7, 0x88204), E(7, 0x88224), E(9, 0x88204)])
+    line = lambda *a, **k: sg.Prim((), "curve", [np.array([(0, 0, 0), (1, 0, 0)])], *a, **k)
+    prims = [line(7, gflags=0x1088004),                                  # drawn
+             line(7, gflags=0x10880E4),                                  # hidden by its parameter
+             line(-1, gflags=0x1088004, silhouette=True),                # a side view's outline
+             sg.Prim((("dir", 0, False, (1.0, 0.0, 0.0), None),), "curve", [np.zeros((2, 3))], 7),  # seen from the side only
+             sg.Prim((), "solid", [], -1, solid=(5, 0, np.eye(4))),
+             sg.Prim((), "solid", [], -1, solid=(5, 1, np.eye(4)))]
+    link = NS(graph=lambda sym: g, primitives=lambda sym, nested=True: prims)
+    edges = {0: [(2, np.zeros((2, 3))), (3, np.ones((2, 3))), (4, np.ones((2, 3)))], 1: [(2, np.zeros((2, 3)))]}
+    monkeypatch.setattr(sg, "_edge_walk", lambda g, gi: edges[gi])
+    out = sg.own_curves(link, 5, {7: -2000150, 9: -2000064})
+    assert [style for _pts, style in out] == [7, 7, 7]
+
+
+def test_a_mirrored_variants_saved_curves_are_drawn_as_stored(monkeypatch):
+    from rvt_prt.elements import savedgraphics as sg
+    recs = Recs({1: ("FamilyInstance", [("FamilyInstance", {}), ("InstanceInfo", {"m_symbolId": ID(2)})]),
+                 2: ("FamilySymbol", [("FamilySymbol", {"m_mirrored": True})])})
+    recs.fields = lambda i: recs.graph(i).objects[0].fields
+    monkeypatch.setattr(families, "_saved", lambda path: (None, {}))
+    monkeypatch.setattr(sg, "own_curves", lambda link, sym, styles: [(np.array([(0, 2.0, 0), (1, 3.0, 0)]), 7)])
+    out = families._saved_own("model.rvt", recs, 1)
+    assert [list(c) for c in out] == [[(0.0, -2.0, 0.0), (1.0, -3.0, 0.0)]] and out[0].style == 7

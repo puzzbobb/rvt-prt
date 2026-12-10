@@ -51,6 +51,10 @@ All notable changes are listed here. The format follows
   visible, in the type its host's family type parameter chooses; before, it was drawn whole,
   reference lines included (a breaker symbol's masking region drew long lines across a
   schematic). Lines in <Invisible lines> are not printed.
+- An annotation family's own lines and filled regions' outlines are drawn as Revit last
+  regenerated them for the instance's values, so a length or width parameter sizes them (a
+  level line across the whole schematic, a panel's box stretched to fit its label); before, they
+  kept the size the family was saved at.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

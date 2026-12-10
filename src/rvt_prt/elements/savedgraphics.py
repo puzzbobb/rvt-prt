@@ -127,13 +127,14 @@ class Link:
 
     # ------------------------------------------------------------------ primitives
 
-    def primitives(self, sym):
-        """[Prim] of a symbol's graphics in the symbol's coordinates, nested symbols placed."""
+    def primitives(self, sym, nested=True):
+        """[Prim] of a symbol's graphics in the symbol's coordinates, nested symbols placed (left
+        out without `nested`)."""
         out = []
-        self._walk(sym, np.eye(4), (), out, 0)
+        self._walk(sym, np.eye(4), (), out, 0, nested=nested)
         return out
 
-    def _walk(self, sym, m, conds, out, depth, sil=False):
+    def _walk(self, sym, m, conds, out, depth, sil=False, nested=True):
         g = self.graph(sym)
         if g is None or depth > 8:
             return
@@ -169,7 +170,7 @@ class Link:
                 return
             elif name == "GInstance":
                 info = kids(i, "m_instanceInfo")
-                if not info:
+                if not info or not nested:
                     return
                 inf = objs[info[0]].fields
                 mm = m @ _matrix(inf["m_Trf"])
@@ -476,6 +477,12 @@ def _solid_edges(g, gi, brep=None):
         lengths, buf = got
         pts = np.frombuffer(buf).reshape(-1, 3).copy()
         return np.split(pts, np.cumsum(lengths)[:-1]) if lengths else []
+    return [pts for _ei, pts in _edge_walk(g, gi)]
+
+
+def _edge_walk(g, gi):
+    """(Edge object index, xyz polyline) of each Edge of a Geometry's faces, as _solid_edges
+    walks them in Python."""
     cache, done, out = {}, set(), []
     for fi in _faces(g, gi):
         for ei in _loop_edges(g, fi):
@@ -497,7 +504,7 @@ def _solid_edges(g, gi, brep=None):
             if best is None:
                 continue
             side, s = best
-            out.append(s.eval(_densify(_edge_uv(e, side), s)))
+            out.append((ei, s.eval(_densify(_edge_uv(e, side), s))))
     return out
 
 
@@ -1121,6 +1128,37 @@ NOT_PRINTED = frozenset({-2000083, -2000064})  # and <Invisible lines> (OST_Invi
 # m_GInfo.m_flags bit of curves Revit does not print: a door's opening outline (oracle/test02,
 # 0x1088024 where its printed curves have 0x1088004) and reference lines (0x10882a4)
 GINFO_NOT_PRINTED = 0x20
+
+
+def own_curves(link, sym, styles):
+    """A symbol's own printed curves in a plan-like view (an annotation symbol, seen from +z):
+    [(points (N, 3), line style)] in its coordinates, without its nested symbols'; None where
+    the file holds no graphics for it. A family type Revit regenerated for an instance's values
+    (InstanceInfo.m_symbolId, a variant) holds its curves at the instance's sizes and with what
+    its parameters hide flagged (m_GInfo.m_flags 0x20, as reference lines are). Its cached
+    side-view outlines (GGroup flag 0x20) are not printed. A region (Geometry) is drawn by its
+    boundary edges, each in the line style its own m_GInfo names, unless the region's m_GInfo
+    flags it hidden (0x20; an edge's own 0x20 does not hide it: a shown hexagon's edges carry it)."""
+    if link.graph(sym) is None:
+        return None
+    vdir, vright = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+    printed = lambda style, flags: styles.get(style) not in NOT_PRINTED and not flags & GINFO_NOT_PRINTED
+    out = []
+    for p in link.primitives(sym, nested=False):
+        if p.silhouette or not all(_holds(c, vdir, vright) for c in p.conds):
+            continue
+        if p.kind == "curve" and printed(p.category, p.gflags):
+            out.append((p.points[0], p.category))
+        elif p.kind == "solid":  # a filled or masking region: its boundary, each edge in its own line style
+            s, gi, m = p.solid
+            g = link.graph(s)
+            if g.objects[gi].fields.get("m_GInfo", {}).get("m_flags", 0) & GINFO_NOT_PRINTED:
+                continue
+            for ei, pts in _edge_walk(g, gi):
+                style = _id(g.objects[ei].fields.get("m_GInfo", {}).get("m_categoryId", -1))
+                if styles.get(style) not in NOT_PRINTED:
+                    out.append((_apply(m, pts), style))
+    return out
 
 
 def _style_categories(path):

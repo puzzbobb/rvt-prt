@@ -364,7 +364,7 @@ def _categories_by_name(path):
     return out
 
 
-MODULES = ("families", "container", "schema", "titleblock", "objgraph", "registry")
+MODULES = ("families", "savedgraphics", "pens", "container", "schema", "titleblock", "objgraph", "registry")
 
 
 def _disk(name, fn):
@@ -528,6 +528,38 @@ def _shown(vis, values, eid):
     return default
 
 
+@functools.lru_cache(maxsize=1)
+def _saved(path):
+    """(savedgraphics.Link, {GStyleElem id: category}) of a file."""
+    from . import savedgraphics
+    return savedgraphics.Link(path), savedgraphics._style_categories(path)
+
+
+def _saved_own(path, recs, iid):
+    """An instance's own curves as Revit regenerated them for its values (savedgraphics.own_curves
+    of its type variant, InstanceInfo.m_symbolId), as Styled lists; None where the file holds no
+    graphics for that type (the family document's curves stand)."""
+    from . import savedgraphics
+    g = recs.graph(iid)
+    info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
+    sym = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+    if sym is None:
+        return None
+    link, styles = _saved(path)
+    own = savedgraphics.own_curves(link, sym, styles)
+    if own is None:
+        return None
+    # a mirrored variant's graphics are stored mirrored, and instance_transforms mirrors the
+    # family's coordinates for it: mirrored here first, they are drawn as stored
+    flip = -1.0 if recs.fields(sym).get("m_mirrored") else 1.0
+    out = []
+    for pts, style in own:
+        c = Styled((float(x), flip * float(y), float(z)) for x, y, z in pts)
+        c.style = style if style is not None and style >= 0 else None
+        out.append(c)
+    return out
+
+
 def _sheet_annotations(path):
     """Annotation family instances (generic annotations, tags, symbols) in the file's views:
     [(owner view id, 4x4 transform, [curve point lists], [FamilyText], BuiltInCategory)], each
@@ -553,8 +585,9 @@ def _sheet_annotations(path):
         seen = {ln[0] for t in variant for ln in t.lines}
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
                            if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
-        curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of)
         category = element_id(recs.fields(fam).get("m_categoryId"))
+        own = _saved_own(path, recs, iid) if category != TITLE_BLOCKS else None
+        curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of, own=own)
         if texts or curves:
             out.append((owner, m, curves, texts, category))
         if category == TITLE_BLOCKS:
@@ -768,15 +801,16 @@ def _labelled(recs, t, values):
     return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])
 
 
-def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0):
+def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, own=None):
     """An annotation family's curves, less the elements its instance's values hide; each nested
     family's likewise, by its own instance's values and those its host's parameters drive into
     it (the masking region a breaker symbol nests: its reference lines never shown); `vis_of`
-    holds each family's visibility once worked out."""
+    holds each family's visibility once worked out; `own`, the family's own curves where Revit's
+    regenerated ones are known (_saved_own), stands for its document's."""
     import numpy as np
     d = docs[fam]
-    out = []
-    for c in d.curves:
+    out = list(own) if own is not None else []
+    for c in d.curves if own is None else ():
         if _shown(vis, values, c.element_id):
             pts = Styled(c.points)
             pts.style = getattr(c, "style", None)
