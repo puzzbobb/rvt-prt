@@ -26,12 +26,13 @@ class Field:
     width: float  # feet
     hidden: bool = False
     field_id: int | None = None  # ScheduleFieldId, as sort fields and filters name it
+    number_format: tuple | None = None  # (unit, symbol, accuracy) its numbers print in (units.format_number)
 
 
 @dataclass
 class SortField:
     field_id: int
-    flags: int  # m_groupingFlags: 0x04 footer, 0x10 blank line, 0x20 footer title, 0x40 footer count
+    flags: int  # m_groupingFlags: 0x02 header, 0x04 footer, 0x10 blank line, 0x20 footer title, 0x40 footer count
     descending: bool = False
 
 
@@ -179,7 +180,7 @@ def definitions(rf, path):
                 fld_width = fo.fields.get("m_columnWidth", 0.0)
                 hidden = bool(fo.fields.get("m_hidden"))
                 param = _cat_id(fo.fields.get("m_paramElemId")) or 0
-                f_item = Field(fld_name, param, fld_width, hidden, f_id)
+                f_item = Field(fld_name, param, fld_width, hidden, f_id, _number_format(path, g, fo, param))
                 fields.append(f_item)
                 if hidden:
                     hidden_names.append(fld_name)
@@ -241,6 +242,31 @@ def definitions(rf, path):
     return out
 
 
+def _number_format(path, g, fo, param):
+    """A schedule field's number format: its own FormatOptions (m_pFormatOptions), or with
+    m_bUseDefault the project's for its parameter's spec (units.project_formats)."""
+    from ..model import units
+    i = g.objects.index(fo)
+    j = g.target(i, fo.fields.get("m_pFormatOptions")) if fo.fields.get("m_pFormatOptions") is not None else None
+    own = g.objects[j].fields if j is not None else {}
+    if own and not own.get("m_bUseDefault", True):
+        return units.format_options(own)
+    spec = _param_spec(path, param)
+    return units.project_formats(path).get(units.spec_key(spec)) if spec else None
+
+
+def _param_spec(path, param):
+    """A parameter element's spec (ParamDefValue m_specTypeId), or None."""
+    body = objgraph.channel_bodies(path, 102).get(param) if param and param > 0 else None
+    if body is None:
+        return None
+    try:
+        g = objgraph.decoder(path).graph(body)
+    except Exception:
+        return None
+    return next((o.fields.get("m_specTypeId", {}).get("m_typeId") for o in g.objects if o.name.startswith("ParamDef")), None)
+
+
 def revisions(rf, path):
     """{revision id: (number, description, date)}: ProjectRevision m_numberStr, m_description, m_date."""
     return {
@@ -293,6 +319,53 @@ def on_sheets(rf, path, sheets, elevations=None):
                 # open: Revit prints a blank first row here (Snowdon's Sheet Index, its hidden
                 # "Sheet Group" sort field); no flag found for it (the sort fields' m_groupingFlags are 0)
                 so.rows.insert(0, [""] * len(params))
+        else:
+            rows = family_items(path, cat)
+            if rows:
+                so.table = table_rows(so.schedule, rows)
+    return out
+
+
+def family_items(path, category):
+    """The schedule items of a category of family instances (a schedule of generic annotations,
+    say): [{param: (text, sort key, number or None)}], each instance's family parameters, shared
+    ones included, by parameter id (FamilyParams m_params: its type's, then its type variant's,
+    then its own; m_str for text), and its family and type names."""
+    from ..core import diskcache
+    return diskcache.cached(path, f"schedule_family_items_{-category}", ITEM_MODULES + ("families",),
+                            lambda: _family_items(path, category))
+
+
+def _family_items(path, category):
+    from . import families
+    recs = families.records(path)
+    docs = families.documents(path)
+    out = []
+    for iid in recs.of(("FamilyInstance",), recs.project):
+        fam = families.instance_family(recs, iid)
+        if fam not in docs or docs[fam].category != category:
+            continue
+        g = recs.graph(iid)
+        info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
+        master = objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")) if g is not None else None
+        variant = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+        row = {ELEM_FAMILY_PARAM: (docs[fam].name, docs[fam].name, None)}
+        sym = recs.graph(master) if master is not None else None
+        name = next((o.fields.get("m_name") for o in sym.objects if o.name == "SymbolInfo"), "") if sym else ""
+        row[ELEM_TYPE_PARAM] = (name, name, None)
+        for gg in (sym, recs.graph(variant) if variant is not None else None, g):
+            for o in gg.objects if gg is not None else ():
+                if o.name != "FamilyParams":
+                    continue
+                for e in o.fields.get("m_params", []):
+                    pid = objgraph.ref(e.get("m_paramId"))
+                    if pid is None:
+                        continue
+                    text = e.get("m_str") or ""
+                    number = e.get("m_value") if not text and e.get("m_value") else None
+                    if text or number is not None or pid not in row:
+                        row[pid] = (text, text if text else (number or 0.0), number)
+        out.append(row)
     return out
 
 
@@ -404,8 +477,9 @@ def _items(rf, path, sched, elevations):
 
 
 def table_rows(sched, elements):
-    """[(kind, cells)] with kind "row", "blank", "footer" or "total", as Revit prints them: the
-    filters applied, sorted by the sort fields, grouped by the first when it has a footer."""
+    """[(kind, cells)] with kind "row", "blank", "header", "footer" or "total", as Revit prints
+    them: the filters applied, sorted by the sort fields, grouped by the first when it has a
+    header or footer."""
     by_id = {f.field_id: f for f in sched.fields}
     visible = [f for f in sched.fields if not f.hidden]
     for fid, ftype, value in sched.filters:
@@ -414,8 +488,19 @@ def table_rows(sched, elements):
             elements = [e for e in elements if test(e.get(f.param, ("",))[0], value)]
     keys = [(by_id[s.field_id].param, s.descending) for s in sched.sort if s.field_id in by_id]
     for param, desc in reversed(keys):
-        elements = sorted(elements, key=lambda e: e.get(param, ("", ""))[1], reverse=desc)
-    cells = lambda e: [e.get(f.param, ("",))[0] for f in visible]
+        key = lambda e: e.get(param, ("", ""))[1]
+        try:
+            elements = sorted(elements, key=key, reverse=desc)
+        except TypeError:  # numbers among texts (a value some elements lack): numbers first
+            typed = lambda e: (0, key(e), "") if isinstance(key(e), (int, float)) else (1, 0, str(key(e)))
+            elements = sorted(elements, key=typed, reverse=desc)
+    def cell(e, f):
+        text, _key, number = (*e.get(f.param, ("", "", None)), None, None)[:3]
+        if not text and number is not None and f.number_format:
+            from ..model import units
+            return units.format_number(number, f.number_format)
+        return text
+    cells = lambda e: [cell(e, f) for f in visible]
 
     def totals(group, first):
         row = [""] * len(visible)
@@ -428,7 +513,7 @@ def table_rows(sched, elements):
 
     out = []
     g = sched.sort[0] if sched.sort else None
-    if g is not None and g.flags & 0x04 and g.field_id in by_id:
+    if g is not None and g.flags & 0x16 and g.field_id in by_id:
         param = by_id[g.field_id].param
         groups = []
         for e in elements:
@@ -440,11 +525,14 @@ def table_rows(sched, elements):
         for v, group in groups:
             if g.flags & 0x10:
                 out.append(("blank", [""] * len(visible)))
+            if g.flags & 0x02:  # a header: the group's value, from the first column
+                out.append(("header", [v] + [""] * (len(visible) - 1)))
             out += [("row", cells(e)) for e in group]
-            title = v if g.flags & 0x20 else ""
-            if g.flags & 0x40:
-                title = f"{title}: {len(group)}" if title else str(len(group))
-            out.append(("footer", totals(group, title)))
+            if g.flags & 0x04:
+                title = v if g.flags & 0x20 else ""
+                if g.flags & 0x40:
+                    title = f"{title}: {len(group)}" if title else str(len(group))
+                out.append(("footer", totals(group, title)))
     else:
         out = [("row", cells(e)) for e in elements]
     shown, title, count, _tot = sched.grand_total

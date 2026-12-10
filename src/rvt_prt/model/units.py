@@ -1,0 +1,76 @@
+"""Numbers as Revit prints them: a value in Revit's internal units (feet, amperes, ...) in a
+display unit, rounded to its accuracy, with its symbol.
+
+A parameter's kind of value is its spec (ParamDefValue m_specTypeId, e.g.
+"autodesk.spec.aec.electrical:current-1.0.0"); how it is shown is a FormatOptions
+(m_unitTypeId, m_symbolTypeId, m_accuracy, m_bUseDefault): a schedule field's own, or with
+m_bUseDefault the project's for the spec (UnitsElem: [{first: spec, second: FormatOptions}]).
+"""
+import functools
+import math
+import re
+
+# display unit -> how many of it make one internal unit
+UNITS = {
+    "feet": 1.0, "inches": 12.0, "meters": 0.3048, "centimeters": 30.48, "millimeters": 304.8,
+    "amperes": 1.0, "kiloamperes": 1e-3, "milliamperes": 1e3,
+    "percentage": 100.0, "fixed": 1.0, "general": 1.0,
+}
+# symbol type -> its text
+SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "ft": "'", "inchDoubleQuote": "\"",
+           "percent": "%"}
+
+
+def _name(type_id):
+    """"autodesk.unit.unit:kiloamperes-1.0.1" -> "kiloamperes"."""
+    m = re.match(r"[^:]*:([^-]+)", type_id or "")
+    return m.group(1) if m else ""
+
+
+def spec_key(type_id):
+    """A spec's id without its version: "autodesk.spec.aec.electrical:current"."""
+    return (type_id or "").rsplit("-", 1)[0]
+
+
+def format_options(fields):
+    """(unit, symbol, accuracy) of a FormatOptions' fields."""
+    return (_name(fields.get("m_unitTypeId", {}).get("m_typeId")), _name(fields.get("m_symbolTypeId", {}).get("m_typeId")),
+            fields.get("m_accuracy") or 1.0)
+
+
+@functools.cache
+def project_formats(path):
+    """{spec key: (unit, symbol, accuracy)} of the project's units (UnitsElem)."""
+    from ..core import objgraph
+    out = {}
+
+    def walk(v):
+        if isinstance(v, dict):
+            first, second = v.get("first"), v.get("second")
+            if isinstance(first, dict) and isinstance(second, dict) and "m_unitTypeId" in second:
+                out[spec_key(first.get("m_typeId"))] = format_options(second)
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    for _eid, g in objgraph.elements(str(path), ("UnitsElem",)):
+        for o in g.objects:
+            walk(o.fields)
+    return out
+
+
+def format_number(value, fmt):
+    """A value in internal units as text in format `fmt` (unit, symbol, accuracy); its plain
+    number where the unit is not known."""
+    unit, symbol, accuracy = fmt if fmt else ("", "", 1.0)
+    factor = UNITS.get(unit)
+    if factor is None:
+        return f"{value:g}"
+    v = value * factor
+    digits = max(0, -int(math.floor(math.log10(accuracy) + 1e-9))) if accuracy and accuracy < 1 else 0
+    v = round(v / accuracy) * accuracy if accuracy else v
+    text = f"{v:.{digits}f}"
+    sym = SYMBOLS.get(symbol, "")
+    return f"{text} {sym}" if sym and sym not in ("'", "\"") else text + sym

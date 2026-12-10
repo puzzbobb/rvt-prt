@@ -15,7 +15,7 @@ ROW_PER_PT = 1.455  # a schedule row's height per point of its text's printed si
 # ... by font, where it differs: Arial rows are lower (Snowdon's Sheet Index, 12.5 pt in 17.25 pt
 # rows; M002's tables, 17.28 pt), Trebuchet MS's 1.455 (test02 9.5 pt in 13.84; Snowdon's
 # revision header 19 pt in 27.6)
-ROW_PER_PT_BY_FAMILY = {"arial": 1.38}
+ROW_PER_PT_BY_FAMILY = {"arial": 1.38, "arial narrow": 1.375}  # Arial Narrow: 10 pt in 13.75 pt rows
 
 
 def row_per_pt(font):
@@ -51,6 +51,21 @@ def cell_font(style, fallback):
     return style.size_pt, (style.font, style.bold, False)
 
 
+PAD_IN = 0.04  # text's inset from a cell's side
+
+
+def wrap(text, font, size, width):
+    """A cell's text in lines that fit its width, broken at spaces as Revit breaks a heading
+    too long for its column; a word longer than the width keeps a line of its own."""
+    lines = []
+    for word in text.split():
+        if lines and text_len(f"{lines[-1]} {word}", font, size) <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return lines or [""]
+
+
 def draw_table(page, so):
     sc = so.schedule
     _s, _f, title_h = TABLE_STYLE["title"]
@@ -59,6 +74,13 @@ def draw_table(page, so):
     ncol = len(sc.columns)
     head = [(cell_font(c, TABLE_STYLE["row"][:2]), ALIGN.get(c.halign, "centre")) for c in sc.header_styles] or [(TABLE_STYLE["row"][:2], "centre")] * ncol
     bodyst = [(cell_font(c, TABLE_STYLE["row"][:2]), ALIGN.get(c.halign, "left")) for c in sc.body_styles] or [(TABLE_STYLE["row"][:2], "left")] * ncol
+    # with decoded text types a row is its text's size times the font's ratio (row_per_pt), a
+    # heading's row as many of its lines as the longest wraps to; else the measured heights
+    line_in = lambda sf: sf[0] * row_per_pt(sf[1]) / 72
+    if sc.body_styles:
+        row_h = max(line_in(sf) for sf, _a in bodyst)
+    if sc.title_style:
+        title_h = max(title_h, line_in(title_font))
     H = page.rect.height
     x0, y = so.origin[0] * PT, H - so.origin[1] * PT
     xs = [x0]
@@ -70,8 +92,12 @@ def draw_table(page, so):
         if t:
             size, font = sf
             w = text_len(t, font, size)
-            tx = {"centre": cx + (cw - w) / 2, "left": cx + 0.04 * 72, "right": cx + cw - 0.04 * 72 - w}[align]
+            tx = {"centre": cx + (cw - w) / 2, "left": cx + PAD_IN * 72, "right": cx + cw - PAD_IN * 72 - w}[align]
             put_text(page, (tx, top + h / 2 + 0.35 * size), t, fontname=font, fontsize=size)
+
+    def lines(cx, cw, top, t, sf, align, each):
+        for k, ln in enumerate(t):
+            text(cx, cw, top + k * each, each, ln, sf, align)
 
     def cells(top, h):
         for a, b in zip(xs, xs[1:]):
@@ -82,10 +108,14 @@ def draw_table(page, so):
         text(xs[0], xs[-1] - xs[0], y, title_h * 72, so.schedule.name, title_font, ALIGN.get(sc.title_style.halign if sc.title_style else 1, "centre"))
         y += title_h * 72
     h = row_h * 72
-    cells(y, h)
-    for (name, _w), a, b, (sf, al) in zip(so.schedule.columns, xs, xs[1:], head):
-        text(a, b - a, y, h, name, sf, al)
-    y += h
+    heads = [wrap(name, sf[1], sf[0], b - a - 2 * PAD_IN * 72) if sc.header_styles else [name]
+             for (name, _w), a, b, (sf, _al) in zip(so.schedule.columns, xs, xs[1:], head)]
+    each = max(line_in(sf) for sf, _a in head) * 72 if sc.header_styles else h
+    head_h = max(h, each * max(len(t) for t in heads)) if heads else h
+    cells(y, head_h)
+    for t, a, b, (sf, al) in zip(heads, xs, xs[1:], head):
+        lines(a, b - a, y + (head_h - each * len(t)) / 2, t, sf, al, each)
+    y += head_h
     for kind, row in so.table:
         if kind == "row":
             cells(y, h)
@@ -94,7 +124,8 @@ def draw_table(page, so):
             sf, al = bodyst[i] if i < len(bodyst) else bodyst[-1]
             text(a, b - a, y, h, t, sf, "left" if kind != "row" else al)
         y += h
-    shape.finish(color=(0, 0, 0), width=0.24)
+    # the cells' border line style (-2000042) gives the grid's pen; M002's measured 0.24 pt else
+    shape.finish(color=(0, 0, 0), width=_style_width(sc.grid_style or BORDER_STYLE) or 0.24)
     shape.commit()
 
 

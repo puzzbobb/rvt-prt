@@ -14,7 +14,12 @@ All notable changes are listed here. The format follows
   instance gives them, and none of its family's reference lines or unused sketches.
 - Detail lines print in their line style's colour, weight and pattern, not all black.
 - Legend viewports are printed; having no detail number, they had been left out.
-
+- Schedules of any family category (generic annotations, say) list their rows, with shared and
+  family parameters' values; before, only a few categories had rows. Numbers print in the
+  field's unit, or the project's for that kind of value (100 A, 36 kA). Group headings and blank
+  lines between groups print as the schedule sets them, and footers only where it asks for one.
+- Schedule rows are as high as their text type makes them, and long column headings wrap onto
+  more lines; the grid takes the schedule's border line style.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
