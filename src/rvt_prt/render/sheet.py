@@ -70,6 +70,23 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     # and 0.034 in above the line, the scale 0.167 in below it, all Arial 12.5 pt
     # A viewport type without a title family draws the extension line alone (oracle/testfamily).
     titled = [v for v in sheet.viewports if v.show_title and v.title_family is not None]
+    # a viewport type's view title family, where its document is read: its lines and labels at
+    # the label origin, the detail number, the view's Title on Sheet (else its name) and its
+    # other labels' view parameters filled in
+    from ..elements import families
+    from .annotate import _draw_family
+    drawn = set()
+    for v in titled:
+        title = families.view_title(state.PEN_PATH, v.title_family) if state.PEN_PATH and v.title_family not in (None, -1) else None
+        if title is None:
+            continue
+        curves, texts = title
+        value = lambda p, v=v: v.detail if p == families.VIEW_DETAIL_NUMBER else (getattr(v, "title", "") or v.view_name) \
+            if p == families.VIEW_TITLE else (getattr(v, "params", {}) or {}).get(p, "")
+        lx, ly = v.label_origin
+        _draw_family(page, lambda p, lx=lx, ly=ly: (lx + p[0], ly + p[1]), curves, families.view_title_texts(texts, value))
+        drawn.add(id(v))
+    titled = [v for v in titled if id(v) not in drawn]
     r = 0.125 / 12
     shape = page.new_shape()
     for v in titled:

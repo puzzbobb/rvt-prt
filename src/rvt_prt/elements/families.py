@@ -533,6 +533,38 @@ def _variant_texts(recs, iid):
     return out
 
 
+VIEW_DETAIL_NUMBER, VIEW_TITLE = -1005201, -1005203  # a view title's labels: the detail number, the title
+
+
+@functools.cache
+def view_title(path, symbol_id):
+    """(curves, texts) of a viewport type's view title family (its m_familyTagId, a FamilySymbol),
+    in family feet about the title's origin, the viewport's label origin; None where its family
+    document is not read."""
+    recs = records(path)
+    fam = objgraph.ref(recs.fields(symbol_id).get("m_familyId")) if symbol_id is not None and recs.cls(symbol_id) == "FamilySymbol" else None
+    if fam is None or fam not in documents(path):
+        return None
+    texts = family_texts(path, fam)
+    if not texts:
+        return None
+    return [list(c) for c in composed(path, fam)], texts
+
+
+def view_title_texts(texts, values):
+    """A view title's texts with its labels' values (values(param), "" for none): a label
+    without a value is left out."""
+    out = []
+    for t in texts:
+        if t.param is None:
+            out.append(t)
+            continue
+        value = values(t.param)
+        if value:
+            out.append(dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])] if t.lines else [(str(value), False, False)]))
+    return out
+
+
 def _labelled(recs, t, values):
     """A label showing its family parameter's value where the instance has one (the text it was
     drawn with in the family, else)."""

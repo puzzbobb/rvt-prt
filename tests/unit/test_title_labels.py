@@ -33,3 +33,13 @@ def test_per_sheet_numbering_counts_the_sheets_own_revisions(monkeypatch):
 
 def test_per_project_numbering_keeps_the_projects_numbers(monkeypatch):
     assert numbers(monkeypatch, False, [3, 4]) == {3: "AA", 4: "1"}
+
+
+def test_a_view_title_fills_its_labels_and_drops_empty_ones():
+    from rvt_prt.elements.families import FamilyText, VIEW_DETAIL_NUMBER, VIEW_TITLE, view_title_texts
+    text = lambda param, sample: FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), [(sample, False, False, 0, 0, None)], 10,
+                                            "Arial", 0, None, param=param)
+    values = {VIEW_DETAIL_NUMBER: "4", VIEW_TITLE: "SECTION THROUGH TANK", 77: ""}
+    out = view_title_texts([text(VIEW_DETAIL_NUMBER, "##"), text(VIEW_TITLE, "View Name"), text(77, "Scale"),
+                            text(None, "Note")], values.get)
+    assert [t.lines[0][0] for t in out] == ["4", "SECTION THROUGH TANK", "Note"]

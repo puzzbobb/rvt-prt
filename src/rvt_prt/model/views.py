@@ -36,7 +36,7 @@ class View:
     hidden_categories: frozenset = frozenset()  # Visibility/Graphics: BuiltInCategory ids hidden
     revisions: tuple = ()  # a sheet's m_explicitlyPresentRevisionIds
     scheduled: bool = True  # a sheet's m_bScheduled ("Appears In Sheet List")
-    params: dict = field(default_factory=dict)  # a sheet's {parameter element id: str or int}: its project and shared parameters
+    params: dict = field(default_factory=dict)  # {parameter element id: str or int}: its project and shared parameters
 
 
 def _sheet_params(g):
@@ -76,7 +76,7 @@ def _view(eid, g):
                 objgraph.ref(f.get("m_dbDrawingId")), f.get("m_scale"), tuple(r for r in map(objgraph.ref, [f.get("m_sheetViewportElemId")] + f.get("m_sheetViewportElemIds", [])) if r),
                 vr, cam, objgraph.ref(f.get("m_viewTemplateId")), bool(f.get("m_isTemplate")), hidden,
                 tuple(objgraph.ref(r) for r in f.get("m_explicitlyPresentRevisionIds", []) if objgraph.ref(r)),
-                f.get("m_bScheduled", True) is not False, _sheet_params(g) if sheet else {})
+                f.get("m_bScheduled", True) is not False, _sheet_params(g))
 
 
 def _read(rf, path):
