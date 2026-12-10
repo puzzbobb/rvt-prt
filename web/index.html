@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rvt-prt: print Revit sheets in the browser</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>rvt-prt</h1>
+    <p>Print a Revit model's sheets to PDF or DWFx, in this browser. The files you drop stay on
+      this computer: nothing is uploaded.</p>
+  </header>
+
+  <main>
+    <section id="drop" class="drop" tabindex="0" aria-label="Drop models here, or choose them">
+      <p><strong>Drop a model and its linked models here</strong>, or <label class="link">choose files<input id="pick" type="file" multiple accept=".rvt,.ttf,.otf,.ttc" hidden></label>.</p>
+      <p class="hint">Revit 2011 and later (.rvt). A model names its fonts but holds none: drop font files
+        (.ttf, .otf) too for exact text, or free look-alikes are used.</p>
+    </section>
+
+    <section id="models" hidden>
+      <h2>Models</h2>
+      <ul id="model-list"></ul>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+
+    <section id="sheets" hidden>
+      <div class="sheets-head">
+        <h2>Sheets <span id="sheet-count" class="muted"></span></h2>
+        <input id="filter" type="search" placeholder="Filter by number or name" aria-label="Filter sheets">
+        <button id="all" type="button" class="quiet">All</button>
+        <button id="none" type="button" class="quiet">None</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Number</th><th>Name</th><th>Size</th></tr></thead>
+          <tbody id="sheet-rows"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <label>Format
+          <select id="format">
+            <option value="pdf">One PDF</option>
+            <option value="pdf-each">A PDF per sheet (zip)</option>
+            <option value="dwfx">DWFx</option>
+          </select>
+        </label>
+        <button id="print" type="button" class="primary" disabled>Print</button>
+        <button id="stop" type="button" hidden>Stop</button>
+      </div>
+    </section>
+
+    <section id="progress">
+      <p id="status" class="status" role="status">Starting…</p>
+      <p id="result" hidden></p>
+      <details id="log-box">
+        <summary>Details</summary>
+        <pre id="log"></pre>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <span id="version"></span> · Runs in WebAssembly; the first print of a model builds its caches, so
+    printing it again while this page is open is quicker.
+  </footer>
+</body>
+</html>

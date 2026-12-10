@@ -1,0 +1,151 @@
+# The browser version (web/): rvt-prt built for Pyodide (WebAssembly) and published with GitHub
+# Pages. Every push to main that touches it rebuilds and deploys; run by hand, it does the same.
+# In the repository's Settings > Pages, set Source to "GitHub Actions" once.
+#
+# The versions below go together: Pyodide 0.29.5 is built with Emscripten 4.0.9 and its ABI
+# (pyemscripten_2025_0) is the one PyMuPDF publishes wheels for. rvt (the crate) needs Rust 1.87,
+# newer than Pyodide's own pinned nightly, so a later nightly is used with Pyodide's prebuilt
+# standard library for it (wasm exceptions).
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "src/**"
+      - "native/**"
+      - "pyproject.toml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  PYODIDE_VERSION: "0.29.5"
+  PYODIDE_BUILD_VERSION: "0.39.4"
+  EMSCRIPTEN_VERSION: "4.0.9"
+  RUST_NIGHTLY: "nightly-2025-06-27"
+  # Pyodide's recipes at a known commit: shapely 2.2.0 and GEOS 3.12.3 (Pyodide 0.29 ships
+  # shapely 2.0, which lacks constrained Delaunay triangulation)
+  RECIPES_COMMIT: "42d45be050ec9ecd446f6983cc5c40837e27aeda"
+  PYMUPDF_VERSION: "1.28.2"
+  OLEFILE_VERSION: "0.47"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Pyodide build tools
+        run: |
+          pip install "pyodide-build==${PYODIDE_BUILD_VERSION}" cmake
+          pyodide xbuildenv install "${PYODIDE_VERSION}"
+
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "${EMSCRIPTEN_VERSION}"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "${EMSCRIPTEN_VERSION}"
+
+      - name: Let emcc pass Rust's standard library export names
+        # The prebuilt standard library's formatting functions come out as exports of the side
+        # module under their legacy names (with '$'), which emcc 4.0.9 refuses as invalid; Python
+        # loads the module by PyInit__native alone, so they are skipped rather than refused.
+        run: |
+          python - "$RUNNER_TEMP/emsdk/upstream/emscripten/tools/emscripten.py" <<'EOF'
+          import sys
+          path = sys.argv[1]
+          src = open(path).read()
+          old = "      exit_with_error(f'invalid export name: {n}')"
+          assert src.count(old) == 1, "emscripten.py has changed: look again at this step"
+          open(path, "w").write(src.replace(old, "      continue"))
+          EOF
+
+      - name: Rust for Pyodide
+        run: |
+          rustup toolchain install "${RUST_NIGHTLY}" --profile minimal
+          sysroot="$(rustc +"${RUST_NIGHTLY}" --print sysroot)/lib/rustlib"
+          tag="emcc-${EMSCRIPTEN_VERSION}_${RUST_NIGHTLY}"
+          curl -sSfL "https://github.com/pyodide/rust-emscripten-wasm-eh-sysroot/releases/download/${tag}/${tag}.tar.bz2" \
+            | tar xj -C "$sysroot"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+          key: pyodide-${{ env.PYODIDE_VERSION }}
+
+      - name: Build rvt-prt for Pyodide
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_NIGHTLY }}
+          RUST_TOOLCHAIN: ${{ env.RUST_NIGHTLY }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/target
+          # Pyodide's flags, plus v0 symbol names (letters, digits and underscores only)
+          RUSTFLAGS: >-
+            -C link-arg=-sSIDE_MODULE=2 -Z link-native-libraries=yes -Z emscripten-wasm-eh
+            -C symbol-mangling-version=v0
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          pyodide build . --outdir "$RUNNER_TEMP/wheels"
+
+      - name: Restore shapely
+        id: shapely
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shapely
+          key: shapely-${{ env.PYODIDE_VERSION }}-${{ env.RECIPES_COMMIT }}
+
+      - name: Build shapely for Pyodide
+        if: steps.shapely.outputs.cache-hit != 'true'
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          git clone https://github.com/pyodide/pyodide-recipes.git "$RUNNER_TEMP/recipes"
+          git -C "$RUNNER_TEMP/recipes" checkout "${RECIPES_COMMIT}"
+          PYODIDE_JOBS=4 pyodide build-recipes-no-deps libgeos shapely --recipe-dir "$RUNNER_TEMP/recipes/packages"
+          mkdir -p "$RUNNER_TEMP/shapely"
+          cp "$RUNNER_TEMP"/recipes/packages/shapely/dist/shapely-*.whl "$RUNNER_TEMP/shapely/"
+
+      - name: PyMuPDF and olefile wheels
+        run: |
+          cp "$RUNNER_TEMP"/shapely/shapely-*.whl "$RUNNER_TEMP/wheels/"
+          python - <<'EOF'
+          import json, os, urllib.request
+          out = os.path.join(os.environ["RUNNER_TEMP"], "wheels")
+          for name, version, tag in (("pymupdf", os.environ["PYMUPDF_VERSION"], "pyemscripten_2025_0_wasm32"),
+                                     ("olefile", os.environ["OLEFILE_VERSION"], "py3-none-any")):
+              files = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json"))["urls"]
+              f = next(f for f in files if f["filename"].endswith(tag + ".whl"))
+              urllib.request.urlretrieve(f["url"], os.path.join(out, f["filename"]))
+              print(f["filename"])
+          EOF
+
+      - name: Stage the site
+        run: |
+          python web/stage.py _site $(for w in "$RUNNER_TEMP"/wheels/*.whl; do echo --wheel "$w"; done)
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

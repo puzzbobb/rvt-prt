@@ -1,0 +1,300 @@
+// The page: files dropped, sheets chosen, the print run in worker.js and its file downloaded.
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  models: new Map(), // name -> File (.rvt)
+  fonts: new Map(), // name -> File
+  analysis: [], // bridge.analyze()'s entries
+  host: null,
+  hostChosen: false, // picked by the user, not by chooseHost
+  selected: new Set(),
+  ready: false,
+  busy: false,
+  download: null, // object URL of the last result
+};
+
+let worker;
+let timer;
+
+function startWorker() {
+  worker = new Worker("worker.js", { type: "module" });
+  worker.onmessage = (event) => onMessage(event.data);
+  worker.onerror = (event) => fail(event.message || "The worker could not start.");
+  state.ready = false;
+  work("Starting…");
+  worker.postMessage({ type: "init" });
+}
+
+function onMessage(msg) {
+  switch (msg.type) {
+    case "status":
+      work(msg.text);
+      break;
+    case "log":
+      log(msg.line);
+      break;
+    case "ready":
+      state.ready = true;
+      $("version").textContent = `rvt-prt ${msg.version}`;
+      if (state.models.size) sendFiles();
+      else done("Ready. Drop a model to begin.");
+      break;
+    case "models":
+      state.analysis = msg.models;
+      chooseHost();
+      done(state.analysis.length ? "Choose the sheets to print." : "Drop a .rvt file to begin.");
+      render();
+      break;
+    case "result":
+      showResult(msg);
+      break;
+    case "error":
+      log(msg.detail);
+      fail(msg.text);
+      break;
+  }
+}
+
+// --- progress ---------------------------------------------------------------------------------
+
+function work(text) {
+  state.busy = true;
+  const started = performance.now();
+  clearInterval(timer);
+  state.step = "";
+  const show = () => {
+    const s = Math.round((performance.now() - started) / 1000);
+    $("status").textContent = text + (state.step ? ` ${state.step}` : "") + (s >= 2 ? ` · ${s} s` : "");
+  };
+  show();
+  timer = setInterval(show, 1000);
+  $("status").classList.remove("error");
+  updateButtons();
+}
+
+function done(text) {
+  state.busy = false;
+  clearInterval(timer);
+  $("status").textContent = text;
+  $("status").classList.remove("error");
+  updateButtons();
+}
+
+function fail(text) {
+  done(text);
+  $("status").classList.add("error");
+}
+
+function log(line) {
+  const pre = $("log");
+  pre.textContent += line + "\n";
+  pre.scrollTop = pre.scrollHeight;
+  const step = line.match(/^\[\s*[\d.]+ s(?:\s+[\d.]+ GB)?\]\s+(.*)$/);
+  if (step && state.busy) state.step = step[1].replace(/ \(once per file.*\)$/, "");
+}
+
+// --- files ------------------------------------------------------------------------------------
+
+function addFiles(list) {
+  let models = 0;
+  for (const file of list) {
+    const ext = file.name.toLowerCase().split(".").pop();
+    if (ext === "rvt") {
+      state.models.set(file.name, file);
+      models++;
+    } else if (["ttf", "otf", "ttc"].includes(ext)) {
+      state.fonts.set(file.name, file);
+    }
+  }
+  if (!models && !state.fonts.size) {
+    fail("Drop .rvt files (and, if you like, .ttf or .otf fonts).");
+    return;
+  }
+  if (state.ready) sendFiles();
+}
+
+function sendFiles() {
+  work("Reading the models…");
+  worker.postMessage({ type: "files", models: [...state.models.values()], fonts: [...state.fonts.values()] });
+}
+
+function chooseHost() {
+  // the model that links the most of the others dropped (discipline models often link each other,
+  // so "linked by none" would not tell), then the one with the most sheets
+  const dropped = new Set(state.analysis.map((m) => m.name));
+  const linksDropped = (m) => m.links.filter((l) => dropped.has(l.file)).length;
+  const printable = state.analysis
+    .filter((m) => m.sheets.length)
+    .sort((a, b) => linksDropped(b) - linksDropped(a) || b.sheets.length - a.sheets.length);
+  const keep = state.hostChosen ? printable.find((m) => m.name === state.host) : null;
+  const host = keep ?? printable[0];
+  if (host?.name !== state.host) {
+    state.host = host?.name ?? null;
+    state.selected = new Set(host ? host.sheets.map((s) => s.number) : []);
+  }
+}
+
+// --- view -------------------------------------------------------------------------------------
+
+function render() {
+  const list = $("model-list");
+  list.replaceChildren();
+  const printable = state.analysis.filter((m) => m.sheets.length);
+  for (const m of state.analysis) {
+    const li = document.createElement("li");
+    if (m.error) {
+      li.innerHTML = `<span class="error"></span>`;
+      li.firstChild.textContent = `${m.name}: ${m.error}`;
+    } else if (m.sheets.length && printable.length > 1) {
+      const label = document.createElement("label");
+      const radio = Object.assign(document.createElement("input"), { type: "radio", name: "host", checked: m.name === state.host });
+      radio.onchange = () => {
+        state.host = m.name;
+        state.hostChosen = true;
+        state.selected = new Set(m.sheets.map((s) => s.number));
+        render();
+      };
+      label.append(radio, ` ${m.name} `, muted(`${plural(m.sheets.length, "sheet")}`));
+      li.append(label);
+    } else {
+      li.append(`${m.name} `, muted(m.sheets.length ? plural(m.sheets.length, "sheet") : linkedNote(m.name)));
+    }
+    list.append(li);
+  }
+  $("models").hidden = !state.analysis.length;
+
+  const host = state.analysis.find((m) => m.name === state.host);
+  const warnings = $("warnings");
+  warnings.replaceChildren();
+  for (const l of host?.links.filter((l) => !l.found) ?? []) {
+    const li = document.createElement("li");
+    li.textContent = `Linked model ${l.file} is missing: its elements are left out of the sheets. Drop it here too.`;
+    warnings.append(li);
+  }
+  if (state.analysis.length && !printable.length) {
+    const li = document.createElement("li");
+    li.textContent = "None of these models has sheets.";
+    warnings.append(li);
+  }
+
+  $("sheets").hidden = !host;
+  renderSheets(host);
+}
+
+function renderSheets(host) {
+  const rows = $("sheet-rows");
+  rows.replaceChildren();
+  if (!host) return;
+  const filter = $("filter").value.trim().toLowerCase();
+  for (const s of host.sheets) {
+    if (filter && !`${s.number} ${s.name}`.toLowerCase().includes(filter)) continue;
+    const tr = document.createElement("tr");
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: state.selected.has(s.number) });
+    box.setAttribute("aria-label", `Print ${s.number}`);
+    box.onclick = (e) => e.stopPropagation();
+    box.onchange = () => {
+      box.checked ? state.selected.add(s.number) : state.selected.delete(s.number);
+      updateButtons();
+    };
+    tr.onclick = () => box.click();
+    const cells = [box, s.number, s.name, `${fmt(s.width_in)} × ${fmt(s.height_in)} in`];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.append(c);
+      tr.append(td);
+    }
+    rows.append(tr);
+  }
+  updateButtons();
+}
+
+function visibleNumbers() {
+  const host = state.analysis.find((m) => m.name === state.host);
+  const filter = $("filter").value.trim().toLowerCase();
+  return (host?.sheets ?? []).filter((s) => !filter || `${s.number} ${s.name}`.toLowerCase().includes(filter)).map((s) => s.number);
+}
+
+function updateButtons() {
+  const host = state.analysis.find((m) => m.name === state.host);
+  const chosen = host ? host.sheets.filter((s) => state.selected.has(s.number)).length : 0;
+  $("sheet-count").textContent = host ? `${chosen} of ${host.sheets.length} chosen` : "";
+  $("print").disabled = !state.ready || state.busy || !chosen;
+  $("print").textContent = chosen ? `Print ${plural(chosen, "sheet")}` : "Print";
+  $("stop").hidden = !(state.busy && state.printing);
+}
+
+function showResult({ name, data, seconds }) {
+  state.printing = false;
+  if (state.download) URL.revokeObjectURL(state.download);
+  const type = name.endsWith(".pdf") ? "application/pdf" : name.endsWith(".zip") ? "application/zip" : "application/vnd.ms-xpsdocument";
+  state.download = URL.createObjectURL(new Blob([data], { type }));
+  const a = Object.assign(document.createElement("a"), { href: state.download, download: name, textContent: `Download ${name}` });
+  $("result").replaceChildren(a, ` (${(data.byteLength / 1e6).toFixed(1)} MB)`);
+  $("result").hidden = false;
+  done(`Printed in ${seconds.toFixed(1)} s.`);
+  a.click();
+}
+
+const muted = (text) => Object.assign(document.createElement("span"), { className: "muted", textContent: text });
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const fmt = (x) => (Math.round(x * 100) / 100).toString();
+
+function linkedNote(name) {
+  const by = state.analysis.filter((m) => m.links.some((l) => l.file === name)).map((m) => m.name);
+  return by.length ? `linked from ${by.join(", ")}` : "no sheets";
+}
+
+// --- events -----------------------------------------------------------------------------------
+
+const drop = $("drop");
+for (const name of ["dragenter", "dragover"]) {
+  drop.addEventListener(name, (e) => {
+    e.preventDefault();
+    drop.classList.add("over");
+  });
+}
+for (const name of ["dragleave", "drop"]) drop.addEventListener(name, () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  addFiles(e.dataTransfer.files);
+});
+// a file dropped beside the zone opens in the tab otherwise, leaving the page
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  addFiles(e.dataTransfer.files);
+});
+$("pick").addEventListener("change", (e) => {
+  addFiles(e.target.files);
+  e.target.value = "";
+});
+
+$("filter").addEventListener("input", () => renderSheets(state.analysis.find((m) => m.name === state.host)));
+$("all").onclick = () => {
+  for (const n of visibleNumbers()) state.selected.add(n);
+  renderSheets(state.analysis.find((m) => m.name === state.host));
+};
+$("none").onclick = () => {
+  for (const n of visibleNumbers()) state.selected.delete(n);
+  renderSheets(state.analysis.find((m) => m.name === state.host));
+};
+
+$("print").onclick = () => {
+  const host = state.analysis.find((m) => m.name === state.host);
+  const sheets = host.sheets.filter((s) => state.selected.has(s.number)).map((s) => s.number);
+  $("result").hidden = true;
+  $("log").textContent = "";
+  state.printing = true;
+  work(`Printing ${plural(sheets.length, "sheet")} of ${host.name}…`);
+  worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value });
+};
+
+$("stop").onclick = () => {
+  // Python cannot be interrupted mid-call: the worker is ended and started afresh (its caches go)
+  worker.terminate();
+  state.printing = false;
+  startWorker();
+  log("Stopped.");
+};
+
+startWorker();
