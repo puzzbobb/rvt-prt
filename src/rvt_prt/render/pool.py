@@ -3,6 +3,7 @@ import gc
 import json
 import math
 import pathlib
+import sys
 
 
 from .. import pdf
@@ -358,7 +359,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         workers = min(os.cpu_count() or 1, len(sheets))
 
     import multiprocessing
-    use_fork = hasattr(multiprocessing, "get_context") and "fork" in multiprocessing.get_all_start_methods()
+    use_fork = (hasattr(multiprocessing, "get_context") and "fork" in multiprocessing.get_all_start_methods()
+                and sys.platform != "emscripten")  # the browser's Python lists fork but has none
 
     if use_fork:  # one sheet or one worker too: a sheet drawn here has no cap nor watch (_parallel)
         _PARALLEL_CTX = (footprints, notes, tags, axes, curves, project, images, schedules)

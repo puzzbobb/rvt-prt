@@ -33,6 +33,7 @@ import math
 import os
 import pathlib
 import struct
+import sys
 import time
 from dataclasses import dataclass
 
@@ -1182,7 +1183,8 @@ def _symbols(link, syms, styles, procs):
     import multiprocessing
     import os
     procs = min(procs, len(syms) // 8)
-    if procs <= 1 or not hasattr(os, "fork") or "fork" not in multiprocessing.get_all_start_methods():
+    if (procs <= 1 or not hasattr(os, "fork") or "fork" not in multiprocessing.get_all_start_methods()
+            or sys.platform == "emscripten"):  # the browser's Python lists fork but has none
         return [_symbol(link, sym, styles) for sym in syms]
     _ = link.bodies  # read before the fork
     ctx = multiprocessing.get_context("fork")

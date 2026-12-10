@@ -372,7 +372,10 @@ def start_meshing(link):
             done.set_result(_native.element_meshes(str(src), extra))
         except BaseException as e:  # noqa: BLE001 - raised where meshes() takes it up
             done.set_exception(e)
-    threading.Thread(target=run, daemon=True).start()
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except RuntimeError:  # no threads (the browser's): meshed where it is read instead
+        del _started[str(src)]
 
 
 def meshing(link):

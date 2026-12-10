@@ -494,7 +494,10 @@ class RevitModel:
         ready = queue.Queue()
         worker = threading.Thread(target=_prefetch, daemon=True, args=(
             sources, geometry_jobs, functools.partial(_model_caches, host_path=self.path), ready))
-        worker.start()
+        if sys.platform == "emscripten":  # no threads in the browser: built here first, one by one
+            worker.run()
+        else:
+            worker.start()
         # the models together in memory, or the sheets in groups by the models they show
         from .render import batches
         need = {k: batches.model_need(self.path, s) for k, s in enumerate(sources)}
@@ -504,7 +507,8 @@ class RevitModel:
             progress.step(f"the {len(sources)} models take about {sum(need.values()) / 1e9:.1f} GB together, more than "
                           f"{limit / 1e9:.1f} GB: the sheets are drawn in groups, each with the models it shows")
         args = self._prepare(target_sheets, link_list, timer, ready, load_links=not batched)
-        worker.join()
+        if worker.is_alive():
+            worker.join()
         for s in sources:  # all built now, here or in prefetch's workers
             if s.path is not None:
                 f, key = _caches_stamp(s)
