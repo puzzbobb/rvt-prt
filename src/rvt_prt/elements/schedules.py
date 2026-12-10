@@ -69,6 +69,9 @@ class Schedule:
     title_height: float | None = None  # feet: the title row's stored height, its least (TableRowData m_dHeight)
     grid_style: int | None = None  # the body grid's line style (ScheduleSchema m_bodyGridCategoryId)
     outline_style: int | None = None  # the outline's (m_outlineGridCategoryId: Snowdon's Sheet Index, Wide Lines)
+    top_down: bool = True  # m_bBuildScheduleTopDown: else its header at the foot, its rows above it
+    show_headers: bool = True  # m_showHeaders
+    show_outline: bool = True  # m_showOutline: else its outline is drawn as its grid
 
 
 @dataclass
@@ -230,6 +233,9 @@ def definitions(rf, path):
         # built-in line styles: negative ids, which objgraph.ref reads as none
         sched.grid_style = _builtin_id(schema.get("m_bodyGridCategoryId"))
         sched.outline_style = _builtin_id(schema.get("m_outlineGridCategoryId"))
+        sched.top_down = schema.get("m_bBuildScheduleTopDown", True) is not False
+        sched.show_headers = schema.get("m_showHeaders", True) is not False
+        sched.show_outline = schema.get("m_showOutline", True) is not False
         # the title row's height: the header section's (m_index 0) first row (Snowdon's Sheet
         # Index: 0.4167 in, its title printed in a 30 pt row; its body rows store 1/6 in and
         # print taller, at their text's height)
@@ -269,12 +275,60 @@ def _param_spec(path, param):
 
 
 def revisions(rf, path):
-    """{revision id: (number, description, date)}: ProjectRevision m_numberStr, m_description, m_date."""
+    """{revision id: (number, description, date, issued to, issued by)}: ProjectRevision
+    m_numberStr, m_description, m_date, m_issuedTo, m_issuedBy."""
     return {
-        eid: (f.get("m_numberStr", ""), f.get("m_description", ""), f.get("m_date", ""))
+        eid: (f.get("m_numberStr", ""), f.get("m_description", ""), f.get("m_date", ""), f.get("m_issuedTo", ""),
+              f.get("m_issuedBy", ""))
         for eid, g in objgraph.elements(path, ("ProjectRevision",))
         for f in [g.objects[0].fields]
     }
+
+
+@functools.cache
+def _numbering(path):
+    """(per sheet, {revision id: (sequence number, its numbering sequence id, project number)},
+    {sequence id: number(k), the k-th number it gives}): AllProjectRevisions m_revisionNumbering
+    (1: each sheet numbers its own revisions), ProjectRevision m_sequenceNumber,
+    m_revisionNumberingSequenceId and m_numberStr, and each RevisionNumberingSequence's settings:
+    Alphanumeric (m_sequence, its values doubled, tripled, ... once used up: "0000" after "08"),
+    Numeric (m_startNumber, m_incrementSize, m_minimumDigits)."""
+    per_sheet = any(g.objects[0].fields.get("m_revisionNumbering") == 1
+                    for _eid, g in objgraph.elements(path, ("AllProjectRevisions",)))
+    revs = {eid: (f.get("m_sequenceNumber", 0), objgraph.ref(f.get("m_revisionNumberingSequenceId")), f.get("m_numberStr", ""))
+            for eid, g in objgraph.elements(path, ("ProjectRevision",)) for f in [g.objects[0].fields]}
+    seqs = {}
+    for eid, g in objgraph.elements(path, ("RevisionNumberingSequence",)):
+        st = next((o.fields for o in g.objects[1:] if o.name.endswith("RevisionSettings")), None)
+        if st is None:
+            continue
+        suffix = st.get("m_suffixStr") or ""
+        values = [v.get("m_str", "") for v in st.get("m_sequence", []) if isinstance(v, dict)]
+        if values:
+            seqs[eid] = lambda k, v=values, sx=suffix: v[k % len(v)] * (k // len(v) + 1) + sx
+        elif "m_startNumber" in st:
+            seqs[eid] = lambda k, a=st.get("m_startNumber", 1), d=st.get("m_incrementSize", 1), n=st.get("m_minimumDigits", 1), sx=suffix: \
+                str(a + k * d).zfill(n) + sx
+    return per_sheet, revs, seqs
+
+
+def sheet_revision_numbers(path, ids):
+    """{revision id: its number on a sheet showing revisions `ids`}: with per-sheet numbering the
+    k-th of the sheet's revisions of its sequence (in sequence order) takes the sequence's k-th
+    number; else the project's (m_numberStr)."""
+    per_sheet, revs, seqs = _numbering(str(path))
+    ids = [r for r in ids if r in revs]
+    if not per_sheet:
+        return {r: revs[r][2] for r in ids}
+    out = {}
+    for r in sorted(ids, key=lambda r: revs[r][0]):
+        seq = revs[r][1]
+        if seq not in seqs:
+            out[r] = revs[r][2]
+            continue
+        k = sum(1 for q in out if revs[q][1] == seq)
+        out[r] = seqs[seq](k)
+    return out
 
 
 def _instances(path):
@@ -312,7 +366,9 @@ def on_sheets(rf, path, sheets, elevations=None):
         if cat == REVISIONS:
             sheet = next((s for s in sheets if s.view_id == so.owner_view), None)
             ids = sheet_revs.get(sheet.number, []) if sheet else []
-            so.rows = [[revs[r][REVISION_FIELDS[p]] if p in REVISION_FIELDS else "" for p in params] for r in ids]
+            numbers = sheet_revision_numbers(path, ids)
+            field = lambda r, k: numbers.get(r, revs[r][0]) if k == 0 else revs[r][k]
+            so.rows = [[field(r, REVISION_FIELDS[p]) if p in REVISION_FIELDS else "" for p in params] for r in ids]
         elif cat == SHEETS:
             so.rows = [[s.number if p == SHEET_NUMBER else s.name if p == SHEET_NAME else "" for p in params]
                        for s in sorted(listed, key=lambda s: s.number)]
@@ -373,7 +429,9 @@ def _family_items(path, category):
 MEP_SPACES = -2003600
 REVISIONS = -2006070  # a revision schedule (on a title block)
 SHEETS = -2003100  # a sheet list
-REVISION_FIELDS = {-1011951: 0, -1011952: 1, -1011953: 2}  # REVISION_NUM, _DESCRIPTION, _DATE -> revisions()
+# REVISION_NUM, _DESCRIPTION, _DATE, _ISSUED_TO, _ISSUED_BY -> revisions() (a "Chk." column's
+# -1011955 shows m_issuedBy)
+REVISION_FIELDS = {-1011951: 0, -1011952: 1, -1011953: 2, -1011954: 3, -1011955: 4}
 SHEET_NUMBER, SHEET_NAME = -1007401, -1007400
 MECHANICAL_EQUIPMENT = -2001140
 ALL_MODEL_MARK = -1001203

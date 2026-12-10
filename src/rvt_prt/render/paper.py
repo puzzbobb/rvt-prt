@@ -11,12 +11,15 @@ def label_value(param, sheet, project):
     from ..elements import titleblock as T
     f = sheet.fields
     scales = {round(1 / v.scale) for v in sheet.viewports if v.scale}
+    path, revs = project.get(T.REVISION_NUMBERS), getattr(sheet, "revisions", ())
     return {
         T.SHEET_NUMBER: sheet.number, T.SHEET_NAME: sheet.name,
+        T.SHEET_ISSUE_DATE: f.get("issue_date"),
+        T.SHEET_CURRENT_REVISION: T.sheet_revision(path, revs) if path and revs else "",
         T.SHEET_DRAWN_BY: f.get("drawn_by"), T.SHEET_CHECKED_BY: f.get("checked_by"),
         T.PRINT_DATE_TIME: state.PRINT_TIME.strftime("%d/%m/%Y %H:%M:%S"),
         T.SHEET_SCALE: (scale_text(1 / scales.pop()) if len(scales) == 1 else "As indicated") if scales else "",
-    }.get(param, project.get(param, ""))
+    }.get(param, getattr(sheet, "custom", {}).get(param) or project.get(param, ""))
 
 
 def draw_titleblock(page, tb, sheet, project):
@@ -37,10 +40,14 @@ def draw_titleblock(page, tb, sheet, project):
         shape.commit()
     for t in tb.texts:
         draw_text_block(page, t.origin, t.width, t.flags, t.lines, t.size_pt, t.family, base=t.base, nominal=t.nominal_pt)
+    from ..elements.titleblock import label_lines
     for l in tb.labels:
-        value = label_value(l.param, sheet, project)
-        if value:
-            draw_text_block(page, l.origin, l.width, l.flags, [(value, l.bold, l.italic)], l.size_pt, l.family, base=l.base, nominal=l.nominal_pt)
+        parts = getattr(l, "parts", None)
+        lines = label_lines(parts, lambda p: label_value(p, sheet, project)) if parts else \
+            [v for v in [label_value(l.param, sheet, project)] if v]
+        if lines:
+            draw_text_block(page, l.origin, l.width, l.flags, [(v, l.bold, l.italic) for v in lines], l.size_pt, l.family,
+                            base=l.base, nominal=l.nominal_pt)
 
 
 _IMAGE_CACHE = {}  # id(bytes) -> (compact bytes); xrefs per document in _XREFS

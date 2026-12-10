@@ -42,6 +42,7 @@ class Sheet:
     scheduled: bool = True  # "Appears In Sheet List"
     custom: dict = field(default_factory=dict)  # {parameter element id: value}: views.View.params (sheetparams names them)
     left: float = 0.0  # the paper's left edge, sheet feet: below 0 for a title block drawn left of its origin (_paper)
+    revisions: tuple = ()  # its revisions' ids (views.View.revisions)
 
     def as_viewport(self):
         """The sheet as a 1:1 'viewport' of itself, so sheet-owned notes, lines and images go
@@ -89,7 +90,8 @@ def sheets(rf, path):
                                  view.camera if view else None, vp.show_title, view.template_id if view else None, vp.reflected,
                                  title_family=vp.title_family, title_line=vp.title_line, depth=vp.depth))
         out[sv.sheet["number"]] = Sheet(sv.sheet["number"], sv.name, sv.sheet, None, sorted(placed, key=lambda p: p.detail),
-                                         sv.element_id, sv.drawing_id, sv.scheduled, sv.params)
+                                         sv.element_id, sv.drawing_id, sv.scheduled, sv.params,
+                                         revisions=tuple(sv.revisions))
     sheets_ = [out[k] for k in sorted(out)]
     from ..elements import titleblock
     tbs = titleblock.for_sheets(rf, path, sheets_)

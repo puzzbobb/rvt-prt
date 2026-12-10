@@ -22,6 +22,15 @@ All notable changes are listed here. The format follows
   for their column wrap onto more lines, set closer than rows as Revit sets them, with headings
   at the foot of their row; the grid takes the schedule's border line style. Text sizes round up
   to the half point (a 5 mm title prints at 20 pt, not 19.5).
+- Title block labels of several parameters print each one, on its own line where the label
+  breaks it, with its prefix and suffix; before, only the first printed. Labels show the sheet's
+  own project and shared parameters, its issue date and its current revision.
+- Revisions are numbered per sheet where the project numbers them so, from their numbering
+  sequence (an alphanumeric one repeats its values once used up); before, the stored per-project
+  number printed.
+- A revision schedule built from the bottom up, as title blocks' are, prints its rows upwards
+  from its foot with any empty rows above them, and without its header when it hides it. Its
+  issued-by column is filled, and its outline is drawn as its grid unless it shows an outline.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

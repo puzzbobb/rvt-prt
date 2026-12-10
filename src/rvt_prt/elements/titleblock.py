@@ -34,6 +34,10 @@ SHEET_DRAWN_BY, SHEET_CHECKED_BY = -1007404, -1007405
 # format, "13/10/2026 14:50:37" on both test exports
 PRINT_DATE_TIME = -1007403
 PROJECT_NUMBER, PROJECT_NAME, CLIENT_NAME, PROJECT_ISSUE_DATE = -1006316, -1006317, -1006319, -1006321
+# the sheet's issue date (its label's sample "dd/mm/yy", printed as the sheet's m_issueDate) and
+# its current revision (sample "Rev": the number of the latest revision on it)
+SHEET_ISSUE_DATE, SHEET_CURRENT_REVISION = -1006322, -1007412
+REVISION_NUMBERS = "revision numbers"  # project_params' key for the model's path, to number revisions with
 
 
 @dataclass
@@ -51,6 +55,34 @@ class TextItem:
     italic: bool = False
     typed: bool = False  # a label whose text type gave its font, size and style (read_symbol)
     nominal_pt: float | None = None  # its text type's size (Font.m_size) in points, where known: lines are spaced by it
+    parts: list = field(default_factory=list)  # a label's [LabelPart]: its parameters, in order
+
+
+@dataclass
+class LabelPart:
+    """One parameter of a label (m_paramDataFormattingArr): a label shows several, each after a
+    line break or spaces."""
+    param: int
+    prefix: str = ""
+    suffix: str = ""
+    line_break: bool = False  # m_bLeadingLineBreak: starts a new line
+    spaces: int = 1  # m_leadingSpaces: before it, on the same line
+
+
+def label_lines(parts, value):
+    """A label's lines: each part's prefix, value (value(param)) and suffix; a part with no value
+    is left out with its prefix and suffix."""
+    lines = []
+    for p in parts:
+        v = value(p.param)
+        if not v:
+            continue
+        text = f"{p.prefix}{v}{p.suffix}"
+        if not lines or p.line_break:
+            lines.append(text)
+        else:
+            lines[-1] += " " * p.spaces + text
+    return lines
 
 
 @dataclass
@@ -329,8 +361,10 @@ def read_symbol(sid, g, styles=None, types=None):
             texts.append(item)
         elif o.name == "TagNoteData":
             item = _text_item(o)
-            item.param = next((d["m_paramId"]["m_id"]["m_id64"] for d in f.get("m_paramDataFormattingArr", [])
-                               if isinstance(d, dict) and "m_paramId" in d), None)
+            item.parts = [LabelPart(d["m_paramId"]["m_id"]["m_id64"], d.get("m_prefix") or "", d.get("m_suffix") or "",
+                                    bool(d.get("m_bLeadingLineBreak")), d.get("m_leadingSpaces", 1))
+                          for d in f.get("m_paramDataFormattingArr", []) if isinstance(d, dict) and "m_paramId" in d]
+            item.param = item.parts[0].param if item.parts else None
             # label size, where its text type is not known (`types`): box height / 1.257, which
             # is near for some sizes only (Snowdon's sheet number 58 pt for 63). Tag families'
             # Arial labels are re-sized by the renderer (/ 1.144)
@@ -358,7 +392,16 @@ def project_params(rf, path, extra=()):
                 for e in o.fields.get("m_paramSet", []):
                     if isinstance(e.get("m_value"), str) and e["m_value"]:
                         out.setdefault(e["m_paramId"]["m_id"]["m_id64"], e["m_value"])
+    out[REVISION_NUMBERS] = path  # resolved per sheet by sheet_revision (schedules.sheet_revision_numbers)
     return out
+
+
+def sheet_revision(path, ids):
+    """The current revision's number on a sheet showing revisions `ids`: its latest's."""
+    from .schedules import sheet_revision_numbers, _numbering
+    numbers = sheet_revision_numbers(path, ids)
+    order = _numbering(str(path))[1]
+    return numbers[max(numbers, key=lambda r: order[r][0])] if numbers else ""
 
 
 def sheet_views(path):

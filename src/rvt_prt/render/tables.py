@@ -182,29 +182,43 @@ def draw_schedule(page, so):
     # a row is 1.455 times its text's printed size (test02: 9.5 pt text, 13.84 pt rows; Snowdon's
     # revision header 19 pt, 0.384 in); the measured heights where no style is decoded
     row_in = lambda styles, fallback: max(s[0] * row_per_pt(s[1]) for s in styles) / 72 if (sc.header_styles if styles is head else sc.body_styles) else fallback
-    h = row_in(head, st["head"][2])
+    hh = row_in(head, st["head"][2]) * 72 if sc.show_headers else 0.0
+    bh = row_in(body, st["body"][2]) * 72
     xs = [x0]
     for w in widths:
         xs.append(xs[-1] + w)
-    for (name, _), cx, cw, (size, font, al) in zip(so.schedule.columns, xs, widths, head):
-        text_in(cx, cw, y, h * 72, name, size, font, al)
-    head_top = y
-    y += h * 72
-    shape.draw_line(pdf.Point(x0, y), pdf.Point(x1, y))
-    h = row_in(body, st["body"][2])
-    bottom = top + so.schedule.fixed_height * 12 * 72 if so.schedule.fixed_height else None
+    # a table built top down has its header then its rows, downwards from its origin; built
+    # bottom up (a title block's revision table, m_bBuildScheduleTopDown false) its header
+    # hangs below the origin and its rows stack upwards, the first lowest. A fixed-height table
+    # shows empty rows to its height
     rows = list(so.rows)
-    while bottom is not None and y + (len(rows) + 1) * h * 72 <= bottom + 0.01:
-        rows.append([""] * len(widths))  # a fixed-height table shows empty rows to its height
-    for row in rows:
+    if so.schedule.fixed_height:
+        room = so.schedule.fixed_height * 12 * 72 - (y - top) - hh
+        while (len(rows) + 1) * bh <= room + 0.01:
+            rows.append([""] * len(widths))
+    down = sc.top_down
+    head_top = y
+    if hh:
+        for (name, _), cx, cw, (size, font, al) in zip(so.schedule.columns, xs, widths, head):
+            text_in(cx, cw, head_top, hh, name, size, font, al)
+    first = y + hh if down else y
+    step = bh if down else -bh
+    for k, row in enumerate(rows):
+        row_top = first + k * step if down else first + (k + 1) * step
         for text, cx, cw, (size, font, al) in zip(row, xs, widths, body):
             if text:
-                text_in(cx, cw, y, h * 72, text, size, font, al)
-        y += h * 72
-        shape.draw_line(pdf.Point(x0, y), pdf.Point(x1, y))
+                text_in(cx, cw, row_top, bh, text, size, font, al)
+    edges = [first + k * step for k in range(len(rows) + 1)]
+    if hh:
+        edges.append(head_top + hh if not down else head_top)
+    lo, hi = min(edges), max(edges)
+    for e in edges:
+        if lo < e < hi:
+            shape.draw_line(pdf.Point(x0, e), pdf.Point(x1, e))
+    grid_top, top, y = lo, min(top, lo), hi
     end = y  # the last row's line (test02: Revit's grid stops there, short of the fixed height)
-    for cx in xs:
-        shape.draw_line(pdf.Point(cx, head_top), pdf.Point(cx, end))
+    for cx in xs[1:-1]:
+        shape.draw_line(pdf.Point(cx, grid_top), pdf.Point(cx, end))
     # the cells' border line style (-2000042) gives the grid's annotation pen (test02 pen 2,
     # 1.42 pt, frame included; Snowdon pen 1); the measured widths where it is not known
     inner = _style_width(sc.grid_style or BORDER_STYLE)
@@ -212,5 +226,6 @@ def draw_schedule(page, so):
     shape.draw_rect(pdf.Rect(x0, top, x1, end))
     # the outline in its own line style where the schedule names one (Snowdon's Sheet Index: Wide
     # Lines, pen 5, 1.3 pt), else the grid's
-    shape.finish(color=(0, 0, 0), width=(_style_width(sc.outline_style) if sc.outline_style else None) or inner or 0.58)
+    outline = _style_width(sc.outline_style) if sc.outline_style and sc.show_outline else None
+    shape.finish(color=(0, 0, 0), width=outline or inner or 0.58)
     shape.commit()
