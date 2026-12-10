@@ -79,13 +79,13 @@ def test_a_title_blocks_nested_families_show_as_its_values_say(monkeypatch):
     import numpy as np
     shift = lambda x: np.array([[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
     docs = {1: NS(members={10, 11}), 2: NS(members=set()), 3: NS(members=set())}
-    recs = NS(of=lambda classes, ids: sorted(ids), fields=lambda i: {"m_categoryId": i})
+    recs = NS(of=lambda classes, ids: sorted(ids), fields=lambda i: {"m_categoryId": i}, graph=lambda i: None)
     monkeypatch.setattr(families, "instance_transforms", lambda path: {10: shift(1.0), 11: shift(2.0)})
     monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 2, 11: 3}[i])
     monkeypatch.setattr(families, "visibility", lambda recs, d: {})
-    monkeypatch.setattr(families, "instance_values", lambda recs, i: {})
+    monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
     monkeypatch.setattr(families, "family_texts", lambda path, fam: [])
-    monkeypatch.setattr(families, "_visible_curves", lambda path, docs, recs, fam, vis, values: [[(0, 0, 0), (1, 0, 0)]])
+    monkeypatch.setattr(families, "_visible_curves", lambda path, docs, recs, fam, vis, values, vis_of=None: [[(0, 0, 0), (1, 0, 0)]])
     monkeypatch.setattr(families, "element_id", lambda v: v)
     monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
     monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
@@ -118,3 +118,54 @@ def test_visible_curves_keep_their_line_style(monkeypatch):
     recs = NS(of=lambda classes, ids: [])
     out = families._visible_curves("model.rvt", {7: doc}, recs, 7, {2: ("Box", False)}, {})
     assert [(list(c), c.style) for c in out] == [([(0, 0, 0), (1, 0, 0)], 55)]
+
+
+def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
+    # a breaker symbol nesting a masking region family whose reference lines are never shown
+    import numpy as np
+    shift = np.array([[1, 0, 0, 5.0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+    host = NS(curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)])], members={10})
+    mask = NS(curves=[families.Curve(2, [(0, 0, 0), (0, 1, 0)], style=55), families.Curve(3, [(0, 0, 0), (9, 0, 0)])],
+              members=set())
+    monkeypatch.setattr(families, "instance_transforms", lambda path: {10: shift})
+    monkeypatch.setattr(families, "instance_family", lambda recs, i: 8)
+    monkeypatch.setattr(families, "visibility", lambda recs, d: {3: (None, False)} if d is mask else {})
+    monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
+    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
+    monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
+    recs = NS(of=lambda classes, ids: sorted(ids), graph=lambda i: None)
+    out = families._visible_curves("model.rvt", {7: host, 8: mask}, recs, 7, {}, {})
+    assert [([tuple(map(float, p)) for p in c], c.style) for c in out] == [
+        ([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], None), ([(5.0, 0.0, 0.0), (5.0, 1.0, 0.0)], 55)]
+
+
+def test_invisible_lines_are_not_kept(monkeypatch):
+    monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, [(0, 0, 0), (1, 0, 0)], style={1: 55, 2: 66}[i]))
+    recs = NS(of=lambda classes, ids: sorted(ids), graph=lambda i: None)
+    d = NS(members={1, 2}, curves=[])
+    families._build(recs, d, {66})
+    assert [c.element_id for c in d.curves] == [1]
+
+
+def test_a_hosts_type_parameter_chooses_a_nested_instances_type():
+    # the host's "Symbol" names, through a NestedFamSymRefElem, the type its nested symbol takes
+    p = lambda cap: ("ParamElemFamily", [("ParamDefYesNo", {"m_caption": cap})])
+    recs = Recs({
+        1: ("FamilyInstance", [("FamilyInstance", {}), ("InstanceInfo", {"m_symbolId": ID(30)}),
+                               ("FamilyParametrizedElemParamsCell", {"m_paramDrivenData": [
+                                   {"m_elemPropId": ID(-1), "m_famParamId": ID(90), "m_bIsSymbol": True}]})]),
+        20: ("NestedFamSymRefElem", [("NestedFamSymRefElem", {"m_foreignElemRef": {"m_id64": 31}})]),
+        30: ("FamilySymbol", [("FamilySymbol", {"m_familyId": ID(5)}),
+                              ("FamilyParams", {"m_params": [{"m_paramId": ID(91), "m_int": 0}]})]),
+        31: ("FamilySymbol", [("FamilySymbol", {"m_familyId": ID(5)}),
+                              ("FamilyParams", {"m_params": [{"m_paramId": ID(91), "m_int": 1}]})]),
+        40: ("FamilySymbol", [("FamilySymbol", {}),
+                              ("FamilyParams", {"m_params": [{"m_paramId": ID(90), "m_elemId": ID(20)}]})]),
+        90: p("Symbol"),
+        91: p("Rectangle"),
+    })
+    recs.fields = lambda i: recs.graph(i).objects[0].fields
+    host = {"Symbol": families.instance_values(recs, 40, 40)["Symbol"]}
+    assert host["Symbol"] == 31
+    assert families.nested_values(recs, 1, host) == (5, {"Rectangle": 1})
+    assert families.nested_values(recs, 1, {}) == (5, {"Rectangle": 0})

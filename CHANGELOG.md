@@ -47,6 +47,10 @@ All notable changes are listed here. The format follows
   worked out from those, so a key plan highlights the sheet's own tile.
 - Annotation families' lines take their line style's colour, weight and pattern (a level
   marker's dashed grey line, a key plan's heavy outline); before, all were thin and black.
+- A family nested in an annotation family shows what its own parameters and its host's leave
+  visible, in the type its host's family type parameter chooses; before, it was drawn whole,
+  reference lines included (a breaker symbol's masking region drew long lines across a
+  schematic). Lines in <Invisible lines> are not printed.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

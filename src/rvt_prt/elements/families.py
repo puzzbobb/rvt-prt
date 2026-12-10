@@ -62,7 +62,7 @@ class Styled(list):
 
 
 PROJECT_CLASSES = ("Family", "FamilySymbol", "FamilyInstance", "TagNoteAttributes", "TextNoteAttributes",
-                   "ElementGroupType", "ParamElemFamily", "ParamElemShared")
+                   "ElementGroupType", "ParamElemFamily", "ParamElemShared", "NestedFamSymRefElem")
 
 
 class Records(dict):
@@ -174,8 +174,11 @@ def _documents(path):
         members = {objgraph.ref(e["m_elementId"]) for o in g.objects if o.name == "ElementIdIndexPairSet"
                    for e in o.fields.get("m_data", [])} - {None}
         docs[key] = FamilyDoc(own, "", members & recs.keys(), element_id(g.objects[0].fields.get("m_categoryId")))
+    from ..model import pens
+    from .fills import INVISIBLE
+    invisible = {sid for sid, (cat, _kind) in pens.style_categories(path).items() if cat == INVISIBLE}
     for d in docs.values():
-        _build(recs, d)
+        _build(recs, d, invisible)
     recs._graphs.clear()  # decoded on demand again: kept, every file's graphs outgrow the memory a print has
     out, first = {}, {}
     for eid in recs.of(("Family",)):
@@ -190,10 +193,11 @@ def _documents(path):
     return out, {d.family_id: dataclasses.replace(d, name=first.get(k, (0, ""))[1]) for k, d in docs.items()}
 
 
-def _build(recs, d):
-    """A document's curves."""
+def _build(recs, d, invisible=frozenset()):
+    """A document's curves, less those in <Invisible lines> (`invisible`, their line styles),
+    which Revit does not print: a masking region's boundary."""
     import numpy as np
-    cvs = [cv for i in recs.of(("CurveElem",), d.members) if (cv := curve(i, recs.graph(i)))]
+    cvs = [cv for i in recs.of(("CurveElem",), d.members) if (cv := curve(i, recs.graph(i))) and cv.style not in invisible]
     if len(cvs) >= 4:
         all_pts = np.vstack([np.array(c.points) for c in cvs])
         p_min = np.percentile(all_pts[:, :2], 2, axis=0)
@@ -460,16 +464,25 @@ def visibility(recs, d):
     return out
 
 
-def instance_values(recs, iid):
+class TypeRef(int):
+    """A family type parameter's value: the FamilySymbol it names, in the family document that
+    holds the parameter."""
+
+
+def instance_values(recs, iid, symbol=None):
     """{parameter name: value} of a family instance's family parameters: its type's (the master
-    symbol's, then its flip variant's), then its own, each a FamilyParams entry (m_paramId a
-    ParamElemFamily of the project; Yes/No and integers in m_int, text in m_str, else m_value)."""
+    symbol's, then its flip variant's; `symbol` instead, where its host chose its type), then its
+    own, each a FamilyParams entry (m_paramId a ParamElemFamily of the project; Yes/No and
+    integers in m_int, text in m_str, else m_value). A family type parameter's m_elemId is a
+    NestedFamSymRefElem (m_famName, m_symName), whose m_foreignElemRef is the type it names in
+    the document of its family, m_famId: a TypeRef."""
     g = recs.graph(iid)
     if g is None:
         return {}
     info = next((o for o in g.objects if o.name == "InstanceInfo"), None)
-    chain = [objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")),
-             objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None]
+    chain = [symbol] if symbol is not None else [
+        objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")),
+        objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None]
     out = {}
     for gg in [recs.graph(i) for i in chain if i is not None] + [g]:
         for o in gg.objects if gg is not None else ():
@@ -477,9 +490,35 @@ def instance_values(recs, iid):
                 continue
             for e in o.fields.get("m_params", []):
                 name = _caption(recs, objgraph.ref(e.get("m_paramId")))
-                if name is not None:
-                    out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
+                if name is None:
+                    continue
+                ref = objgraph.ref(e.get("m_elemId"))
+                if ref is not None and recs.cls(ref) == "NestedFamSymRefElem":
+                    named = (recs.fields(ref).get("m_foreignElemRef") or {}).get("m_id64")
+                    if named:
+                        out[name] = TypeRef(named)
+                    continue
+                out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
     return out
+
+
+def nested_values(recs, iid, host_values):
+    """(the Family a nested instance draws, its values): the type its host's family type
+    parameter chooses (FamilyParametrizedElemParamsCell m_paramDrivenData, m_bIsSymbol: the
+    host parameter m_famParamId sets the instance's type), else its own; its values from that
+    type, its own, and those its host's parameters drive (associated)."""
+    symbol = None
+    g = recs.graph(iid)
+    for o in g.objects if g is not None else ():
+        if o.name == "FamilyParametrizedElemParamsCell":
+            for e in o.fields.get("m_paramDrivenData", []):
+                if e.get("m_bIsSymbol"):
+                    chosen = host_values.get(_caption(recs, objgraph.ref(e.get("m_famParamId"))))
+                    if isinstance(chosen, TypeRef) and recs.cls(chosen) == "FamilySymbol":
+                        symbol = int(chosen)
+    fam = objgraph.ref(recs.fields(symbol).get("m_familyId")) if symbol is not None else None
+    return (fam if fam is not None else instance_family(recs, iid),
+            {**instance_values(recs, iid, symbol), **associated(recs, iid, host_values)})
 
 
 def _shown(vis, values, eid):
@@ -514,7 +553,7 @@ def _sheet_annotations(path):
         seen = {ln[0] for t in variant for ln in t.lines}
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
                            if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
-        curves = _visible_curves(path, docs, recs, fam, vis, values)
+        curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of)
         category = element_id(recs.fields(fam).get("m_categoryId"))
         if texts or curves:
             out.append((owner, m, curves, texts, category))
@@ -652,14 +691,14 @@ def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
     tr = instance_transforms(path)
     out = []
     for i in recs.of(("FamilyInstance",), docs[fam].members):
-        sub = instance_family(recs, i)
+        sub, own = nested_values(recs, i, values)
         if i not in tr or sub not in docs or sub == fam or not _shown(vis, values, i):
             continue
         if sub not in vis_of:
             vis_of[sub] = visibility(recs, docs[sub])
-        own = evaluated(recs, docs[sub], {**instance_values(recs, i), **associated(recs, i, values)})
+        own = evaluated(recs, docs[sub], own)
         texts = [_labelled(recs, t, own) for t in family_texts(path, sub) if _shown(vis_of[sub], own, t.element_id)]
-        curves = _visible_curves(path, docs, recs, sub, vis_of[sub], own)
+        curves = _visible_curves(path, docs, recs, sub, vis_of[sub], own, vis_of)
         if texts or curves:
             out.append((owner, np.asarray(m) @ tr[i], curves, texts, element_id(recs.fields(sub).get("m_categoryId"))))
     return out
@@ -729,9 +768,11 @@ def _labelled(recs, t, values):
     return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])
 
 
-def _visible_curves(path, docs, recs, fam, vis, values):
-    """composed's curves of an annotation family, less its elements its instance's values hide
-    (its own curves and nested families; what those nest is drawn whole)."""
+def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0):
+    """An annotation family's curves, less the elements its instance's values hide; each nested
+    family's likewise, by its own instance's values and those its host's parameters drive into
+    it (the masking region a breaker symbol nests: its reference lines never shown); `vis_of`
+    holds each family's visibility once worked out."""
     import numpy as np
     d = docs[fam]
     out = []
@@ -740,12 +781,19 @@ def _visible_curves(path, docs, recs, fam, vis, values):
             pts = Styled(c.points)
             pts.style = getattr(c, "style", None)
             out.append(pts)
+    if depth > 4:
+        return out
+    vis_of = {} if vis_of is None else vis_of
     tr = instance_transforms(path)
     for i in recs.of(("FamilyInstance",), d.members):
-        nested = instance_family(recs, i)
+        nested, own = nested_values(recs, i, values)
         if i not in tr or nested not in docs or nested == fam or not _shown(vis, values, i):
             continue
-        for pts in composed(path, nested, 1, standalone=True):
-            w = np.c_[np.array(pts), np.ones(len(pts))] @ tr[i].T
-            out.append([tuple(p[:3]) for p in w])
+        if nested not in vis_of:
+            vis_of[nested] = visibility(recs, docs[nested])
+        own = evaluated(recs, docs[nested], own)
+        for pts in _visible_curves(path, docs, recs, nested, vis_of[nested], own, vis_of, depth + 1):
+            w = Styled(tuple(p[:3]) for p in np.c_[np.array(pts), np.ones(len(pts))] @ tr[i].T)
+            w.style = getattr(pts, "style", None)
+            out.append(w)
     return out
