@@ -230,11 +230,13 @@ class DetailCurve:
     element_id: int
     owner_view: int
     points: list  # model points along the curve (2 for a line, sampled for an arc)
+    style: int | None = None  # its line style: the curve's m_GInfo.m_categoryId, a GStyleElem
 
 
 def _detail_curves(rf, path):
     """CurveElem records (detail and model lines): m_ownerDBViewId and the curve its
-    m_pCurveDriver holds (a GLine, GArc or GEllipse in the record's graph)."""
+    m_pCurveDriver holds (a GLine, GArc or GEllipse in the record's graph), and the line style
+    its m_GInfo names."""
     from ..core import objgraph
     from . import savedgraphics
     out = []
@@ -246,7 +248,9 @@ def _detail_curves(rf, path):
         if pts is None:
             continue
         owner = objgraph.ref(g.objects[0].fields.get("m_ownerDBViewId"))
-        out.append(DetailCurve(eid, owner if owner is not None else 2**64 - 1, [tuple(float(x) for x in q) for q in pts]))
+        style = objgraph.ref((curve.fields.get("m_GInfo") or {}).get("m_categoryId"))
+        out.append(DetailCurve(eid, owner if owner is not None else 2**64 - 1, [tuple(float(x) for x in q) for q in pts],
+                               style))
     return out
 
 

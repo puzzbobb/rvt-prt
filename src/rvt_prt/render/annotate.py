@@ -187,54 +187,73 @@ def draw_notes(page, v, notes):
 
 
 def draw_annotation_instances(page, sheet, items):
-    """Annotation family instances owned by the sheet's own view (generic annotations such as a
-    "NOT FOR CONSTRUCTION" stamp), from their family documents (families.sheet_annotations): the
-    family's curves and text notes through the instance transform (family and sheet units are
-    both paper feet). A text hangs from its origin by its anchor flags (0x40/0x80/0x100 left,
-    centre, right; 0x200/0x400/0x800 top, middle, bottom), turned by its base vector."""
-    H = page.rect.height
+    """Annotation family instances (generic annotations such as a "NOT FOR CONSTRUCTION" stamp,
+    or a schematic's breakers and cable references), from their family documents
+    (families.sheet_annotations): those the sheet's own view owns, and those of each placed view
+    whose origin lies in its crop. The family's curves and text notes go through the instance
+    transform: on the sheet, family and sheet units are both paper feet; in a view, the transform
+    carries the view's scale (x100 at 1:100), which the viewport takes off again. A text hangs from
+    its origin by its anchor flags (0x40/0x80/0x100 left, centre, right; 0x200/0x400/0x800 top,
+    middle, bottom), turned by its base vector."""
+    placed = {v.view_id: v for v in sheet.viewports if v.view_basis and v.view_origin}
     n = 0
     for owner, m, curves, texts, category in items:
-        if owner != sheet.view_id or category == -2000280:  # title blocks are drawn by draw_titleblock
+        if category == -2000280:  # title blocks are drawn by draw_titleblock
             continue
-        for pts in curves:
-            w = np.c_[np.array(pts), np.ones(len(pts))] @ m.T
-            x, y = w[:, 0] * PT, w[:, 1] * PT
-            stroke_segments(page, np.stack([x[:-1], x[1:]], 1), np.stack([y[:-1], y[1:]], 1), (0, 0, 0), 0.24)
-        for t in texts:
-            o = m @ np.r_[t.origin, 1]
-            ang = math.degrees(math.atan2(t.base[1], t.base[0]))
-            h_anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
-            v_anchor = "middle" if t.flags & 0x400 else "bottom" if t.flags & 0x800 else "top"
-            size = t.size_pt
-            pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
-            src = [ln for ln in t.lines]
-            while src and not src[-1][0].strip():
-                src = src[:-1]
-            height = len(src) * pitch
-            top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
-            c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
-            turn = lambda lx, ly: pdf.Point(o[0] * PT + lx * c + ly * s_, H - o[1] * PT - lx * s_ + ly * c)
-            if t.boxed and src:
-                # a boxed note: white-filled border, the width of its widest line, 1.257 x size a line
-                widest = max(text_len(text, (t.family, bold, italic), size) for text, bold, italic, *_r in src)
-                left = {"left": 0, "centre": -widest / 2, "right": -widest}[t.align or h_anchor]
-                bh = len(src) * 1.257 * size
-                btop = {"top": 0, "middle": -bh / 2, "bottom": -bh}[v_anchor]
-                shape = page.new_shape()
-                shape.draw_polyline([turn(left, btop), turn(left + widest, btop), turn(left + widest, btop + bh), turn(left, btop + bh)])
-                shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24, closePath=True)
-                shape.commit()
-            for k, (text, bold, italic, *_r) in enumerate(src):
-                font = (t.family, bold, italic)
-                w = text_len(text, font, size)
-                lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
-                ly = top + ASCENT * size + k * pitch  # local, y down
-                px = o[0] * PT + lx * c + ly * s_
-                py = H - o[1] * PT - lx * s_ + ly * c
-                pt = pdf.Point(px, py)
-                put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)))
-            n += 1
+        if owner == sheet.view_id:
+            place = lambda p, m=m: tuple((m @ np.r_[p, 1])[:2])
+        elif owner in placed:
+            v = placed[owner]
+            if v.crop and not in_crop(v, m[:3, 3]):
+                continue
+            place = lambda p, m=m, v=v: to_sheet(v, (m @ np.r_[p, 1])[:3])
+        else:
+            continue
+        n += _draw_family(page, place, curves, texts)
+    return n
+
+
+def _draw_family(page, place, curves, texts):
+    """A family's curves and texts, `place` taking its points (family feet) to sheet feet."""
+    H = page.rect.height
+    n = 0
+    for pts in curves:
+        w = np.array([place(p) for p in pts])
+        x, y = w[:, 0] * PT, w[:, 1] * PT
+        stroke_segments(page, np.stack([x[:-1], x[1:]], 1), np.stack([y[:-1], y[1:]], 1), (0, 0, 0), 0.24)
+    for t in texts:
+        o = place(t.origin)
+        tip = place(tuple(np.add(t.origin, t.base)))
+        ang = math.degrees(math.atan2(tip[1] - o[1], tip[0] - o[0]))
+        h_anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
+        v_anchor = "middle" if t.flags & 0x400 else "bottom" if t.flags & 0x800 else "top"
+        size = t.size_pt
+        pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
+        src = [ln for ln in t.lines]
+        while src and not src[-1][0].strip():
+            src = src[:-1]
+        height = len(src) * pitch
+        top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
+        c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        turn = lambda lx, ly: pdf.Point(o[0] * PT + lx * c + ly * s_, H - o[1] * PT - lx * s_ + ly * c)
+        if t.boxed and src:
+            # a boxed note: white-filled border, the width of its widest line, 1.257 x size a line
+            widest = max(text_len(text, (t.family, bold, italic), size) for text, bold, italic, *_r in src)
+            left = {"left": 0, "centre": -widest / 2, "right": -widest}[t.align or h_anchor]
+            bh = len(src) * 1.257 * size
+            btop = {"top": 0, "middle": -bh / 2, "bottom": -bh}[v_anchor]
+            shape = page.new_shape()
+            shape.draw_polyline([turn(left, btop), turn(left + widest, btop), turn(left + widest, btop + bh), turn(left, btop + bh)])
+            shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24, closePath=True)
+            shape.commit()
+        for k, (text, bold, italic, *_r) in enumerate(src):
+            font = (t.family, bold, italic)
+            w = text_len(text, font, size)
+            lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
+            ly = top + ASCENT * size + k * pitch  # local, y down
+            pt = turn(lx, ly)
+            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)))
+        n += 1
     return n
 
 
@@ -318,20 +337,30 @@ def draw_tags(page, v, tags, axes):
 
 
 def draw_curves(page, v, curves):
-    """Detail lines of the viewport's view, clipped to its crop (whole curves kept or dropped)."""
+    """Detail lines of the viewport's view, clipped to its crop (whole curves kept or dropped),
+    each in its line style's colour, pen and pattern (pens.style_*: a line style is a graphics
+    style of the Lines category); black, 0.5 pt and solid where the style is not known."""
     if not (v.view_basis and v.view_origin and v.crop):
         return 0
-    H = page.rect.height
-    shape = page.new_shape()
+    path = state.PEN_PATH
+    colours = pens.style_colours(path) if path else {}
+    numbers = pens.style_pens(path) if path else {}
+    dashes = pens.style_dashes(path) if path else {}
+    groups = {}
     n = 0
     for c in curves:
         if c.owner_view != v.view_id or c.element_id in state.INVISIBLE or not any(in_crop(v, p) for p in c.points):
             continue
-        pts = [pdf.Point(to_sheet(v, p)[0] * PT, H - to_sheet(v, p)[1] * PT) for p in c.points]
-        shape.draw_polyline(pts)
+        pen = numbers.get(c.style)
+        width = (pens.model_width_pt(path, pen, v.scale) if pen else None) or 0.5
+        key = (colours.get(c.style, (0.0, 0.0, 0.0)), round(width, 3), dashes.get(c.style))
+        pts = np.array([to_sheet(v, p) for p in c.points]) * PT
+        groups.setdefault(key, []).append(pts)
         n += 1
-    shape.finish(color=(0, 0, 0), width=0.5, closePath=False)
-    shape.commit()
+    for (colour, width, dash), polylines in groups.items():
+        x = np.concatenate([np.stack([p[:-1, 0], p[1:, 0]], 1) for p in polylines])
+        y = np.concatenate([np.stack([p[:-1, 1], p[1:, 1]], 1) for p in polylines])
+        stroke_segments(page, x, y, colour, width, dashes=dash)
     return n
 
 

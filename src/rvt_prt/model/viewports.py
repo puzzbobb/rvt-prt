@@ -38,13 +38,15 @@ class Viewport:
 
 
 def placed_viewports(rf, path):
-    """Viewport records with a detail number (placed on a sheet)."""
+    """Viewport records placed on a sheet: those with a detail number, and those of legends,
+    which have none."""
     from ..core import objgraph
+    legends = set(objgraph._class_index(path).get("DBViewLegend", ()))
     out = []
     for eid, g in objgraph.elements(path, ("Viewport",)):
         f = g.objects[0].fields
         detail = f.get("m_detailNumber") or ""
-        if not detail.strip():
+        if not detail.strip() and objgraph.ref(f.get("m_dbViewId")) not in legends:
             continue
         out.append(Viewport(eid, detail, f["m_labelLength"], tuple(f["m_labelOrigin"]), tuple(f["m_offset"]), f["m_scale"],
                             objgraph.ref(f["m_dbDrawingId"]), objgraph.ref(f["m_dbViewId"]),

@@ -8,6 +8,13 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Annotation families placed in views (generic annotations such as a schematic's switches,
+  transformers and cable references) are drawn; before, only those on the sheet itself were.
+  Each shows what its instance's Yes/No parameters leave visible, its labels with the text the
+  instance gives them, and none of its family's reference lines or unused sketches.
+- Detail lines print in their line style's colour, weight and pattern, not all black.
+- Legend viewports are printed; having no detail number, they had been left out.
+
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

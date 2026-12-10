@@ -45,6 +45,7 @@ class FamilyText:
     align: str | None
     boxed: bool = False  # the note type shows a border (TextElementAttributes.m_textBoxVisibility)
     param: int | None = None  # a label's parameter (TagNote m_paramDataFormattingArr m_paramId); None for a text note
+    element_id: int | None = None  # its element in the family document (visibility looks it up)
 
 
 @dataclass
@@ -54,7 +55,7 @@ class Curve:
 
 
 PROJECT_CLASSES = ("Family", "FamilySymbol", "FamilyInstance", "TagNoteAttributes", "TextNoteAttributes",
-                   "ElementGroupType")
+                   "ElementGroupType", "ParamElemFamily", "ParamElemShared")
 
 
 class Records(dict):
@@ -395,8 +396,89 @@ def family_texts(path, family_id, standalone=True):
         param = next((d["m_paramId"]["m_id"]["m_id64"] for d in f.get("m_paramDataFormattingArr", [])
                       if isinstance(d, dict) and "m_paramId" in d), None)
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
-                              titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param))
+                              titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i))
     return out
+
+
+IS_VISIBLE = -1006205  # an element's "Visible" in its family document (ParamValueSetInt)
+
+
+def _caption(recs, param_id):
+    """A parameter element's name (its ParamDef*'s m_caption), or None."""
+    g = recs.graph(param_id) if param_id is not None else None
+    for o in g.objects if g is not None else ():
+        if o.name.startswith("ParamDef") and "m_caption" in o.fields:
+            return o.fields["m_caption"]
+    return None
+
+
+def visibility(recs, d):
+    """{element id: (parameter name or None, visible by default)} of a family document's
+    elements: their Visible (IS_VISIBLE) as stored, and the family parameter that drives it, where
+    one does (FamilyParametrizedElemParamsCell m_paramDrivenData: m_elemPropId IS_VISIBLE,
+    m_famParamId a Yes/No parameter of the document, named as the project names its own copy)."""
+    out = {}
+    for i in recs.of(("CurveElem", "TextNote", "TagNote", "FamilyInstance", "FilledRegion"), d.members):
+        g = recs.graph(i)
+        if g is None:
+            continue
+        shown, driver = True, None
+        for o in g.objects:
+            if o.name == "ParamValueSetInt":
+                for e in o.fields.get("m_paramSet", []):
+                    if element_id(e.get("m_paramId")) == IS_VISIBLE:
+                        shown = bool(e.get("m_value", 1))
+            elif o.name == "FamilyParametrizedElemParamsCell":
+                for e in o.fields.get("m_paramDrivenData", []):
+                    if element_id(e.get("m_elemPropId")) == IS_VISIBLE:
+                        driver = _caption(recs, objgraph.ref(e.get("m_famParamId")))
+        if driver is not None or not shown:
+            out[i] = (driver, shown)
+    # a region's boundary (a curve in a sketch, SketchMembership m_groupId, whose VarSketch has a
+    # user, m_userId: a filled region) shows as its region does, itself shown by a parameter; any
+    # other curve without visibility settings of its own (m_famElemVisibility -1: a reference
+    # line, a stray sketch's line) is not drawn
+    for i in recs.of(("CurveElem",), d.members):
+        g = recs.graph(i)
+        if g is None:
+            continue
+        member = next((o for o in g.objects if o.name == "SketchMembership"), None)
+        sketch = recs.graph(objgraph.ref(member.fields.get("m_groupId"))) if member is not None else None
+        user = objgraph.ref(sketch.objects[0].fields.get("m_userId")) if sketch is not None else None
+        if user is not None:
+            out[i] = out.get(user, (None, True))
+        elif g.objects[0].fields.get("m_famElemVisibility", {}).get("m_flags") == -1:
+            out[i] = (None, False)
+    return out
+
+
+def instance_values(recs, iid):
+    """{parameter name: value} of a family instance's family parameters: its type's (the master
+    symbol's, then its flip variant's), then its own, each a FamilyParams entry (m_paramId a
+    ParamElemFamily of the project; Yes/No and integers in m_int, text in m_str, else m_value)."""
+    g = recs.graph(iid)
+    if g is None:
+        return {}
+    info = next((o for o in g.objects if o.name == "InstanceInfo"), None)
+    chain = [objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")),
+             objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None]
+    out = {}
+    for gg in [recs.graph(i) for i in chain if i is not None] + [g]:
+        for o in gg.objects if gg is not None else ():
+            if o.name != "FamilyParams":
+                continue
+            for e in o.fields.get("m_params", []):
+                name = _caption(recs, objgraph.ref(e.get("m_paramId")))
+                if name is not None:
+                    out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
+    return out
+
+
+def _shown(vis, values, eid):
+    driver, default = vis.get(eid, (None, True))
+    if driver is not None and driver in values:
+        return bool(values[driver])
+    return default
 
 
 def _sheet_annotations(path):
@@ -406,15 +488,74 @@ def _sheet_annotations(path):
     path = str(path)
     docs = documents(path, standalone=True)
     recs = records(path)
-    views = ("DBViewDrafting", "DBViewPlan", "DBViewSheet", "DBView3d", "DBViewSection")
+    views = ("DBViewDrafting", "DBViewAnonDrafting", "DBViewLegend", "DBViewPlan", "DBViewSheet", "DBView3d",
+             "DBViewSection")
     out = []
+    vis_of = {}
     for iid, m in instance_transforms(path).items():
         owner = objgraph.ref(recs.fields(iid).get("m_ownerDBViewId"))
         fam = instance_family(recs, iid)
         if recs.cls(owner) not in views or fam not in docs:
             continue
-        texts = family_texts(path, fam)
-        curves = composed(path, fam, standalone=True)
+        if fam not in vis_of:
+            vis_of[fam] = visibility(recs, docs[fam])
+        vis, values = vis_of[fam], instance_values(recs, iid)
+        # the type variant's text notes (what the instance's values make of the family's, shown
+        # or not, filled in), and the family document's others (labels, and notes it shows)
+        variant = _variant_texts(recs, iid)
+        seen = {ln[0] for t in variant for ln in t.lines}
+        texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
+                           if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
+        curves = _visible_curves(path, docs, recs, fam, vis, values)
         if texts or curves:
             out.append((owner, m, curves, texts, element_id(recs.fields(fam).get("m_categoryId"))))
+    return out
+
+
+def _variant_texts(recs, iid):
+    """The text notes of an instance's own type variant (InstanceInfo.m_symbolId: its
+    TextNoteData and RtfData), which hold what an instance's parameters make of a family's text: a
+    label whose text each instance sets. The family document has no element for them."""
+    from . import titleblock
+    g = recs.graph(iid)
+    info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
+    sid = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+    sg = recs.graph(sid) if recs.cls(sid) == "FamilySymbol" else None
+    if sg is None or not any(o.name == "TextNoteData" for o in sg.objects):
+        return []
+    out = []
+    for t in titleblock.read_symbol(sid, sg).texts:
+        if not t.lines:
+            continue
+        bx, by = t.base
+        out.append(FamilyText((*t.origin[:2], 0.0), (-by, bx, 0.0), (bx, by, 0.0), t.lines, t.size_pt, t.family,
+                              t.flags, None))
+    return out
+
+
+def _labelled(recs, t, values):
+    """A label showing its family parameter's value where the instance has one (the text it was
+    drawn with in the family, else)."""
+    if t.param is None or not t.lines:
+        return t
+    value = values.get(_caption(recs, t.param))
+    if value is None or isinstance(value, (int, float)):
+        return t
+    return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])
+
+
+def _visible_curves(path, docs, recs, fam, vis, values):
+    """composed's curves of an annotation family, less its elements its instance's values hide
+    (its own curves and nested families; what those nest is drawn whole)."""
+    import numpy as np
+    d = docs[fam]
+    out = [c.points for c in d.curves if _shown(vis, values, c.element_id)]
+    tr = instance_transforms(path)
+    for i in recs.of(("FamilyInstance",), d.members):
+        nested = instance_family(recs, i)
+        if i not in tr or nested not in docs or nested == fam or not _shown(vis, values, i):
+            continue
+        for pts in composed(path, nested, 1, standalone=True):
+            w = np.c_[np.array(pts), np.ones(len(pts))] @ tr[i].T
+            out.append([tuple(p[:3]) for p in w])
     return out
