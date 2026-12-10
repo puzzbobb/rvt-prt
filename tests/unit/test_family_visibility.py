@@ -73,3 +73,20 @@ def test_a_label_shows_its_parameters_text():
                             None, param=90)
     assert families._labelled(recs, t, {"Ref": "C12"}).lines[0][0] == "C12"
     assert families._labelled(recs, t, {}).lines[0][0] == "REF"
+
+
+def test_a_title_blocks_nested_families_show_as_its_values_say(monkeypatch):
+    import numpy as np
+    shift = lambda x: np.array([[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+    docs = {1: NS(members={10, 11}), 2: NS(members=set()), 3: NS(members=set())}
+    recs = NS(of=lambda classes, ids: sorted(ids), fields=lambda i: {"m_categoryId": i})
+    monkeypatch.setattr(families, "instance_transforms", lambda path: {10: shift(1.0), 11: shift(2.0)})
+    monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 2, 11: 3}[i])
+    monkeypatch.setattr(families, "visibility", lambda recs, d: {})
+    monkeypatch.setattr(families, "instance_values", lambda recs, i: {})
+    monkeypatch.setattr(families, "family_texts", lambda path, fam: [])
+    monkeypatch.setattr(families, "_visible_curves", lambda path, docs, recs, fam, vis, values: [[(0, 0, 0), (1, 0, 0)]])
+    monkeypatch.setattr(families, "element_id", lambda v: v)
+    vis = {10: ("Key Plan", False), 11: ("North Arrow", False)}
+    out = families._nested("model.rvt", docs, recs, 99, shift(10.0), 1, vis, {"Key Plan": 1}, {})
+    assert [(owner, m[0, 3], category) for owner, m, _c, _t, category in out] == [(99, 11.0, 2)]

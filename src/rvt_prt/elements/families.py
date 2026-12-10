@@ -507,8 +507,35 @@ def _sheet_annotations(path):
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
                            if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
         curves = _visible_curves(path, docs, recs, fam, vis, values)
+        category = element_id(recs.fields(fam).get("m_categoryId"))
         if texts or curves:
-            out.append((owner, m, curves, texts, element_id(recs.fields(fam).get("m_categoryId"))))
+            out.append((owner, m, curves, texts, category))
+        if category == TITLE_BLOCKS:
+            out += _nested(path, docs, recs, owner, m, fam, vis, values, vis_of)
+    return out
+
+
+TITLE_BLOCKS = -2000280
+
+
+def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
+    """The family instances a title block's family places (a key plan, a north arrow, scale
+    bars): those its instance's Yes/No values leave visible, each through the title block's
+    transform and its own, drawn as sheet annotations are."""
+    import numpy as np
+    tr = instance_transforms(path)
+    out = []
+    for i in recs.of(("FamilyInstance",), docs[fam].members):
+        sub = instance_family(recs, i)
+        if i not in tr or sub not in docs or sub == fam or not _shown(vis, values, i):
+            continue
+        if sub not in vis_of:
+            vis_of[sub] = visibility(recs, docs[sub])
+        own = instance_values(recs, i)
+        texts = [_labelled(recs, t, own) for t in family_texts(path, sub) if _shown(vis_of[sub], own, t.element_id)]
+        curves = _visible_curves(path, docs, recs, sub, vis_of[sub], own)
+        if texts or curves:
+            out.append((owner, np.asarray(m) @ tr[i], curves, texts, element_id(recs.fields(sub).get("m_categoryId"))))
     return out
 
 
