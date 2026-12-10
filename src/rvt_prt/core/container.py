@@ -10,6 +10,7 @@ import functools
 import pathlib
 import re
 import struct
+import sys
 import zlib
 
 import olefile
@@ -79,8 +80,9 @@ class DamagedFile(UnsupportedFile):
 
 
 def inflate_limit(path) -> int:
-    """The bytes the file at `path` may inflate to, in all (INFLATE_RATIO, INFLATE_FLOOR)."""
-    return max(INFLATE_FLOOR, INFLATE_RATIO * pathlib.Path(path).stat().st_size)
+    """The bytes the file at `path` may inflate to, in all (INFLATE_RATIO, INFLATE_FLOOR); below
+    sys.maxsize, which zlib's max_length is bound by (2 GB in WebAssembly's 32 bits)."""
+    return min(max(INFLATE_FLOOR, INFLATE_RATIO * pathlib.Path(path).stat().st_size), sys.maxsize - 1)
 
 
 class Budget:
