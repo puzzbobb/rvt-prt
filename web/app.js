@@ -17,9 +17,11 @@ let worker;
 let timer;
 
 function startWorker() {
-  worker = new Worker("worker.js", { type: "module" });
-  worker.onmessage = (event) => onMessage(event.data);
-  worker.onerror = (event) => fail(event.message || "The worker could not start.");
+  const w = new Worker("worker.js", { type: "module" });
+  worker = w;
+  // a stopped worker's messages already on their way are dropped: they belong to the print stopped
+  w.onmessage = (event) => w === worker && onMessage(event.data);
+  w.onerror = (event) => w === worker && fail(event.message || "The worker could not start.");
   state.ready = false;
   work("Starting…");
   worker.postMessage({ type: "init" });
@@ -45,7 +47,7 @@ function onMessage(msg) {
     case "models":
       state.analysis = msg.models;
       chooseHost();
-      done(state.analysis.length ? "Choose the sheets to print." : "Drop a .rvt file to begin.");
+      done((state.stopped ? "Stopped. " : "") + (state.analysis.length ? "Choose the sheets to print." : "Drop a .rvt file to begin."));
       render();
       break;
     case "result":
@@ -67,7 +69,9 @@ function work(text) {
   state.step = "";
   const show = () => {
     const s = Math.round((performance.now() - started) / 1000);
-    $("status").textContent = text + (state.step ? ` ${state.step}` : "") + (s >= 2 ? ` · ${s} s` : "");
+    // after Stop the page starts Python afresh and reads the models again: said, lest it look
+    // like the print going on
+    $("status").textContent = (state.stopped ? "Stopped. Starting again: " : "") + text + (state.step ? ` ${state.step}` : "") + (s >= 2 ? ` · ${s} s` : "");
   };
   show();
   timer = setInterval(show, 1000);
@@ -78,6 +82,7 @@ function work(text) {
 function done(text) {
   state.busy = false;
   state.printing = false; // printed, failed or stopped
+  state.stopped = false; // started again
   $("sheet-progress").hidden = true;
   clearInterval(timer);
   $("status").textContent = text;
@@ -322,9 +327,11 @@ $("stop").onclick = () => {
   // Python cannot be interrupted mid-call: the worker is ended and started afresh (its caches go)
   worker.terminate();
   state.printing = false;
+  state.stopped = true;
   $("sheet-progress").hidden = true;
-  startWorker();
+  $("log").textContent = "";
   log("Stopped.");
+  startWorker();
 };
 
 startWorker();

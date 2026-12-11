@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - The browser version shows a progress bar while printing, "Sheet X of N", above Details.
   Printing without separate processes (the browser, Windows) shows the sheets drawn, as Linux and
   macOS prints already did.
+- In the browser version, Stop says what follows it: the page starts Python again and reads the
+  models again ("Stopped. Starting again: …") rather than seeming to go on printing, and the
+  stopped print's log is cleared.
 
 ### Fixed
 
