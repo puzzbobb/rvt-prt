@@ -71,6 +71,8 @@ All notable changes are listed here. The format follows
 - A model whose records hold an object the reader cannot follow (an Extensible Storage entity,
   say) no longer stops the print with `IndexError: list index out of range`; the pointers that
   lead past it are treated as unset.
+- Meshing a large model needs much less memory at its peak: in the browser version, a model
+  whose geometry came to nearly 900 MB had stopped with `memory allocation ... failed`.
 
 ## [0.2.0] - 2026-12-08
 

@@ -96,17 +96,17 @@ fn element_meshes<'py>(py: Python<'py>, path: &str, phases: Vec<String>) -> PyRe
         }
         Ok((elements, stats))
     })?;
-    let (mut verts, mut faces, mut index, mut matrices) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // The meshes are written straight into Python's bytes, sized first, each element's freed once
+    // copied. Built in growing Vecs and then copied, a large model's vertices were held about
+    // three times over at the peak, and a browser tab (4 GB of wasm memory) failed to allocate
+    // the 891 MB block the vertex Vec grew to.
+    let mut elements = elements;
+    let (mut index, mut matrices) = (
+        Vec::with_capacity(elements.len() * 32),
+        Vec::with_capacity(elements.len() * 128),
+    );
     let (mut vo, mut fo) = (0i64, 0i64);
     for e in &elements {
-        verts.extend(e.verts.iter().flatten().flat_map(|c| c.to_le_bytes()));
-        faces.extend(
-            e.faces
-                .iter()
-                .flatten()
-                .flat_map(|&i| (i as i32).to_le_bytes()),
-        );
         let (nv, nf) = (e.verts.len() as i64, e.faces.len() as i64);
         index.extend(
             [vo, vo + nv, fo, fo + nf]
@@ -116,9 +116,27 @@ fn element_meshes<'py>(py: Python<'py>, path: &str, phases: Vec<String>) -> PyRe
         matrices.extend(e.matrix.iter().flat_map(|c| c.to_le_bytes()));
         (vo, fo) = (vo + nv, fo + nf);
     }
+    let verts = PyBytes::new_with(py, vo as usize * 24, |buf| {
+        let mut out = buf.chunks_exact_mut(8);
+        for e in elements.iter_mut() {
+            for c in std::mem::take(&mut e.verts).iter().flatten() {
+                out.next().expect("sized above").copy_from_slice(&c.to_le_bytes());
+            }
+        }
+        Ok(())
+    })?;
+    let faces = PyBytes::new_with(py, fo as usize * 12, |buf| {
+        let mut out = buf.chunks_exact_mut(4);
+        for e in elements.iter_mut() {
+            for &i in std::mem::take(&mut e.faces).iter().flatten() {
+                out.next().expect("sized above").copy_from_slice(&(i as i32).to_le_bytes());
+            }
+        }
+        Ok(())
+    })?;
     let d = PyDict::new(py);
-    d.set_item("verts", PyBytes::new(py, &verts))?;
-    d.set_item("faces", PyBytes::new(py, &faces))?;
+    d.set_item("verts", verts)?;
+    d.set_item("faces", faces)?;
     d.set_item("index", PyBytes::new(py, &index))?;
     d.set_item("matrices", PyBytes::new(py, &matrices))?;
     d.set_item(
