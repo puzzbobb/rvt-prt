@@ -2,6 +2,10 @@
 // step, log, ready, models, result, error. The dropped files never leave this computer.
 const here = (path) => new URL(path, self.location).href;
 const post = (type, data = {}, transfer = []) => self.postMessage({ type, ...data }, transfer);
+// the wheels keep their names from one build of the site to the next (rvt_prt-0.2.0-...): asked
+// for afresh each time, a page loaded after a deploy gets the new ones, not a cached copy of the
+// old (an unchanged file costs a 304, not a download)
+const FRESH = { cache: "no-cache" };
 
 let py, bridge;
 
@@ -11,7 +15,7 @@ const rate = (bytes, ms) => (ms > 0 ? ` at ${(bytes / MB / (ms / 1000)).toFixed(
 
 // Fetch urls whole, posting how much has come and how fast: [Uint8Array] in their order.
 async function download(urls) {
-  const responses = await Promise.all(urls.map((url) => fetch(url)));
+  const responses = await Promise.all(urls.map((url) => fetch(url, FRESH)));
   for (const r of responses) if (!r.ok) throw new Error(`${r.url}: ${r.status} ${r.statusText}`);
   const total = responses.reduce((sum, r) => sum + Number(r.headers.get("content-length") ?? 0), 0);
   const started = performance.now();
@@ -63,7 +67,7 @@ function countReads() {
 }
 
 async function init() {
-  const manifest = await (await fetch(here("manifest.json"))).json();
+  const manifest = await (await fetch(here("manifest.json"), FRESH)).json();
   post("status", { text: "Loading Python…" });
   const { loadPyodide } = await import(manifest.pyodide + "pyodide.mjs");
   py = await loadPyodide({
@@ -97,7 +101,7 @@ async function init() {
     const data = new Uint8Array(await (await fetch(here("fonts/" + font))).arrayBuffer());
     py.FS.writeFile("/fonts/" + font, data);
   }
-  py.FS.writeFile("/home/pyodide/bridge.py", await (await fetch(here("bridge.py"))).text());
+  py.FS.writeFile("/home/pyodide/bridge.py", await (await fetch(here("bridge.py"), FRESH)).text());
   py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
   bridge = py.pyimport("bridge");
   post("ready", { version: py.pyimport("rvt_prt").__version__ });
