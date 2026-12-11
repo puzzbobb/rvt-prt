@@ -392,10 +392,10 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     elif fmt == "drawings":
         return [sheet_drawing(s, footprints, notes, tags, axes, curves,
                               titleblock.get(s.number) if isinstance(titleblock, dict) else titleblock, project, images, schedules)
-                for s in sheets]
+                for s in _each_drawn(sheets)]
     else:
         docs = []
-        for s in sheets:
+        for s in _each_drawn(sheets):
             tb = titleblock.get(s.number) if isinstance(titleblock, dict) else titleblock
             docs.append(pdf.new_document())
             draw_sheet(docs[-1], s, footprints, notes, tags, axes, curves, tb, project, images, schedules)
@@ -411,6 +411,20 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         doc.insert_pdf(d)
     progress.step(f"writing {out}")
     _save(doc, sheets, out)
+
+
+def _each_drawn(sheets):
+    """`sheets` one at a time, for drawing in this process (no fork: the browser, Windows),
+    with the progress bar _parallel shows: a line per sheet drawn when not on a terminal, which the
+    browser version counts for its own bar."""
+    from ..core import progress
+    progress.step(f"drawing {len(sheets)} sheet(s), one at a time")
+    bar = progress.Bar(len(sheets))
+    for n, s in enumerate(sheets):
+        bar.update(n, [s.number])
+        yield s
+        bar.update(n + 1, note=f"sheet {s.number} drawn")
+    bar.close()
 
 
 def sheet_file(sheet, ext):

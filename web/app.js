@@ -77,6 +77,8 @@ function work(text) {
 
 function done(text) {
   state.busy = false;
+  state.printing = false; // printed, failed or stopped
+  $("sheet-progress").hidden = true;
   clearInterval(timer);
   $("status").textContent = text;
   $("status").classList.remove("error");
@@ -94,6 +96,28 @@ function log(line) {
   pre.scrollTop = pre.scrollHeight;
   const step = line.match(/^\[\s*[\d.]+ s(?:\s+[\d.]+ GB)?\]\s+(.*)$/);
   if (step && state.busy) state.step = step[1].replace(/ \(once per file.*\)$/, "");
+  // render/pool.py's progress, a line per stage and per sheet drawn; a print too large for the
+  // tab's memory draws its sheets in groups, each counted from 1, so sheets are counted here
+  if (step && state.printing) {
+    if (/^drawing \d+ sheet\(s\)/.test(step[1])) state.sheets.drawing = true;
+    else if (/^sheet .+ drawn \(\d+\/\d+\)$/.test(step[1])) state.sheets.done++;
+    sheetProgress();
+  }
+}
+
+// The bar above Details while printing: empty while the model is read, then "Sheet X of N".
+function sheetProgress() {
+  const { total, done, drawing } = state.sheets;
+  const bar = $("sheet-bar");
+  $("sheet-progress").hidden = !state.printing;
+  if (!drawing) {
+    bar.removeAttribute("value"); // indeterminate: what is left to read is not known
+    $("sheet-label").textContent = `Preparing ${plural(total, "sheet")}`;
+    return;
+  }
+  bar.max = total;
+  bar.value = Math.min(done, total);
+  $("sheet-label").textContent = done < total ? `Sheet ${done + 1} of ${total}` : `${plural(total, "sheet")} drawn`;
 }
 
 // --- files ------------------------------------------------------------------------------------
@@ -288,6 +312,8 @@ $("print").onclick = () => {
   $("result").hidden = true;
   $("log").textContent = "";
   state.printing = true;
+  state.sheets = { total: sheets.length, done: 0, drawing: false };
+  sheetProgress();
   work(`Printing ${plural(sheets.length, "sheet")} of ${host.name}…`);
   worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value });
 };
@@ -296,6 +322,7 @@ $("stop").onclick = () => {
   // Python cannot be interrupted mid-call: the worker is ended and started afresh (its caches go)
   worker.terminate();
   state.printing = false;
+  $("sheet-progress").hidden = true;
   startWorker();
   log("Stopped.");
 };

@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The browser version shows a progress bar while printing, "Sheet X of N", above Details.
+  Printing without separate processes (the browser, Windows) shows the sheets drawn, as Linux and
+  macOS prints already did.
+
 ### Fixed
 
 - Annotation families placed in views (generic annotations such as a schematic's switches,

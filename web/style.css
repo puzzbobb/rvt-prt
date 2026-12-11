@@ -101,6 +101,10 @@ button:disabled { opacity: .5; cursor: default; }
 .status { margin: 0 0 .5rem; font-weight: 500; }
 .status.error { color: var(--error); }
 #result a { font-weight: 600; color: var(--accent); }
+.sheet-progress { display: flex; align-items: center; gap: .75rem; margin: 0 0 .75rem; }
+.sheet-progress[hidden] { display: none; }
+.sheet-progress progress { flex: 1; height: .9rem; accent-color: var(--accent); }
+#sheet-label { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 pre {
   max-height: 18rem;
   overflow: auto;
