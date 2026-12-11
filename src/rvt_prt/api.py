@@ -264,8 +264,8 @@ class RevitModel:
                 drawings.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, fmt="drawings", **a)))
             else:
                 from .formats import dxf
-                for views in self._view_drawings(sheets, a).values():
-                    for d in views:
+                for sheet_views in self._view_drawings(sheets, a).values():
+                    for d in sheet_views:
                         if d.name not in seen:
                             seen.add(d.name)
                             f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
