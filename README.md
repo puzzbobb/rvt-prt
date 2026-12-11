@@ -11,6 +11,10 @@ Sheets can also be written as DWFx, and plan views as DXF, and any of these comp
 line, element by element, with Revit's own PDF, DWFx and DXF exports. That comparison is how the
 project measures itself.
 
+**Try it in the browser, with nothing to install:
+[puzzbobb.github.io/rvt-prt](https://puzzbobb.github.io/rvt-prt/).** Drop a model, pick sheets
+and print them to PDF or DWFx. The files are read on your own machine and never uploaded.
+
 > **Status: in development - PRINTS DO NOT MATCH REVIT OUTPUT**
 > Not to be used in production for outputs.
 > Prints have been benchmarked against revit models and they are 90%+ accurate but there are lots of little details which are incorrect.
