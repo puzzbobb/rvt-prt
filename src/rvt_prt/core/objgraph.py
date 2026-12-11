@@ -50,10 +50,15 @@ class Graph:
     def target(self, source, ptr):
         """The object index a Ptr in object `source`'s fields points to, or None. A pointer saved
         without its class (B-rep topology links: an EdgeLoop's or Edge's next and face) has no
-        edge and names its target by token alone (rvt-rs PointerIndex::resolve)."""
+        edge and names its target by token alone (rvt-rs PointerIndex::resolve). None too for a
+        target queued but never read: a partial graph stops at its first unreadable object, and
+        pointers read before it can name objects after it (a system type's pen colour, in a model
+        printed from the browser version)."""
         if not isinstance(ptr, Ptr) or not ptr.token:
             return None
         hit = self.edges.get((source, ptr.offset))
+        if hit is not None and hit >= len(self.objects):
+            return None
         if hit is not None or ptr.token == 0xFFFFFFFF:
             return hit
         if self._tokens is None:

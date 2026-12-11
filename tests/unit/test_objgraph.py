@@ -47,6 +47,15 @@ def test_graph_follows_pointers_in_first_seen_order():
     assert g.target(0, g.objects[0].fields["m_next"]) == 1 and g.objects[1].token == 7
 
 
+def test_a_partial_graph_does_not_point_past_its_objects():
+    # the root points to an object of a class the catalog lacks: the graph stops before it
+    r = registry.parse(_schema())
+    body = struct.pack("<H", 13) + struct.pack("<3d", 1, 2, 3) + struct.pack("<IH", 7, 999) + struct.pack("<i", 10)
+    g = objgraph.Decoder(r).graph(body)
+    assert g.partial and len(g.objects) == 1
+    assert g.target(0, g.objects[0].fields["m_next"]) is None
+
+
 def _same(a, b):
     """Equal and of the same types all the way down (True is not 1, 1.0 is not 1)."""
     if type(a) is not type(b):

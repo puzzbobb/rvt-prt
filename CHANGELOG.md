@@ -59,6 +59,9 @@ All notable changes are listed here. The format follows
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
   instead of cutting off what is drawn there.
+- A model whose records hold an object the reader cannot follow (an Extensible Storage entity,
+  say) no longer stops the print with `IndexError: list index out of range`; the pointers that
+  lead past it are treated as unset.
 
 ## [0.2.0] - 2026-12-08
 
