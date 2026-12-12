@@ -7,7 +7,7 @@ from typing import Sequence
 from .elements import annotations, families, fills, grids, images, patterns, roomtags, schedules, stairs, titleblock
 from .metrics import bench
 from .core import container, memory, progress
-from .model import filters, layout, levels, phases, views
+from .model import filters, layout, levels, options, phases, views
 from .geometry import linkgeom, links, model2d
 from . import render
 
@@ -334,6 +334,15 @@ class RevitModel:
         with timer.stage("phases", say=False):
             of = phases.source_phases(self.path, l.path, getattr(l, "phase_map", None))
             meshes = [i._replace(phase=of[i.tag]) if i.tag in of else i for i in meshes]
+        with timer.stage("design options", say=False):
+            opts = options.source_options(l.path)
+            if opts:
+                meshes = [i._replace(option=opts[i.tag]) if i.tag in opts else i for i in meshes]
+                if isinstance(l, links.Host):
+                    for fp in footprints:
+                        fp.option = opts.get(fp.element_id)
+                else:  # a link shows its own primary options (options.py)
+                    meshes = [i._replace(option=None) for i in options.visible(meshes, options.view_shows(l.path, None))]
         if not isinstance(l, links.Host):
             # a link's view-specific elements (detail items, annotation symbols) never show
             owned = families.view_owned(l.path)
@@ -417,6 +426,7 @@ class RevitModel:
                 for v in s.viewports:
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
                     v.phase = phases.view_table(self.path, v.view_id)
+                    v.options = options.view_shows(self.path, v.view_id)
 
         with timer.stage("view filters"):
             hidden_filters = {

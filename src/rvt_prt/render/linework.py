@@ -3,7 +3,7 @@
 import numpy as np
 
 from .. import pdf
-from ..model import pens, phases
+from ..model import options, pens, phases
 from . import state, viewlines
 from .primitives import PT, _clip_to_rect, stroke_ops
 
@@ -31,7 +31,7 @@ def draw_model_3d(page, v, footprints):
     dot = lambda p, a: (p[0] - o[0]) * a[0] + (p[1] - o[1]) * a[1] + (p[2] - o[2]) * a[2]
     sheet = lambda p: pdf.Point((v.offset[0] + v.scale * dot(p, hx)) * PT, H - (v.offset[1] + v.scale * dot(p, vy)) * PT)
     items = []
-    for fp in footprints:
+    for fp in options.visible(footprints, v.options):
         if fp.path3d:
             depth = sum(dot(p, vd) for p in fp.path3d) / len(fp.path3d)
             items.append((depth, fp, "path"))
@@ -91,7 +91,7 @@ def draw_model(page, v, footprints):
     H = page.rect.height
     n = 0
     shapes = {}
-    for fp in footprints:
+    for fp in options.visible(footprints, v.options):
         if fp.saved or not model2d.in_band(fp, lo, hi):
             continue
         g = affine_transform(fp.shape, [a, b, d, e, xoff, yoff]).intersection(crop)
@@ -164,6 +164,11 @@ def in_crop(items, v):
     return [it for it, k in zip(items, keep) if k]
 
 
+def _options_key(v):
+    """The design options a view shows, for the keys of its kept linework."""
+    return None if v.options is None else sorted(v.options)
+
+
 def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right):
     """What a plan view's linework of the model `k` depends on, beside the code
     (viewlines.folder): the model's file (viewlines.stamp) and placement, and the view's range,
@@ -172,7 +177,7 @@ def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right)
     # (render.batches) list a different set of models each
     place = getattr(symbols, "place", None)
     return (viewlines.stamp(getattr(getattr(symbols, "saved", None), "path", None)), None if place is None else place.tobytes().hex(),
-            bottom, cut, sorted(hidden), top, repr(filters), view_top, right, v.detail_level, repr(v.phase),
+            bottom, cut, sorted(hidden), top, repr(filters), view_top, right, v.detail_level, repr(v.phase), _options_key(v),
             _rounded((v.crop, v.view_origin, v.view_basis)), CROP_MARGIN)
 
 
@@ -203,8 +208,8 @@ def draw_links(page, v, link_items):
     for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
         # a ceiling plan's occluders the whole model's (plan_lines' occluder_items)
-        all_items = phases.visible(items, v.phase) if v.reflected else None
-        items = phases.visible(in_crop(items, v), v.phase)
+        all_items = options.visible(phases.visible(items, v.phase), v.options) if v.reflected else None
+        items = options.visible(phases.visible(in_crop(items, v), v.phase), v.options)
         top = max(depth, _top) if v.reflected else None  # a ceiling plan looks up to its view depth
         hidden, filters = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
         compute = lambda: linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, filters, view_top=_top,  # noqa: E731, B023
@@ -299,7 +304,7 @@ def _section_key(v, link_items, hidden):
         place = getattr(it[2], "place", None)
         models.append((viewlines.stamp(getattr(getattr(it[2], "saved", None), "path", None)), None if place is None else place.tobytes().hex()))
     return ("section", models, _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), sorted(hidden),
-            v.detail_level, repr(v.phase))
+            v.detail_level, repr(v.phase), _options_key(v))
 
 
 def draw_section(page, v, link_items):
@@ -312,10 +317,10 @@ def draw_section(page, v, link_items):
     hidden = state.HIDDEN.get(v.view_id, frozenset())
     # views of one frame, depth, crop and phase (Golden Nugget's V1 / V2 / V3 - Schnitt, design
     # option variants on one sheet) draw the same lines: worked out once
-    key = (id(link_items), _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), hidden, v.detail_level, repr(v.phase))
+    key = (id(link_items), _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), hidden, v.detail_level, repr(v.phase), _options_key(v))
     hit = _SECTION_LINES.get(key)
     if hit is None:
-        items = [(phases.visible(it[0], v.phase),) + tuple(it[1:]) for it in link_items]
+        items = [(options.visible(phases.visible(it[0], v.phase), v.options),) + tuple(it[1:]) for it in link_items]
         hit = viewlines.kept(_section_key(v, link_items, hidden), lambda: sections.lines(v, items, hidden, v.detail_level))
         if len(_SECTION_LINES) >= 4:  # a sheet's few: its viewports interleave them (V3, V1, V2)
             del _SECTION_LINES[next(iter(_SECTION_LINES))]

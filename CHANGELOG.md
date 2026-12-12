@@ -70,6 +70,9 @@ All notable changes are listed here. The format follows
 - Drafting views show only their own lines, text, regions and detail components, as in Revit:
   the model's pipes and ducts, grids and levels are no longer drawn into them as if they were
   plans (a drafting view's notes sheet had the building's ductwork across it).
+- Elements in a design option a view does not show are no longer drawn: each view shows each
+  option set's primary option, or the option it (or its template) chooses instead. Plans had drawn
+  every option at once, a superseded core's risers over the current one's.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

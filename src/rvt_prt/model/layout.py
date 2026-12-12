@@ -25,6 +25,7 @@ class Placed:
     reflected: bool = False  # a ceiling plan (looks up)
     detail_level: int | None = None  # VIEW_DETAIL_LEVEL (1 coarse, 2 medium, 3 fine): views.detail_level
     phase: tuple | None = None  # (phase index, phase filter's presentations): phases.view_table
+    options: frozenset | None = None  # the design options it shows: options.view_shows
     title_family: int | None = -1  # the viewport type's view title family; None: the type has none
     title_line: bool = True  # the viewport type's extension line
     depth: tuple | None = None  # (near, far) feet along the looking direction (sections, elevations)

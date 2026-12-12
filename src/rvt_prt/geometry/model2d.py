@@ -37,6 +37,7 @@ class Footprint:
     width: float = 0.0  # a duct's width or diameter (feet)
     rgb: tuple | None = None  # the line colour of its system type (systems.py), None when unset
     saved: bool = False  # drawn in plans from its saved graphics (the host's model geometry), not as a box
+    option: int | None = None  # its design option (options.source_options), None in none
 
 
 MODULES = ("model2d", "gelements", "systems", "annotations", "pens", "objgraph", "registry", "container")

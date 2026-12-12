@@ -64,8 +64,9 @@ CATEGORY_IFC = {
 # (4x4, feet, before the link transform), family name (IFC ObjectType "Family:Type"), its Revit
 # element id and the line colour of its MEP system type (systems.py; None when it has none)
 # and its phases (created, demolished index in the model's phase order: phases.source_phases)
-Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase",
-                  defaults=(None, None, None))
+# and design option (the host's; None in none: options.source_options)
+Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option",
+                  defaults=(None, None, None, None))
 SKIP = {"IfcSpace", "IfcOpeningElement", "IfcAnnotation", "IfcGrid", "IfcSite", "IfcBuildingStorey"}
 
 
