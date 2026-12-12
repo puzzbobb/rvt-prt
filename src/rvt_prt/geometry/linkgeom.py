@@ -374,8 +374,12 @@ def start_meshing(link):
             done.set_exception(e)
     try:
         threading.Thread(target=run, daemon=True).start()
-    except RuntimeError:  # no threads (the browser's): meshed where it is read instead
-        del _started[str(src)]
+    except RuntimeError:
+        # no threads (the browser's): meshed here and now, before the model's own caches fill the
+        # tab's 4 GB. Meshed where it is read instead, after them, rvt-rs could not allocate the
+        # 891 MB its inflated Partitions/0 takes (a 156 MB MEP model: "memory allocation of
+        # 891462600 bytes failed"); its meshes, held until then, were 4 MB
+        run()
 
 
 def meshing(link):
