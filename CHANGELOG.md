@@ -82,6 +82,8 @@ All notable changes are listed here. The format follows
 - Section marks in a plan follow the view: they are left out where it hides the sections category
   or where one of its filters hides them, by the section view's own parameters. A lighting plan
   had drawn every section in the model across it.
+- Formatted text set in All Caps prints in capitals, as Revit prints it: a notes family's
+  paragraphs had printed in the sentence case they are typed in.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

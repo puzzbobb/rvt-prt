@@ -183,14 +183,16 @@ def _runs(text, start, marks):
 
 def rtf_lines(rtf):
     """[(text, bold, italic, indent twips, first-line indent twips, runs)] per RTF paragraph (`\\par`), with the size
-    (half-points) of the first `\\fs`. Only \\b, \\i (and their 0 forms), \\li and \\pard are
-    followed. bold and italic are those of the line's first word; `runs` is None, or the line's
+    (half-points) of the first `\\fs`. Only \\b, \\i, \\caps (and their 0 forms), \\li and \\pard
+    are followed: \\caps prints its run in capitals (a 156 MB MEP model's notes family stores its
+    paragraphs in sentence case inside \\caps ... \\caps0, and Revit's PDFs print them in capitals).
+    bold and italic are those of the line's first word; `runs` is None, or the line's
     [(text, bold, italic)] where its words differ (Snowdon's title block: a heading in regular with
     an italic colon)."""
     m = re.search(r"\\fs(\d+)", rtf)
     size = int(m.group(1)) / 2 if m else 12.5
     body = rtf[rtf.find("\\pard"):] if "\\pard" in rtf else rtf
-    out, cur, bold, italic = [], "", False, False
+    out, cur, bold, italic, caps = [], "", False, False, False
     began, marks = (False, False), []  # the style at the line's start, and where it changes (_runs)
     indent = first = 0
     line_style = None
@@ -217,7 +219,7 @@ def rtf_lines(rtf):
                 elif word == "tab":
                     cur += "\t"  # a list item's number, then its text at the indent
                 elif word in RTF_CHARS:
-                    cur += RTF_CHARS[word]
+                    cur += RTF_CHARS[word].upper() if caps else RTF_CHARS[word]
                 elif word == "line":  # a line break within the paragraph: a new line at its indent
                     out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks)))
                     cur, line_style = "", None
@@ -228,10 +230,12 @@ def rtf_lines(rtf):
                 elif word == "i":
                     italic = arg != "0"
                     marks.append((len(cur), (bold, italic)))
+                elif word == "caps":
+                    caps = arg != "0"
                 elif word == "uc" and arg:
                     uc = int(arg)
                 elif word == "u" and arg:
-                    cur += chr(int(arg) % 65536)
+                    cur += chr(int(arg) % 65536).upper() if caps else chr(int(arg) % 65536)
                     i += len(m.group(0))
                     for _ in range(uc):  # each a \'hh escape or one character
                         hx = re.match(r"\\'[0-9a-fA-F]{2}", body[i:])
@@ -246,7 +250,7 @@ def rtf_lines(rtf):
                 continue
             m = re.match(r"(?:\\'[0-9a-fA-F]{2})+", body[i:])
             if m:
-                cur += rtf_hex(m.group(0), fonts.get(font, codec))
+                cur += rtf_hex(m.group(0), fonts.get(font, codec)).upper() if caps else rtf_hex(m.group(0), fonts.get(font, codec))
                 i += len(m.group(0))
                 continue
             # control symbols: \_ non-breaking hyphen, \~ non-breaking space, \- optional hyphen
@@ -267,7 +271,7 @@ def rtf_lines(rtf):
             continue
         if line_style is None and ch.strip():
             line_style = (bold, italic)
-        cur += ch
+        cur += ch.upper() if caps else ch
         i += 1
     if cur.strip():
         out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks)))

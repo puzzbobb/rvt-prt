@@ -25,3 +25,8 @@ def test_unicode_escapes():
     # showed "(建?築?図?)"
     rtf = "{\\rtf1\\ansi\\uc1\\pard\\f0\\fs20 (\\u24314?\\u31689?\\u22259?)\\uc2\\u-28675\\'8c\\'a7 x\\par}"
     assert rtf_lines(rtf)[0][0][0] == "(建築図)\u8ffd x"
+
+
+def test_a_run_in_caps_reads_in_capitals_to_its_end():
+    rtf = r"{\rtf1\pard\fs20\caps The contractor\rquote s \u233? notes.\caps0  then as typed\par}"
+    assert rtf_lines(rtf)[0][0][0] == "THE CONTRACTOR’S É NOTES. then as typed"
