@@ -64,6 +64,9 @@ All notable changes are listed here. The format follows
   regenerated them for the instance's values, so a length or width parameter sizes them (a
   level line across the whole schematic, a panel's box stretched to fit its label); before, they
   kept the size the family was saved at.
+- Drafting views show only their own lines, text, regions and detail components, as in Revit:
+  the model's pipes and ducts, grids and levels are no longer drawn into them as if they were
+  plans (a drafting view's notes sheet had the building's ductwork across it).
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

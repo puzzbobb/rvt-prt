@@ -28,16 +28,19 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     shape.finish(color=(0.6, 0.6, 0.6), width=0.5, dashes="[6 4] 0")
     shape.commit()
     from ..geometry import sections
-    for v in sheet.viewports:  # linked models first, under the host's elements
+    # a drafting view shows no model: drawn as a plan at the origin, a schematic's had the whole
+    # building's pipework across its sheet at 1:1 (an MEP model's 41 schematics)
+    model = [v for v in sheet.viewports if not v.drafting]
+    for v in model:  # linked models first, under the host's elements
         if sections.is_section(v):
             if not state.NO_SECTION_LINES:
                 draw_section(page, v, state.LINK_ITEMS)
         else:
             draw_links(page, v, state.LINK_ITEMS)
-    draw_datums(page, sheet.viewports)
-    draw_grids(page, sheet.viewports, state.GRIDS)
+    draw_datums(page, model)
+    draw_grids(page, model, state.GRIDS)
     if footprints:
-        for v in sheet.viewports:
+        for v in model:
             if sections.is_section(v):
                 continue  # drawn from the model's geometry (draw_section)
             if v.camera and not v.view_range and not (v.view_basis and abs(v.view_basis[2][2]) > 0.999):

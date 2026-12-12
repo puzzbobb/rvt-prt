@@ -10,6 +10,12 @@ categories are IckyExcludedCategoriesSetPtrWrapper.m_categoryIds. A sheet's proj
 parameters are its graph's ParamValueSetAString / ParamValueSetInt m_paramSet entries
 [{m_paramId, m_value}] whose id is a parameter element's (positive; built-in parameters are
 negative): Snowdon's "Sheet Group" and "Sheet Sort" (model/sheetparams.py names them).
+
+A drafting view placed on a sheet is a DBViewAnonDrafting record, a sheet's own view DBViewDrafting
+(every sheet's, in Snowdon HVAC and Architectural 2024, test02, testfamily and two MEP models of 39
+and 226 sheets, whose 41 schematics each are DBViewAnonDrafting). A drafting view keeps a plan's
+camera (m_origin at 0, m_viewDir up), but shows no model: only its own detail lines, text, regions
+and detail components.
 """
 import functools
 from dataclasses import dataclass, field
@@ -37,6 +43,7 @@ class View:
     revisions: tuple = ()  # a sheet's m_explicitlyPresentRevisionIds
     scheduled: bool = True  # a sheet's m_bScheduled ("Appears In Sheet List")
     params: dict = field(default_factory=dict)  # {parameter element id: str or int}: its project and shared parameters
+    kind: str = ""  # its record's class: DBViewPlan, DBViewSection, DBViewAnonDrafting (a drafting view) ...
 
 
 def _sheet_params(g):
@@ -76,7 +83,7 @@ def _view(eid, g):
                 objgraph.ref(f.get("m_dbDrawingId")), f.get("m_scale"), tuple(r for r in map(objgraph.ref, [f.get("m_sheetViewportElemId")] + f.get("m_sheetViewportElemIds", [])) if r),
                 vr, cam, objgraph.ref(f.get("m_viewTemplateId")), bool(f.get("m_isTemplate")), hidden,
                 tuple(objgraph.ref(r) for r in f.get("m_explicitlyPresentRevisionIds", []) if objgraph.ref(r)),
-                f.get("m_bScheduled", True) is not False, _sheet_params(g))
+                f.get("m_bScheduled", True) is not False, _sheet_params(g), g.objects[0].name)
 
 
 def _read(rf, path):

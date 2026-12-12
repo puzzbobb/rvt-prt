@@ -30,6 +30,7 @@ class Placed:
     depth: tuple | None = None  # (near, far) feet along the looking direction (sections, elevations)
     title: str = ""  # its view's Title on Sheet (m_viewDescription), else its name
     params: dict = field(default_factory=dict)  # its view's project and shared parameters (views.View.params)
+    drafting: bool = False  # a drafting view: no model, grids or levels in it (views.View.kind)
 
 
 @dataclass
@@ -91,7 +92,8 @@ def sheets(rf, path):
                                  vp.view_origin, vp.view_basis, vp.view_id, view.view_range if view else None,
                                  view.camera if view else None, vp.show_title, view.template_id if view else None, vp.reflected,
                                  title_family=vp.title_family, title_line=vp.title_line, depth=vp.depth,
-                                 title=(view.description or view.name) if view else "", params=view.params if view else {}))
+                                 title=(view.description or view.name) if view else "", params=view.params if view else {},
+                                 drafting=view is not None and view.kind == "DBViewAnonDrafting"))
         out[sv.sheet["number"]] = Sheet(sv.sheet["number"], sv.name, sv.sheet, None, sorted(placed, key=lambda p: p.detail),
                                          sv.element_id, sv.drawing_id, sv.scheduled, sv.params,
                                          revisions=tuple(sv.revisions))
