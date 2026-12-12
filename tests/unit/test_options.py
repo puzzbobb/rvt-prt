@@ -38,3 +38,12 @@ def test_elements_of_options_a_view_does_not_show_are_left_out(monkeypatch):
     items = [Item("IfcWall", None, None, "", 0, None, "", tag=t, option=o) for t, o in ((1, None), (2, 11), (3, 12), (4, 22))]
     assert [i.tag for i in options.visible(items, options.view_shows("m", 1))] == [1, 2]
     assert [i.tag for i in options.visible(items, options.view_shows("m", 2))] == [1, 2, 4]
+
+
+def test_a_views_options_key_its_kept_linework():
+    from types import SimpleNamespace
+
+    from rvt_prt.render import linework
+    key = linework._options_key(SimpleNamespace(options=frozenset({22, 11})))
+    assert key == (11, 22)
+    hash(key)  # part of the section lines' in-memory key

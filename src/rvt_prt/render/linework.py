@@ -166,7 +166,7 @@ def in_crop(items, v):
 
 def _options_key(v):
     """The design options a view shows, for the keys of its kept linework."""
-    return None if v.options is None else sorted(v.options)
+    return None if v.options is None else tuple(sorted(v.options))  # hashed (_SECTION_LINES)
 
 
 def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right):
