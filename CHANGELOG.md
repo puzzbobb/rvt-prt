@@ -73,6 +73,9 @@ All notable changes are listed here. The format follows
 - Elements in a design option a view does not show are no longer drawn: each view shows each
   option set's primary option, or the option it (or its template) chooses instead. Plans had drawn
   every option at once, a superseded core's risers over the current one's.
+- In a workshared model, elements on a workset a view hides (or its template does) are no longer
+  drawn in it: a drainage plan had drawn the ventilation ductwork and the electrical equipment
+  that the view turns off.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,

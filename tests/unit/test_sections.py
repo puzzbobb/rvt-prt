@@ -35,7 +35,7 @@ def test_a_sections_key_names_its_models_by_file_and_placement_and_its_view():
         return ([], {}, SimpleNamespace(saved=SimpleNamespace(path=path), place=place), None, None)
 
     v = SimpleNamespace(view_origin=(0.0, 0.0, 0.0), view_basis=((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)),
-                        depth=(0.0, 100.0), crop=(0.0, 0.0, 10.0, 10.0), detail_level=2, phase=3, options=None)
+                        depth=(0.0, 100.0), crop=(0.0, 0.0, 10.0, 10.0), detail_level=2, phase=3, options=None, worksets=None)
     host, link, moved = source("a.rvt", 0.0), source("b.rvt", 0.0), source("b.rvt", 5.0)
     key = linework._section_key(v, [host, link], frozenset({-2000011}))
     assert key == linework._section_key(v, [host, source("b.rvt", 0.0)], frozenset({-2000011}))
@@ -62,7 +62,7 @@ def test_linework_is_kept_against_the_files_of_the_models_it_is_drawn_from(tmp_p
     place = np.eye(4)
     sources = [([], {}, SimpleNamespace(saved=SimpleNamespace(path=str(f)), place=place), None, None) for f in (host, link)]
     v = SimpleNamespace(view_origin=(0.0, 0.0, 0.0), view_basis=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-                        depth=(0.0, 100.0), crop=(0.0, 0.0, 10.0, 10.0), detail_level=2, phase=3, options=None)
+                        depth=(0.0, 100.0), crop=(0.0, 0.0, 10.0, 10.0), detail_level=2, phase=3, options=None, worksets=None)
 
     def plan(k):
         return linework._view_key(k, sources[k][2], v, -4.0, 4.0, frozenset(), None, (), 9.0, (1.0, 0.0, 0.0))

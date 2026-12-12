@@ -3,7 +3,7 @@
 import numpy as np
 
 from .. import pdf
-from ..model import options, pens, phases
+from ..model import options, pens, phases, worksets
 from . import state, viewlines
 from .primitives import PT, _clip_to_rect, stroke_ops
 
@@ -31,7 +31,7 @@ def draw_model_3d(page, v, footprints):
     dot = lambda p, a: (p[0] - o[0]) * a[0] + (p[1] - o[1]) * a[1] + (p[2] - o[2]) * a[2]
     sheet = lambda p: pdf.Point((v.offset[0] + v.scale * dot(p, hx)) * PT, H - (v.offset[1] + v.scale * dot(p, vy)) * PT)
     items = []
-    for fp in options.visible(footprints, v.options):
+    for fp in in_view(footprints, v, phase=False):
         if fp.path3d:
             depth = sum(dot(p, vd) for p in fp.path3d) / len(fp.path3d)
             items.append((depth, fp, "path"))
@@ -91,7 +91,7 @@ def draw_model(page, v, footprints):
     H = page.rect.height
     n = 0
     shapes = {}
-    for fp in options.visible(footprints, v.options):
+    for fp in in_view(footprints, v, phase=False):
         if fp.saved or not model2d.in_band(fp, lo, hi):
             continue
         g = affine_transform(fp.shape, [a, b, d, e, xoff, yoff]).intersection(crop)
@@ -164,9 +164,19 @@ def in_crop(items, v):
     return [it for it, k in zip(items, keep) if k]
 
 
+def in_view(items, v, phase=True):
+    """The linkgeom Items (or, with `phase` False, Footprints) a viewport's view shows: those of
+    its phase, its design options and the worksets it does not hide."""
+    if phase:
+        items = phases.visible(items, v.phase)
+    return worksets.visible(options.visible(items, v.options), v.worksets)
+
+
 def _options_key(v):
-    """The design options a view shows, for the keys of its kept linework."""
-    return None if v.options is None else tuple(sorted(v.options))  # hashed (_SECTION_LINES)
+    """The design options a view shows and the worksets it hides, for the keys of its kept
+    linework."""
+    shows = None if v.options is None else tuple(sorted(v.options))  # hashed (_SECTION_LINES)
+    return shows, tuple(sorted(v.worksets or ()))
 
 
 def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right):
@@ -208,8 +218,8 @@ def draw_links(page, v, link_items):
     for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
         # a ceiling plan's occluders the whole model's (plan_lines' occluder_items)
-        all_items = options.visible(phases.visible(items, v.phase), v.options) if v.reflected else None
-        items = options.visible(phases.visible(in_crop(items, v), v.phase), v.options)
+        all_items = in_view(items, v) if v.reflected else None
+        items = in_view(in_crop(items, v), v)
         top = max(depth, _top) if v.reflected else None  # a ceiling plan looks up to its view depth
         hidden, filters = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
         compute = lambda: linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, filters, view_top=_top,  # noqa: E731, B023
@@ -320,7 +330,7 @@ def draw_section(page, v, link_items):
     key = (id(link_items), _rounded((v.view_origin, v.view_basis, v.depth, v.crop)), hidden, v.detail_level, repr(v.phase), _options_key(v))
     hit = _SECTION_LINES.get(key)
     if hit is None:
-        items = [(options.visible(phases.visible(it[0], v.phase), v.options),) + tuple(it[1:]) for it in link_items]
+        items = [(in_view(it[0], v),) + tuple(it[1:]) for it in link_items]
         hit = viewlines.kept(_section_key(v, link_items, hidden), lambda: sections.lines(v, items, hidden, v.detail_level))
         if len(_SECTION_LINES) >= 4:  # a sheet's few: its viewports interleave them (V3, V1, V2)
             del _SECTION_LINES[next(iter(_SECTION_LINES))]

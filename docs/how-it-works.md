@@ -96,7 +96,8 @@ Families loaded into a project are embedded as documents of their own inside the
 - `layout.py`: a sheet's page, its paper size from its title block, and its placed views;
 - `pens.py`: the line weight table per view scale, Object Styles per category and subcategory,
   and each line style's pen, colour and pattern;
-- `phases.py`, `filters.py`: which elements a view shows, by phase and by view filter;
+- `phases.py`, `options.py`, `worksets.py`, `filters.py`: which elements a view shows, by phase,
+  design option, workset and view filter;
 - `levels.py`, `spaces.py`, `systems.py`: levels, rooms and spaces, MEP systems and their colours;
 - `fonts.py`: the fonts the text names, and the files to draw them with.
 
@@ -203,6 +204,7 @@ again.
 | `core/cachedir.py` | What the cache folder holds, and clearing it (`rvt-prt cache`) |
 | `core/memory.py` | Memory given back between a print's stages |
 | `core/progress.py` | What a print is doing, on stderr: stages with time and memory, caches built, the sheets bar |
+| `core/partitions.py` | The workset table (`Global/PartitionTable`) and each element's workset (`Global/ElemTable`) |
 | `core/categories.py` | Autodesk's public BuiltInCategory ids for documentation elements |
 | `core/paths.py` | Where caches go: a clone's `out/` (and its `fonts/`, `links/`, `bench/`), else the user's cache folder |
 | `model/views.py` | Views, sheets, view ranges, templates, hidden categories, detail level |
@@ -211,6 +213,8 @@ again.
 | `model/sheetparams.py` | A sheet's parameters by name, and the `--where` filters that select sheets by them |
 | `model/pens.py` | Line weights, Object Styles, line styles' pens, colours and patterns |
 | `model/phases.py` | Which elements a view shows, by the phase they were created and demolished in |
+| `model/options.py` | Which elements a view shows, by the design option they belong to |
+| `model/worksets.py` | Which elements a view shows, by the workset they are on |
 | `model/filters.py` | View filters and their visibility rules |
 | `model/systems.py` | MEP system classification and override colours |
 | `model/levels.py` | Levels and their elevations |

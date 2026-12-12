@@ -44,6 +44,6 @@ def test_a_views_options_key_its_kept_linework():
     from types import SimpleNamespace
 
     from rvt_prt.render import linework
-    key = linework._options_key(SimpleNamespace(options=frozenset({22, 11})))
-    assert key == (11, 22)
+    key = linework._options_key(SimpleNamespace(options=frozenset({22, 11}), worksets=frozenset({5})))
+    assert key == ((11, 22), (5,))
     hash(key)  # part of the section lines' in-memory key

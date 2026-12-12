@@ -38,6 +38,7 @@ class Footprint:
     rgb: tuple | None = None  # the line colour of its system type (systems.py), None when unset
     saved: bool = False  # drawn in plans from its saved graphics (the host's model geometry), not as a box
     option: int | None = None  # its design option (options.source_options), None in none
+    workset: int | None = None  # its workset (worksets.source_worksets), None when not workshared
 
 
 MODULES = ("model2d", "gelements", "systems", "annotations", "pens", "objgraph", "registry", "container")

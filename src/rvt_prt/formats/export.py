@@ -13,8 +13,8 @@ import numpy as np
 
 from ..core import categories
 from ..geometry import linkgeom, model2d
-from ..model import options, phases
 from .. import render
+from ..render.linework import in_view
 from .drawing import Block, Drawing, Insert, Prim
 
 
@@ -66,7 +66,7 @@ def view_drawing(v, link_items, footprints=(), hidden=frozenset(), hidden_filter
     crop_model = np.array([to_model(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
     lo, hi = crop_model.min(0), crop_model.max(0)
     for items, _cut_patterns, symbols, stair_edges, grey in link_items:
-        items = options.visible(phases.visible(items, v.phase), v.options)
+        items = in_view(items, v)
         top = max(depth, top_clip) if v.reflected else None
         inserts = []
         res = linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, hidden_filters,
@@ -122,7 +122,7 @@ def _footprints(d, v, footprints):
     to_model = _model_from_view(v)
     x0, y0, x1, y1 = v.crop
     crop = Polygon([to_model(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
-    for fp in options.visible(footprints or (), v.options):
+    for fp in in_view(footprints or (), v, phase=False):
         if fp.saved or not model2d.in_band(fp, lo, hi):
             continue
         g = fp.shape.intersection(crop)
