@@ -92,31 +92,12 @@ def rtf_to_text(rtf: str):
     return "\n".join(line.strip() for line in body.strip("\n").split("\n")).strip(), size
 
 
-TEXT_WIDTH_SCALE = -1006327  # Autodesk BuiltInParameter: a text type's Width Factor
-
-
-def width_factors(path):
-    """{text type id: Width Factor} of the TextNoteAttributes that set one other than 1."""
-    from ..core import objgraph
-    out = {}
-    for eid, g in objgraph.elements(path, ("TextNoteAttributes",)):
-        for o in g.objects:
-            if o.name == "ParamValueSetDouble":
-                for e in o.fields.get("m_paramSet", []):
-                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == TEXT_WIDTH_SCALE:
-                        w = e.get("m_value")
-                        if isinstance(w, float) and 0.01 <= w <= 100 and w != 1.0:
-                            out[eid] = w
-                break
-    return out
-
-
 def _text_notes(rf, path):
     """Every TextNote."""
     from ..core import objgraph
     from . import titleblock as _tb
     fonts = TYPE_FONTS(rf, path)
-    widths = width_factors(path)
+    widths = _tb.width_factors(path)
     out = []
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields

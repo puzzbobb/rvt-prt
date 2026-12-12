@@ -143,13 +143,16 @@ def tb_font(bold, italic, family="Trebuchet MS"):
     return (family, bool(bold), bool(italic))
 
 
-def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuchet MS", base=(1.0, 0.0), nominal=None):
+def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuchet MS", base=(1.0, 0.0), nominal=None,
+                    width_factor=1.0):
     """Lines hung from a TextData anchor (m_flags: 0x40/0x80/0x100 left/centre/right,
     0x200/0x400/0x800 top/middle/bottom), each aligned like the anchor. A line may carry its runs
     of mixed style (titleblock.rtf_lines), drawn each in its own font where the line is not
     wrapped. `base` is the direction the text runs in on the sheet (y up): the block is laid out
     as if it ran left to right, then turned about its anchor. `nominal`: the text type's size in
-    points, which spaces the lines (TB_PITCH_NOMINAL)."""
+    points, which spaces the lines (TB_PITCH_NOMINAL). `width_factor`: the text type's, which every
+    width and the text itself are squeezed by."""
+    wf = width_factor
     H = page.rect.height
     width = width_ft * PT
     h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
@@ -159,10 +162,10 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
         if runs and text and width > 0:  # words of mixed style, wrapped across their runs
-            for part in wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size):
+            for part in wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size, wf):
                 wrapped.append(("".join(t for t, _f in part), bold, italic, part))
             continue
-        parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family)) if text and width > 0 else [text]
+        parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family), wf) if text and width > 0 else [text]
         for part in parts:
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None))
     lines = wrapped
@@ -175,14 +178,21 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     turned = abs(ux - 1.0) > 1e-6 or abs(uy) > 1e-6
     angle = math.degrees(math.atan2(-uy, ux))  # counter-clockwise
 
+    squeeze = pdf.Matrix(wf, 0, 0, 1, 0, 0)
+
     def put(lx, at_y, text, font):
         if not turned:
-            put_text(page, (lx, at_y), text, fontsize=size, fontname=font)
+            if wf == 1.0:
+                put_text(page, (lx, at_y), text, fontsize=size, fontname=font)
+            else:
+                put_text(page, (lx, at_y), text, fontsize=size, fontname=font, morph=(pdf.Point(lx, at_y), squeeze))
             return
         dx, dy = lx - x, at_y - y  # along the text, and down from it, from the anchor
         pt = pdf.Point(x + dx * ux - dy * uy, y + dx * uy + dy * ux)
         quarter = round(angle / 90) * 90
-        if abs(angle - quarter) < 1e-6:
+        if wf != 1.0:  # squeezed along the text, then turned
+            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, squeeze * pdf.Matrix(angle)))
+        elif abs(angle - quarter) < 1e-6:
             put_text(page, pt, text, fontsize=size, fontname=font, rotate=quarter % 360)
         else:
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(angle)))
@@ -191,9 +201,9 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
         font = tb_font(bold, italic, family)
         if text:
             pieces = runs or [(text, font)]
-            w = sum(text_len(t, f, size) for t, f in pieces)
+            w = sum(text_len(t, f, size) for t, f in pieces) * wf
             lx = {"left": left, "centre": x - w / 2, "right": x - w}[h]
             for t, f in pieces:
                 put(lx, base_y, t, f)
-                lx += text_len(t, f, size)
+                lx += text_len(t, f, size) * wf
         base_y += pitch

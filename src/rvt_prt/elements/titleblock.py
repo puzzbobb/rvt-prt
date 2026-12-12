@@ -55,6 +55,7 @@ class TextItem:
     italic: bool = False
     typed: bool = False  # a label whose text type gave its font, size and style (read_symbol)
     nominal_pt: float | None = None  # its text type's size (Font.m_size) in points, where known: lines are spaced by it
+    width_factor: float = 1.0  # its text type's Width Factor (width_factors): its text squeezed to it
     parts: list = field(default_factory=list)  # a label's [LabelPart]: its parameters, in order
 
 
@@ -304,10 +305,31 @@ def printed_size(size_ft, turned=False):
     return round(size_ft * 12 * 72 * (LABEL_EM_TURNED if turned else LABEL_EM) * 2) / 2
 
 
+TEXT_WIDTH_SCALE = -1006327  # Autodesk BuiltInParameter: a text or label type's Width Factor
+
+
+def width_factors(path):
+    """{text or label type id: Width Factor} of the TextNoteAttributes and TagNoteAttributes that
+    set one other than 1: the built-in TEXT_WIDTH_SCALE in the type's ParamValueSetDouble. Revit
+    prints the type's text squeezed to it (annotations.TextNote.width_factor)."""
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("TextNoteAttributes", "TagNoteAttributes")):
+        for o in g.objects:
+            if o.name == "ParamValueSetDouble":
+                for e in o.fields.get("m_paramSet", []):
+                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == TEXT_WIDTH_SCALE:
+                        w = e.get("m_value")
+                        if isinstance(w, float) and 0.01 <= w <= 100 and w != 1.0:
+                            out[eid] = w
+                break
+    return out
+
+
 def text_types(path):
-    """{text type id: (font name, size ft, bold, italic)} of the label and text types: the font and
-    size from the type's FontElem, a label type's (TagNoteAttributes) bold and italic from its
-    m_lineAndTextAttr (a text's come from its RTF)."""
+    """{text type id: (font name, size ft, bold, italic, width factor)} of the label and text types:
+    the font and size from the type's FontElem, a label type's (TagNoteAttributes) bold and italic
+    from its m_lineAndTextAttr (a text's come from its RTF), the width factor from width_factors."""
     from ..core import objgraph
     fonts = {}
     for _eid, g in objgraph.elements(path, ("FontElem",)):
@@ -315,11 +337,12 @@ def text_types(path):
         owner = objgraph.ref(g.objects[0].fields.get("m_ownerId"))
         if owner and font and font.get("m_size"):
             fonts[owner] = (font.get("m_name"), font["m_size"])
-    out = {eid: (*font, False, False) for eid, font in fonts.items()}  # a text's type (TextNoteAttributes) too
+    widths = width_factors(path)
+    out = {eid: (*font, False, False, widths.get(eid, 1.0)) for eid, font in fonts.items()}  # a text's type (TextNoteAttributes) too
     for eid, g in objgraph.elements(path, ("TagNoteAttributes",)):
         if eid in fonts:
             attr = g.objects[0].fields.get("m_lineAndTextAttr") or {}
-            out[eid] = (*fonts[eid], bool(attr.get("m_bBold")), bool(attr.get("m_bItalic")))
+            out[eid] = (*fonts[eid], bool(attr.get("m_bBold")), bool(attr.get("m_bItalic")), widths.get(eid, 1.0))
     return out
 
 
@@ -358,6 +381,7 @@ def read_symbol(sid, g, styles=None, types=None):
             kind = (types or {}).get(objgraph.ref(f.get("m_attrId")))
             if kind is not None:
                 item.nominal_pt = kind[1] * 864
+                item.width_factor = kind[4]
             texts.append(item)
         elif o.name == "TagNoteData":
             item = _text_item(o)
@@ -375,6 +399,7 @@ def read_symbol(sid, g, styles=None, types=None):
                 item.family, item.bold, item.italic = kind[0] or "", kind[2], kind[3]
                 item.size_pt = printed_size(kind[1], turned=abs(item.base[0] - 1.0) > 1e-6)
                 item.nominal_pt = kind[1] * 864
+                item.width_factor = kind[4]
             labels.append(item)
     family = texts[0].family if texts else "Arial"
     for lb in labels:

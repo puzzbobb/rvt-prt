@@ -111,3 +111,16 @@ def test_title_block_lines_are_spaced_by_their_text_types_size():
     assert len(ys) == 3
     assert ys[1] - ys[0] == pytest.approx(TB_PITCH_NOMINAL * 13.5, abs=0.01)  # 23.8 pt, as Revit's M000
     assert ys[2] - ys[1] == pytest.approx(TB_PITCH_NOMINAL * 13.5, abs=0.01)
+
+
+def test_a_block_of_a_narrower_type_prints_its_text_as_much_narrower():
+    def span(wf):
+        doc = pdf.new_document()
+        page = doc.new_page(width=400, height=300)
+        draw_text_block(page, (100 / 864, 200 / 864), 0, 0x240, [("COPYRIGHT RESERVED", False, False)], 10, "Arial",
+                        width_factor=wf)
+        back = pdf.open_document(pdf.finished_bytes(doc, []))
+        xs = [c["origin"][0] for b in back[0].get_text("rawdict")["blocks"] for line in b["lines"]
+              for s in line["spans"] for c in s["chars"]]
+        return xs[-1] - xs[0]  # character origins: the text reader's boxes ignore the squeeze
+    assert abs(span(0.8) - 0.8 * span(1.0)) < 0.05

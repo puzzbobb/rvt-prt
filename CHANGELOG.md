@@ -76,8 +76,8 @@ All notable changes are listed here. The format follows
 - In a workshared model, elements on a workset a view hides (or its template does) are no longer
   drawn in it: a drainage plan had drawn the ventilation ductwork and the electrical equipment
   that the view turns off.
-- Text notes print at their text type's Width Factor, narrower or wider as Revit prints them, and
-  wrap and indent so; before, every note printed at full width. Verdana notes are spaced and set
+- Text notes, and title blocks' texts and labels, print at their text type's Width Factor, narrower
+  or wider as Revit prints them, and wrap and indent so; before, all printed at full width. Verdana notes are spaced and set
   down from their box's top as Revit sets them.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.

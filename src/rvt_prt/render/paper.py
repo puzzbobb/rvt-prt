@@ -39,7 +39,8 @@ def draw_titleblock(page, tb, sheet, project):
         shape.finish(color=(0, 0, 0), width=w, closePath=False)
         shape.commit()
     for t in tb.texts:
-        draw_text_block(page, t.origin, t.width, t.flags, t.lines, t.size_pt, t.family, base=t.base, nominal=t.nominal_pt)
+        draw_text_block(page, t.origin, t.width, t.flags, t.lines, t.size_pt, t.family, base=t.base, nominal=t.nominal_pt,
+                        width_factor=t.width_factor)
     from ..elements.titleblock import label_lines
     for l in tb.labels:
         parts = getattr(l, "parts", None)
@@ -47,7 +48,7 @@ def draw_titleblock(page, tb, sheet, project):
             [v for v in [label_value(l.param, sheet, project)] if v]
         if lines:
             draw_text_block(page, l.origin, l.width, l.flags, [(v, l.bold, l.italic) for v in lines], l.size_pt, l.family,
-                            base=l.base, nominal=l.nominal_pt)
+                            base=l.base, nominal=l.nominal_pt, width_factor=l.width_factor)
 
 
 _IMAGE_CACHE = {}  # id(bytes) -> (compact bytes); xrefs per document in _XREFS
