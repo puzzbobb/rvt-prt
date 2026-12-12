@@ -421,7 +421,9 @@ def _boxes(t, grow, chunk=200_000):
     e1, e2 = v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]
     area = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) / 2
     fill = area / np.maximum(size[:, 0] * size[:, 1], 1e-30)
-    k = np.clip(np.floor(0.25 / np.maximum(fill, 1e-9)), 1, 16).astype(np.int64)
+    # np.intp: np.repeat takes its counts only as that (32-bit in the browser, where int64 counts
+    # stopped a section with "Cannot cast array data from dtype('int64') to dtype('int32')")
+    k = np.clip(np.floor(0.25 / np.maximum(fill, 1e-9)), 1, 16).astype(np.intp)
     k[size.max(axis=1) < 0.05] = 1  # small already
     one = np.flatnonzero(k == 1)
     out = [(lo[one] - grow, hi[one] + grow, one)]
@@ -493,7 +495,7 @@ class _Grid:
     def _expand(self, c0, c1, count, which):
         """(cell keys, box) of every cell each box `which` covers."""
         span = c1[which] - c0[which] + 1
-        k = count[which]
+        k = count[which].astype(np.intp)  # np.repeat's counts (as _boxes')
         rows = np.repeat(which, k)
         j = np.arange(len(rows)) - np.repeat(np.cumsum(k) - k, k)
         ny = np.repeat(span[:, 1], k)
