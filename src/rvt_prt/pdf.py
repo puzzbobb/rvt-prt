@@ -9,6 +9,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
   indexing and iteration over pages; Page.parent is its document.
 - Page: rect, mediabox, set_mediabox(Rect), new_shape(), insert_text(point, text, fontname=,
   fontsize=, color=, morph=(Point, Matrix)).
+  Matrix(degrees) a rotation, Matrix(a, b, c, d, e, f) any.
 - Shape: draw_line(p, q), draw_polyline([Point]), draw_rect(Rect), draw_circle(Point, r),
   finish(color=, fill=, width=, closePath=, lineCap=, dashes=, even_odd=), commit().
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).

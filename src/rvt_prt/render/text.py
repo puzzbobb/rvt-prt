@@ -120,7 +120,9 @@ def _joined(words):
     return out
 
 
-NOTE_PITCH = {"arial": 1.137, "trebuchet ms": 1.265}  # line pitch / size, measured on the print
+# line pitch / size, measured on the print: Verdana 12.2 pt for 10 pt notes (235 lines of a 156 MB MEP
+# model's level 03 plan)
+NOTE_PITCH = {"arial": 1.137, "trebuchet ms": 1.265, "verdana": 1.219}
 
 
 TB_PITCH = 1.267  # Snowdon title block: 12.5 pt Trebuchet lines 0.22 in apart

@@ -113,8 +113,9 @@ def draw_grids(page, viewports, grids):
 
 
 # a note's first baseline below its top, x its size, by font: Arial's ascent (ASCENT, M101's notes);
-# Trebuchet MS's notes sat 0.07 x their size high at it (M000: 1.8 pt at 25 pt, 0.6 at 9.5)
-NOTE_ASCENT = {"trebuchet ms": 0.975}
+# Trebuchet MS's notes sat 0.07 x their size high at it (M000: 1.8 pt at 25 pt, 0.6 at 9.5); Verdana's
+# 0.196 (1.96 pt at 10 pt, 389 words of a 156 MB MEP model's level 03 plan)
+NOTE_ASCENT = {"trebuchet ms": 0.975, "verdana": 1.101}
 NOTE_SLACK = 0.055  # points of a note's box a line may run over, x its size (draw_notes)
 
 
@@ -133,6 +134,8 @@ def draw_notes(page, v, notes):
         x, y = to_sheet(v, t.origin)
         width = (t.width_ft or 1.0) * PT
         size = t.size_pt
+        wf = t.width_factor  # its type's Width Factor: every width below x it
+        squeeze = (lambda pt: {"morph": (pt, pdf.Matrix(wf, 0, 0, 1, 0, 0))}) if wf != 1.0 else (lambda pt: {})
         src = t.lines if t.lines else [(line, False, False, 0, 0) for line in t.text.split("\n")]
         while src and not src[-1][0].strip():
             src = src[:-1]
@@ -141,7 +144,7 @@ def draw_notes(page, v, notes):
             first = rest[0] if rest else 0
             runs = rest[1] if len(rest) > 1 else None
             font = (t.family, bold, italic)
-            ind = indent / 20.0
+            ind = indent / 20.0 * wf  # the indents squeezed with the text (a list's items 3.9 pt right of Revit's at 0.8)
             prefix = None
             if "\t" in text:  # a list item: the number hangs at indent + first-line indent
                 prefix, text = text.split("\t", 1)
@@ -153,16 +156,16 @@ def draw_notes(page, v, notes):
             slack = NOTE_SLACK * size
             if runs:  # words of mixed style: each run in its own font (titleblock.rtf_lines)
                 pieces = [(rt, (t.family, rb, ri)) for rt, rb, ri in runs if rt]
-                fits = sum(text_len(rt, f, size) for rt, f in pieces) <= width - ind + slack
-                factor = 1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0)
+                fits = sum(text_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + slack
+                factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
                 for k, part in enumerate(wrap_runs(pieces, width - ind + slack, size, factor)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
-                                  (prefix, ind + first / 20.0) if k == 0 and prefix else None, part))
+                                  (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part))
                 continue
-            fits = text_len(text, font, size) <= width - ind + slack  # a box fitted to its text
-            factor = 1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0)
+            fits = text_len(text, font, size) * wf <= width - ind + slack  # a box fitted to its text
+            factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
             for k, part in enumerate(wrap(text, width - ind + slack, size, font, factor) if text else [""]):
-                lines.append((part, font, ind, (prefix, ind + first / 20.0) if k == 0 and prefix else None, None))
+                lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None))
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
@@ -172,15 +175,16 @@ def draw_notes(page, v, notes):
         ends = []  # each printed line's left and right, page points
         for line, font, ind, hang, part in lines:
             if hang:
-                put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font)
+                put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font,
+                         **squeeze(pdf.Point(left + hang[1], baseline)))
             if line:
                 pieces = part or [(line, font)]
-                w = sum(text_len(rt, f, size) for rt, f in pieces)
+                w = sum(text_len(rt, f, size) for rt, f in pieces) * wf
                 lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
-                    put_text(page, (lx, baseline), rt, fontsize=size, fontname=f)
-                    lx += text_len(rt, f, size)
+                    put_text(page, (lx, baseline), rt, fontsize=size, fontname=f, **squeeze(pdf.Point(lx, baseline)))
+                    lx += text_len(rt, f, size) * wf
             baseline += pitch
         # a leader starts at the text, not at the box: its stored anchor is on the box's side,
         # which can lie well beyond a short line (Revit draws "LIFT STEELWORK" leader from the

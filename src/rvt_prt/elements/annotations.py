@@ -4,7 +4,10 @@ TextNote: m_ownerDBViewId; m_orig (the text's anchor, model feet), m_upVec, m_ba
 m_lineWidth (paper feet: 0.106 ft for a 1.27 in wide note); m_attrId (its text type); m_flags
 (the anchor, see TextNote.anchor); m_oSavedRtfData -> RtfData (the RTF; \\fsN its size in
 half-points, which can be stale: the type's size is what prints); m_leaders -> Leader (m_end,
-m_elbow, m_anchor).
+m_elbow, m_anchor). Its text type (TextNoteAttributes) holds the Width Factor, the built-in
+parameter TEXT_WIDTH_SCALE (-1006327) in its ParamValueSetDouble, 1 where it is unset: Revit's
+print sets the type's text squeezed to it (a 2.5 mm Verdana type of 0.8 prints its notes with the
+text matrix 8 0 0 10, 10 pt type 0.8 as wide, in a 156 MB MEP model's plans).
 IndependentTag: m_ownerDBViewId, m_symbolId (the tag type), TagOrientationCell.m_headLocation,
 TagReferenceWithLeader (m_referenceIdKey: the tagged element; m_isLeaderEnabled; m_elbowOffset and
 m_endOffset from the head). Revit 2022 to 2024 write TaggedElem (m_taggedId) in its place (2022's
@@ -48,6 +51,7 @@ class TextNote:
     leaders: list | None = None  # [(end, elbow, anchor)] model points, TextNote.m_leaders
     family: str = "Arial"  # RTF \\fonttbl
     lines: list | None = None  # [(text, bold, italic, indent twips)] per RTF paragraph
+    width_factor: float = 1.0  # its text type's Width Factor: the text's width, x its font's
 
     def anchor(self):
         """(horizontal, vertical) anchor of m_orig on the text box, from m_flags as measured on
@@ -88,11 +92,31 @@ def rtf_to_text(rtf: str):
     return "\n".join(line.strip() for line in body.strip("\n").split("\n")).strip(), size
 
 
+TEXT_WIDTH_SCALE = -1006327  # Autodesk BuiltInParameter: a text type's Width Factor
+
+
+def width_factors(path):
+    """{text type id: Width Factor} of the TextNoteAttributes that set one other than 1."""
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("TextNoteAttributes",)):
+        for o in g.objects:
+            if o.name == "ParamValueSetDouble":
+                for e in o.fields.get("m_paramSet", []):
+                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == TEXT_WIDTH_SCALE:
+                        w = e.get("m_value")
+                        if isinstance(w, float) and 0.01 <= w <= 100 and w != 1.0:
+                            out[eid] = w
+                break
+    return out
+
+
 def _text_notes(rf, path):
     """Every TextNote."""
     from ..core import objgraph
     from . import titleblock as _tb
     fonts = TYPE_FONTS(rf, path)
+    widths = width_factors(path)
     out = []
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields
@@ -112,6 +136,7 @@ def _text_notes(rf, path):
                         f.get("m_lineWidth"), align, f.get("m_flags", 0x2240) & 0xFFFF)
         note.family = _tb.rtf_family(rtf)
         note.lines, _ = _tb.rtf_lines(rtf)
+        note.width_factor = widths.get(objgraph.ref(f.get("m_attrId")), 1.0)
         note.leaders = []
         for ptr in f.get("m_leaders", []):
             k = g.target(0, ptr)
