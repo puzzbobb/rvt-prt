@@ -64,6 +64,9 @@ All notable changes are listed here. The format follows
   regenerated them for the instance's values, so a length or width parameter sizes them (a
   level line across the whole schematic, a panel's box stretched to fit its label); before, they
   kept the size the family was saved at.
+- A detail component placed along a line that nests another line-based family no longer draws
+  that nested line at the length the family was saved at: a drainage schematic's short pipe
+  runs each drew a long line across the sheet.
 - Drafting views show only their own lines, text, regions and detail components, as in Revit:
   the model's pipes and ducts, grids and levels are no longer drawn into them as if they were
   plans (a drafting view's notes sheet had the building's ductwork across it).

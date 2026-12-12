@@ -801,12 +801,25 @@ def _labelled(recs, t, values):
     return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])
 
 
+def _line_based(recs, i):
+    """Whether a family instance is placed along a line (CurveBasedFamInstCurveDriver)."""
+    g = recs.graph(i)
+    return g is not None and any(o.name == "CurveBasedFamInstCurveDriver" for o in g.objects)
+
+
 def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, own=None):
     """An annotation family's curves, less the elements its instance's values hide; each nested
     family's likewise, by its own instance's values and those its host's parameters drive into
     it (the masking region a breaker symbol nests: its reference lines never shown); `vis_of`
     holds each family's visibility once worked out; `own`, the family's own curves where Revit's
-    regenerated ones are known (_saved_own), stands for its document's."""
+    regenerated ones are known (_saved_own), stands for its document's.
+
+    A nested line-based family (its instance driven by a CurveBasedFamInstCurveDriver) is left
+    out: its length is its host's, which its document does not hold, so drawn from there it kept
+    the length it was saved at (an MEP model's drainage schematic: 725 such lines, each 37 mm pipe
+    run drawn 3.94 ft long across its sheet). Its host's own regenerated curves draw it; a type
+    variant's graphics hold no nested symbols (none of 2,352 nested instances in two MEP models'
+    annotation families), so the other nested families are drawn from their documents still."""
     import numpy as np
     d = docs[fam]
     out = list(own) if own is not None else []
@@ -821,7 +834,7 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     tr = instance_transforms(path)
     for i in recs.of(("FamilyInstance",), d.members):
         nested, own = nested_values(recs, i, values)
-        if i not in tr or nested not in docs or nested == fam or not _shown(vis, values, i):
+        if i not in tr or nested not in docs or nested == fam or not _shown(vis, values, i) or _line_based(recs, i):
             continue
         if nested not in vis_of:
             vis_of[nested] = visibility(recs, docs[nested])

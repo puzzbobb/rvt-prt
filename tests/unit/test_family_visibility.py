@@ -141,6 +141,26 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
         ([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], None), ([(5.0, 0.0, 0.0), (5.0, 1.0, 0.0)], 55)]
 
 
+def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch):
+    # a schematic pipe run nesting a line family placed along it (10), and a plain symbol (11):
+    # the line's 9 ft saved length is not its host's, so only the symbol is drawn from its document
+    import numpy as np
+    host = NS(curves=[], members={10, 11})
+    line = NS(curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
+    symbol = NS(curves=[families.Curve(3, [(0, 0, 0), (0, 1, 0)])], members=set())
+    monkeypatch.setattr(families, "instance_transforms", lambda path: {10: np.eye(4), 11: np.eye(4)})
+    monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 8, 11: 9}[i])
+    monkeypatch.setattr(families, "visibility", lambda recs, d: {})
+    monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
+    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
+    monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
+    graphs = {10: NS(objects=[NS(name="FamilyInstance", fields={}), NS(name="CurveBasedFamInstCurveDriver", fields={})]),
+              11: NS(objects=[NS(name="FamilyInstance", fields={})])}
+    recs = NS(of=lambda classes, ids: sorted(ids), graph=graphs.get)
+    out = families._visible_curves("model.rvt", {7: host, 8: line, 9: symbol}, recs, 7, {}, {})
+    assert [[tuple(map(float, p)) for p in c] for c in out] == [[(0.0, 0.0, 0.0), (0.0, 1.0, 0.0)]]
+
+
 def test_invisible_lines_are_not_kept(monkeypatch):
     monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, [(0, 0, 0), (1, 0, 0)], style={1: 55, 2: 66}[i]))
     recs = NS(of=lambda classes, ids: sorted(ids), graph=lambda i: None)
