@@ -30,16 +30,17 @@ class Filter:
     rules: list = field(default_factory=list)  # [(parameter id, operator class name, string)], every string rule
     tree: tuple | None = None  # ("and" | "or", inverted, [nodes]); ("not", node); ("rule", param, op, value)
 
-    def matches(self, category, classification):
+    def matches(self, category, classification, values=None):
         """True when an element of `category` whose system classification is `classification`
-        passes the filter's rules (a filter without rules matches every element of its
-        categories). A rule on a parameter not evaluated here is unknown, and a filter whose
-        result is unknown does not match: no match rather than a guess."""
+        (and whose other parameters are `values`, {parameter id: value}, where given) passes the
+        filter's rules (a filter without rules matches every element of its categories). A rule
+        on a parameter not evaluated here is unknown, and a filter whose result is unknown does
+        not match: no match rather than a guess."""
         if category not in self.categories:
             return False
         if self.tree is None:
             return True
-        return _evaluate(self.tree, {SYSTEM_CLASSIFICATION: classification}) is True
+        return _evaluate(self.tree, {**(values or {}), SYSTEM_CLASSIFICATION: classification}) is True
 
 
 def _evaluate(node, values):
@@ -47,7 +48,7 @@ def _evaluate(node, values):
     kind = node[0]
     if kind == "rule":
         _k, param, op, value = node
-        if param not in values or values[param] is None or op not in OPS:
+        if not isinstance(values.get(param), str) or op not in OPS:
             return None
         return OPS[op](values[param], value)
     if kind == "not":

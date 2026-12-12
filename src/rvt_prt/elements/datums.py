@@ -20,6 +20,11 @@ Decoded (oracle/test02, against Revit's DXF and PDF), from element records' obje
   `m_familyTagId` -1: no head.
 All print at annotation pen 1 in test02 (0.85 pt); their categories' pens are not decoded.
 
+A section's view (Section.m_dbViewId, a DBViewSection) holds its project and shared
+parameters (views._sheet_params), which view filters on sections test: a 156 MB MEP model's plans
+each hide the sections whose "system" parameter (a project parameter) is not their own system's,
+leaving a lighting plan none of its 54 section lines, as Revit's print of it does.
+
 Which plans show a marker or section: those whose cut plane lies within its Viewer's vertical
 extent (m_boundedSpace: origin z and the up axis's bounds), at a scale no coarser than its
 `m_coarserScale` (Revit's "Hide at scales coarser than": 0.01 is 1:100).
@@ -34,10 +39,10 @@ from ..model.pens import _records
 @functools.cache
 def read(path):
     """(markers [(position, radius ft on paper, [(looking direction, extent)])], section lines
-    [((p0, p1), extent)], levels [(height, [4 envelope corners xy])]); an extent is (z low,
-    z high, coarsest scale shown)."""
+    [((p0, p1), extent, {parameter id: value} of the section's view)], levels [(height, [4
+    envelope corners xy])]); an extent is (z low, z high, coarsest scale shown)."""
     from ..core import diskcache
-    return diskcache.cached(path, "datums", ("datums", "pens", "objgraph", "registry"), lambda: _read(path))
+    return diskcache.cached(path, "datums", ("datums", "pens", "views", "objgraph", "registry"), lambda: _read(path))
 
 
 def _id(f, key):
@@ -56,7 +61,8 @@ def _extent(f):
 
 def _read(path):
     recs = {}
-    for name in ("InteriorElev", "InteriorElevArrow", "Section", "Level", "DBViewType", "InteriorElevAttributes"):
+    from ..model import views
+    for name in ("InteriorElev", "InteriorElevArrow", "Section", "Level", "DBViewType", "InteriorElevAttributes", "DBViewSection"):
         recs[name] = {eid: g.objects for eid, g in _records(path, name)}
     looks = {eid: (objs[0].fields["m_boundedSpace"]["m_basis"][2], _extent(objs[0].fields))
              for eid, objs in recs["InteriorElevArrow"].items()}
@@ -71,8 +77,9 @@ def _read(path):
                 width = attr[0].fields["m_width"]
         dirs = [looks[a["m_id"]["m_id64"]] for a in f.get("m_arrowIds", []) if a["m_id"]["m_id64"] in looks]
         markers.append((tuple(f["m_pos"]), width / 2, dirs))
-    sections = [(tuple(map(tuple, objs[0].fields["m_frontCut"])), _extent(objs[0].fields)) for objs in recs["Section"].values()
-                if objs[0].fields.get("m_frontCut")]
+    params = lambda f: views._sheet_params(_Graph(recs["DBViewSection"].get(f.get("m_dbViewId", {}).get("m_id", {}).get("m_id64"), [])))
+    sections = [(tuple(map(tuple, objs[0].fields["m_frontCut"])), _extent(objs[0].fields), params(objs[0].fields))
+                for objs in recs["Section"].values() if objs[0].fields.get("m_frontCut")]
     levels = []
     for _eid, objs in recs["Level"].items():
         plane = next((o.fields for o in objs if o.name == "Plane"), None)
@@ -85,9 +92,16 @@ def _read(path):
     return markers, sections, levels
 
 
-def plan_marks(v, path):
+class _Graph:
+    """The objects of a record, as views._sheet_params reads them."""
+    def __init__(self, objects):
+        self.objects = objects
+
+
+def plan_marks(v, path, hides_section=lambda params: False):
     """[(kind, data)] in sheet feet for a plan viewport: ("circle", (centre, radius)) and ("line",
-    (p, q)) of elevation markers and section lines inside its crop."""
+    (p, q)) of elevation markers and section lines inside its crop; `hides_section` takes a
+    section's view parameters and says whether the viewport's view hides it (its filters)."""
     if not (v.view_basis and v.view_origin):
         return []
     markers, sections, _levels = read(path)
@@ -121,8 +135,8 @@ def plan_marks(v, path):
                 continue
             du, dw = du / n, dw / n
             out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw))))
-    for (p0, p1), extent in sections:
-        if not shown(extent):
+    for (p0, p1), extent, params in sections:
+        if not shown(extent) or hides_section(params):
             continue
         (ua, wa), (ub, wb) = view(p0), view(p1)
         out.append(("line", (sheet(ua, wa), sheet(ub, wb))))

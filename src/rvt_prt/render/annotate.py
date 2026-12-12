@@ -11,6 +11,7 @@ from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
 from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, put_text, tb_font, text_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
+SECTIONS = -2000200  # the category view filters on section marks name ("Doc Section" filters, a 156 MB MEP model)
 
 
 def draw_datums(page, viewports):
@@ -31,7 +32,12 @@ def draw_datums(page, viewports):
                     continue  # Golden Nugget's sections and elevations all hide their 100 levels
                 marks = [("line", seg) for seg in datums.section_levels(v, state.PEN_PATH)]
             elif v.view_range:
-                marks = datums.plan_marks(v, state.PEN_PATH)
+                if SECTIONS in state.HIDDEN.get(v.view_id, ()):
+                    hides = lambda params: True  # noqa: E731
+                else:
+                    shut = [f for f in state.HIDDEN_FILTERS.get(v.view_id, ()) if SECTIONS in f.categories]
+                    hides = lambda params, shut=shut: any(f.matches(SECTIONS, None, params) for f in shut)  # noqa: E731
+                marks = datums.plan_marks(v, state.PEN_PATH, hides)
             else:
                 continue
         except (KeyError, ValueError, IndexError, TypeError):
