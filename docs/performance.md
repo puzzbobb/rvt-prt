@@ -149,6 +149,12 @@ building, removing hidden lines is the largest part.
   than native. The Pages workflow builds the recipe on GEOS 3.14.1: the whole Snowdon HVAC set's
   first print in the browser 508.9 / 505.9 s to 428.4 s, the tab's peak the same; the plans'
   drawing lines differing from the command line's 18,193 to 595 (2026-12-13; scores the same).
+- **The browser version with WebAssembly SIMD.** The extension was built for WebAssembly without
+  SIMD, so the byte searches that are about a third of rvt-rs's export (each partition scanned
+  for a record marker) ran a byte at a time. Built with `+simd128`, rvt-rs's export of the seven
+  Snowdon models in WebAssembly under Node takes 89.6 s, not 133.6 s, with the same output; the
+  whole Snowdon HVAC set's first print in the browser 434.8 / 428.4 s to 380.4 s, the tab's peak
+  4.33 to 4.37 GB (2026-12-13; the pages the same but for the print stamp).
 - **A family solid's faces meshed together.** A solid's faces (12 on average in Snowdon) are
   traced in Python and then made regions and triangles by shapely in one call each for all of
   them, rather than three or four calls a face; the face's surfaces are made once for the solid,

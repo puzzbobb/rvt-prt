@@ -93,10 +93,12 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_NIGHTLY }}
           RUST_TOOLCHAIN: ${{ env.RUST_NIGHTLY }}
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/target
-          # Pyodide's flags, plus v0 symbol names (letters, digits and underscores only)
+          # Pyodide's flags, plus v0 symbol names (letters, digits and underscores only) and
+          # WebAssembly SIMD, which every current browser runs (Safari from 16.4): without it the
+          # byte searches that are a third of rvt-rs's export run a byte at a time
           RUSTFLAGS: >-
             -C link-arg=-sSIDE_MODULE=2 -Z link-native-libraries=yes -Z emscripten-wasm-eh
-            -C symbol-mangling-version=v0
+            -C symbol-mangling-version=v0 -C target-feature=+simd128
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           pyodide build . --outdir "$RUNNER_TEMP/wheels"

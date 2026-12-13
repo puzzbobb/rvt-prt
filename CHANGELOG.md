@@ -17,10 +17,11 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- The browser version prints a first time about a third faster (Snowdon HVAC's 18 sheets and six
-  linked models: 653 s to 428 s): it no longer collects memory after each cache it builds, and
-  is built on GEOS 3.14, as the command line is, whose triangulation is far faster; its plans
-  now draw the lines the command line draws.
+- The browser version prints a first time about 40% faster (Snowdon HVAC's 18 sheets and six
+  linked models: 653 s to 380 s): it no longer collects memory after each cache it builds, is
+  built on GEOS 3.14, as the command line is, whose triangulation is far faster, and uses the
+  browser's SIMD instructions (Chrome 91, Firefox 89, Safari 16.4 and later); its plans now
+  draw the lines the command line draws.
 
 ### Fixed
 
