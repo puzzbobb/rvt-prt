@@ -173,36 +173,46 @@ def draw_order(path, view_id):
     components, filled regions, groups; an element sent to back first), a group's members in its
     own order (ElementGroup m_oDrawOrderIds -> ElementIdArrWrap m_elementIdArr) at the group's
     place. Elements it does not list (annotation symbols, those drawn since it was last set, a
-    region's boundary lines) are not here: drawn in front of those it lists (detail_rank). In a 39-sheet MEP
-    model's earth bonding drafting view, its three earth bars come first and the cables Revit
-    draws over them after; its schematics' views list none of their 450 lines and 302 symbols."""
+    region's boundary lines) are not here: drawn in front of those it lists (detail_rank). In a
+    39-sheet MEP model's earth bonding drafting view, its three earth bars come first and the
+    cables Revit draws over them after; its schematics' views list none of their 450 lines and 302
+    symbols."""
+    return draw_orders(path).get(view_id, {})
+
+
+@functools.cache
+def draw_orders(path):
+    """draw_order of every view of the file, read once into the disk cache: read for each print,
+    the file's element records were held through it (186 MB of a 156 MB MEP model's)."""
+    from ..core import diskcache
+    return diskcache.cached(path, "draw_orders", MODULES + ("objgraph", "registry"), lambda: _draw_orders(path))
+
+
+def _draw_orders(path):
     from ..core import objgraph
-    bodies, dec = objgraph.channel_bodies(path, 102), objgraph.decoder(path)
-
-    def graph(eid):
-        body = bodies.get(eid)
-        try:
-            return dec.graph(body) if body is not None else None
-        except Exception:  # a layout the catalog does not describe as stored
-            return None
-
-    g = graph(view_id)
-    mgr = next((o for o in g.objects if o.name == "DrawOrderMgr"), None) if g is not None else None
+    lists, groups = {}, {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        mgr = next((o for o in g.objects if o.name == "DrawOrderMgr"), None)
+        ids = [objgraph.ref(x) for x in mgr.fields.get("m_aDrawOrder", [])] if mgr is not None else []
+        if ids:
+            lists[eid] = ids
+    for eid, g in objgraph.elements(path, ("ElementGroup",)):
+        j = g.target(0, g.objects[0].fields.get("m_oDrawOrderIds"))
+        if j is not None:
+            groups[eid] = [objgraph.ref(x) for x in g.objects[j].fields.get("m_elementIdArr", [])]
     out = {}
+    for view, ids in lists.items():
+        order = out[view] = {}
 
-    def place(ids, at, depth=0):
-        for k, eid in enumerate(ids):
-            if eid is None or eid in out:
-                continue
-            out[eid] = (at if at is not None else k, k if at is not None else 0)
-            gg = graph(eid) if depth < 4 and objgraph.class_name(dec, bodies.get(eid, b"")) == "ElementGroup" else None
-            if gg is not None:
-                j = gg.target(0, gg.objects[0].fields.get("m_oDrawOrderIds"))
-                if j is not None:
-                    place([objgraph.ref(x) for x in gg.objects[j].fields.get("m_elementIdArr", [])], out[eid][0], depth + 1)
+        def place(ids, at, depth=0, order=order):
+            for k, eid in enumerate(ids):
+                if eid is None or eid in order:
+                    continue
+                order[eid] = (at if at is not None else k, k if at is not None else 0)
+                if depth < 4 and eid in groups:
+                    place(groups[eid], order[eid][0], depth + 1)
 
-    if mgr is not None:
-        place([objgraph.ref(x) for x in mgr.fields.get("m_aDrawOrder", [])], None)
+        place(ids, None)
     return out
 
 
