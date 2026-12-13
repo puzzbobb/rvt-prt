@@ -128,6 +128,13 @@ building, removing hidden lines is the largest part.
   slowly. Every record of Snowdon's 7 models (1.19 million) reads the same with both
   (2026-12-07: the models' caches on a first print 83 s to 74 s, the first print 104 s to 96 s;
   the pages the same). `RVT_PRT_PY_GRAPH=1` reads with Python.
+- **Element fields read without the rest.** Phases and design options read two or three fields
+  of every element record's root object. The extension walks each root without making the
+  fields not asked for (`objgraph.root_fields`), the same 147,136 roots of Snowdon's 7 models
+  as reading them whole: 7.7 s to 3.5 s a sweep. On the command line it ran beside rvt-rs's
+  meshing thread, so a first print is no faster (89.7 / 91.6 s to 89.0 / 90.1 s); in the browser
+  version, with no threads, the whole Snowdon HVAC set's first print took 669 s to 653 s
+  (2026-12-13; the pages the same).
 - **A family solid's faces meshed together.** A solid's faces (12 on average in Snowdon) are
   traced in Python and then made regions and triangles by shapely in one call each for all of
   them, rather than three or four calls a face; the face's surfaces are made once for the solid,

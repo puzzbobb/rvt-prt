@@ -320,6 +320,94 @@ impl<'py> State<'_, 'py> {
         })
     }
 
+    /// Past a field as `read` reads it, making nothing: the same bytes, failing where it fails.
+    fn skip(&mut self, op: &Op, pos: &mut usize) -> PyResult<()> {
+        match op {
+            Op::Scalar(s) => {
+                self.bytes(*pos, s.size())?;
+                *pos += s.size();
+            }
+            Op::Guid => *pos += 16,
+            Op::Fixed(s, n) => self.skip_scalars(*s, *n, pos)?,
+            Op::Var(s) => {
+                let n = self.u32_at(*pos)? as usize;
+                *pos += 4;
+                self.skip_scalars(*s, n, pos)?
+            }
+            Op::Ptr => {
+                *pos += if self.u32_at(*pos)? != 0 { self.u16_at(*pos + 4)?; 6 } else { 4 };
+            }
+            Op::ExtPtr => {
+                self.u32_at(*pos)?;
+                *pos += 4;
+            }
+            Op::Class(tag) => self.skip_class(*tag, pos)?,
+            Op::Text => {
+                let n = self.u32_at(*pos)? as usize;
+                let raw = self.slice(*pos + 4, n.saturating_mul(2));
+                if !raw.len().is_multiple_of(2) {
+                    return Err(err("record does not decode (truncated UTF-16)"));
+                }
+                let units = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+                if char::decode_utf16(units).any(|c| c.is_err()) {
+                    return Err(err("record does not decode (UTF-16)"));
+                }
+                *pos = *pos + 4 + 2 * n;
+            }
+            Op::ClassDefRef => {
+                self.u16_at(*pos)?;
+                *pos += 2;
+            }
+            Op::Entity => {
+                *pos += if self.u32_at(*pos)? as i32 != -1 { 4 } else { 20 };
+            }
+            Op::Array(count, item) => {
+                let n = match count {
+                    Some(n) => *n,
+                    None => {
+                        let n = self.u32_at(*pos)? as u64;
+                        *pos += 4;
+                        if n > MANY && n > (self.body.len() as u64).saturating_sub(*pos as u64) {
+                            return Err(err(format!("array of {n} in {} bytes", self.body.len().saturating_sub(*pos))));
+                        }
+                        n as usize
+                    }
+                };
+                match item.as_ref() {
+                    Op::Scalar(s) => self.skip_scalars(*s, n, pos)?,
+                    item => {
+                        for _ in 0..n {
+                            self.skip(item, pos)?;
+                        }
+                    }
+                }
+            }
+            Op::Bad => return Err(err("record does not decode (a fixed array without a count)")),
+        }
+        Ok(())
+    }
+
+    fn skip_scalars(&self, s: Scalar, n: usize, pos: &mut usize) -> PyResult<()> {
+        let total = n.checked_mul(s.size()).ok_or_else(|| err("array count past the record"))?;
+        self.bytes(*pos, total)?;
+        *pos += total;
+        Ok(())
+    }
+
+    fn skip_class(&mut self, tag: i32, pos: &mut usize) -> PyResult<()> {
+        if self.depth >= DEPTH {
+            return Err(err("record does not decode (inline classes nested too deep)"));
+        }
+        let reader = self.reader;
+        let plan = reader.plan(self.py, tag)?;
+        self.depth += 1;
+        for (_key, op) in &plan.fields {
+            self.skip(op, pos)?;
+        }
+        self.depth -= 1;
+        Ok(())
+    }
+
     fn class(&mut self, tag: i32, pos: &mut usize) -> PyResult<Bound<'py, PyDict>> {
         if self.depth >= DEPTH {
             return Err(err("record does not decode (inline classes nested too deep)"));
@@ -388,6 +476,48 @@ impl GraphReader {
             ptr_alloc,
             obj_alloc,
         })
+    }
+
+    /// The fields of a record body's root object alone, its pointers unread, as objgraph.root
+    /// reads them (a dict; a ValueError where it does not read as laid out).
+    fn root<'py>(&self, py: Python<'py>, body: &[u8]) -> PyResult<Bound<'py, PyDict>> {
+        let mut st = State { py, body, pending: Vec::new(), reader: self, depth: 0 };
+        let tag = st.u16_at(0)? as i32;
+        let mut pos = 2usize;
+        st.class(tag, &mut pos)
+    }
+
+    /// For each body, a tuple of its root object's fields `keys` (None for one its class lacks),
+    /// the others passed over unmade; None for a body whose root does not read as laid out, where
+    /// `root` fails. objgraph.root_fields.
+    fn root_fields<'py>(&self, py: Python<'py>, bodies: &Bound<'py, PyList>, keys: Vec<String>) -> PyResult<Bound<'py, PyList>> {
+        let wanted: Vec<Bound<'py, PyString>> = keys.iter().map(|k| PyString::intern(py, k)).collect();
+        let out = PyList::empty(py);
+        for item in bodies.iter() {
+            let body = item.cast::<PyBytes>()?.as_bytes();
+            let mut st = State { py, body, pending: Vec::new(), reader: self, depth: 0 };
+            let mut got: Vec<Option<Bound<'py, PyAny>>> = vec![None; wanted.len()];
+            let read = (|| -> PyResult<()> {
+                let tag = st.u16_at(0)? as i32;
+                let plan = self.plan(py, tag)?;
+                let mut pos = 2usize;
+                st.depth = 1;
+                for (key, op) in &plan.fields {
+                    match wanted.iter().position(|w| w.is(key.bind(py))) {
+                        Some(i) => got[i] = Some(st.read(op, &mut pos)?),
+                        None => st.skip(op, &mut pos)?,
+                    }
+                }
+                Ok(())
+            })();
+            if read.is_err() {
+                out.append(py.None())?;
+                continue;
+            }
+            let values: Vec<Bound<'py, PyAny>> = got.into_iter().map(|v| v.unwrap_or_else(|| py.None().into_bound(py))).collect();
+            out.append(PyTuple::new(py, values)?)?;
+        }
+        Ok(out)
     }
 
     /// (objects, edges, partial) of a record body, as objgraph.Decoder._graph reads it.

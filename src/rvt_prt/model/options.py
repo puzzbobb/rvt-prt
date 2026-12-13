@@ -59,10 +59,7 @@ def _elements(path):
     """{element id: design option id} of every element in a design option, from its record's
     root object alone."""
     out = {}
-    for eid, body in objgraph.channel_bodies(path, 102).items():
-        fields = objgraph.root(path, body) if len(body) >= 2 else None
-        if fields is None:
-            continue
+    for eid, fields in objgraph.root_fields(path, ("m_designOptionId",)).items():
         opt = objgraph.ref(fields.get("m_designOptionId"))
         if opt is not None:
             out[eid] = opt

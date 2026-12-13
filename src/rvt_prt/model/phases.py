@@ -70,10 +70,7 @@ def _elements(path):
     """{element id: (created phase id, demolished phase id or None)} of every element with a
     created phase, from its record's root object alone."""
     out = {}
-    for eid, body in objgraph.channel_bodies(path, 102).items():
-        fields = objgraph.root(path, body) if len(body) >= 2 else None
-        if fields is None:
-            continue
+    for eid, fields in objgraph.root_fields(path, ("m_createdPhaseId", "m_demolishedPhaseId")).items():
         created = objgraph.ref(fields.get("m_createdPhaseId"))
         if created is not None:
             out[eid] = (created, objgraph.ref(fields.get("m_demolishedPhaseId")))
