@@ -122,8 +122,9 @@ def draw_grids(page, viewports, grids):
 
 # a note's first baseline below its top, x its size, by font: Arial's ascent (ASCENT, M101's notes);
 # Trebuchet MS's notes sat 0.07 x their size high at it (M000: 1.8 pt at 25 pt, 0.6 at 9.5); Verdana's
-# 0.196 (1.96 pt at 10 pt, 389 words of a 156 MB MEP model's level 03 plan)
-NOTE_ASCENT = {"trebuchet ms": 0.975, "verdana": 1.101}
+# 0.196 (1.96 pt at 10 pt, 389 words of a 156 MB MEP model's level 03 plan); Arial Narrow's 0.062
+# (0.62 pt at 10 pt, 4,305 lines of a 39-sheet MEP model's notes; 1.8 pt at 39.5, 0.2 at 7)
+NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 1.101}
 NOTE_SLACK = 0.055  # points of a note's box a line may run over, x its size (draw_notes)
 
 

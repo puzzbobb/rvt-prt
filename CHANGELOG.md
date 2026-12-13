@@ -25,6 +25,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Notes set in Arial Narrow take Revit's line spacing and first line: a schematic's legend no
+  longer drifts up a line from its samples by its foot.
 - Text notes and the texts and labels of annotation families print in their text type's colour
   (grey level heads, red notes), where they printed black; a white type prints black, as on
   Revit's prints.
