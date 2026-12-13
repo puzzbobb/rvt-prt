@@ -85,7 +85,7 @@ _TRIMMED_AT = 0  # this process's resident bytes after its last trim
 
 
 def _resident():
-    """This process's resident bytes, else 0 (no /proc: every trim then goes ahead)."""
+    """This process's resident bytes, else 0 (no /proc: the browser, macOS, Windows)."""
     import os
     try:
         with open("/proc/self/statm") as f:
@@ -101,10 +101,15 @@ def trim(grown=0):
     Where collection is off (gc.disable: linkgeom's prefetch workers), the heap is trimmed alone.
     With `grown`, only once the process has grown by that many bytes since the last trim: a
     collection passes over everything held, and one after each of a model's twenty-odd caches,
-    most of them small, was 9 s of Snowdon Architectural's 117 s cold (under the profiler)."""
+    most of them small, was 9 s of Snowdon Architectural's 117 s cold (under the profiler).
+    Where the process's size is not known (no /proc), such a trim is not made: in the browser
+    version, which builds every model's caches in its one process, the collections after each
+    cache were 87 s of the 596 s Snowdon's seven models took to build (under the profiler), and a
+    WebAssembly heap is not handed back anyway. A trim without `grown` (a model's caches done,
+    forget) is made everywhere."""
     global _TRIMMED_AT
     now = _resident()
-    if grown and now and now - _TRIMMED_AT < grown:
+    if grown and (not now or now - _TRIMMED_AT < grown):
         return
     if gc.isenabled():
         gc.collect()

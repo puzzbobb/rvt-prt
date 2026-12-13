@@ -135,6 +135,14 @@ building, removing hidden lines is the largest part.
   meshing thread, so a first print is no faster (89.7 / 91.6 s to 89.0 / 90.1 s); in the browser
   version, with no threads, the whole Snowdon HVAC set's first print took 669 s to 653 s
   (2026-12-13; the pages the same).
+- **No collection after each cache where memory is not measured.** After building a cache, a
+  process is collected and trimmed only once it has grown by 64 MB, as `/proc` tells. Where there
+  is no `/proc` (the browser, macOS, Windows), every cache was followed by a full collection:
+  in the browser version, which builds every model's caches in its one process, 87 s of the
+  596 s Snowdon's seven models took (under the profiler). Such trims are now left out there; a
+  model's caches done are still collected everywhere. The whole Snowdon HVAC set's first print
+  in the browser: 652.6 / 654.4 s to 508.9 / 505.9 s, the tab's peak 4.44 GB to 4.37 GB
+  (2026-12-13; the pages the same).
 - **A family solid's faces meshed together.** A solid's faces (12 on average in Snowdon) are
   traced in Python and then made regions and triangles by shapely in one call each for all of
   them, rather than three or four calls a face; the face's surfaces are made once for the solid,

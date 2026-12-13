@@ -1,5 +1,5 @@
 """Unit tests for what makes prints faster without changing them: pages joined (pdf.joined_bytes),
-no trim where nothing was decoded (memory.forget), symbols decoded in helper processes
+no trim where nothing was decoded (memory.forget) or by growth where it is not measured (memory.trim), symbols decoded in helper processes
 (savedgraphics._symbols), kept linework and its strokes."""
 import multiprocessing
 import pickle
@@ -34,6 +34,16 @@ def test_forget_trims_only_after_something_was_decoded(monkeypatch):
     memory.forget("model.rvt")
     memory.forget("model.rvt")
     assert trims == [0]  # once, for what was decoded
+
+
+def test_no_trim_by_growth_where_size_is_unknown(monkeypatch):
+    collected = []
+    monkeypatch.setattr(memory.gc, "collect", lambda: collected.append(1))
+    monkeypatch.setattr(memory, "_resident", lambda: 0)  # no /proc: the browser, macOS, Windows
+    memory.trim(grown=64e6)
+    assert collected == []  # after each cache: not known to have grown
+    memory.trim()
+    assert collected == [1]  # a model's caches done: collected everywhere
 
 
 class _Link:
