@@ -30,6 +30,7 @@ class FamilyDoc:
     members: set  # the document's elements (its own Family's member list)
     category: int | None = None  # the family's BuiltInCategory (Family.m_categoryId)
     curves: list = field(default_factory=list)  # [Curve]
+    masks: list = field(default_factory=list)  # [(FilledRegion id, ring [points])] of its masking regions
 
 
 @dataclass
@@ -58,8 +59,10 @@ class Curve:
 
 class Styled(list):
     """A curve's points (family feet) with its line style, as an annotation family's curves are
-    handed to the renderer (_visible_curves); a plain list draws in the default style."""
+    handed to the renderer (_visible_curves); a plain list draws in the default style. A `mask`
+    is a masking region's closed ring, filled white, not stroked."""
     style = None
+    mask = False
 
 
 PROJECT_CLASSES = ("Family", "FamilySymbol", "FamilyInstance", "TagNoteAttributes", "TextNoteAttributes",
@@ -213,6 +216,35 @@ def _build(recs, d, invisible=frozenset()):
             kept.append(c)
         cvs = kept
     d.curves = cvs
+    d.masks = _masks(recs, d)
+
+
+def _masks(recs, d):
+    """A document's masking regions (FilledRegion m_bMasking) as [(region id, ring)]: the outer
+    rings their boundaries close (the CurveElems whose SketchMembership.m_groupId is the region's
+    m_sketchId), in family feet. Revit fills them white under the family's own lines, hiding what
+    was drawn before it: a breaker symbol's mask cuts the cable it sits on at its contacts (a
+    39-sheet MEP model's schematics)."""
+    from shapely.ops import polygonize
+    regions = {}
+    for i in recs.of(("FilledRegion",), d.members):
+        f = recs.fields(i)
+        if f.get("m_bMasking"):
+            regions[objgraph.ref(f.get("m_sketchId"))] = i
+    if not regions:
+        return []
+    edges = {}
+    for i in recs.of(("CurveElem",), d.members):
+        g = recs.graph(i)
+        member = next((o for o in g.objects if o.name == "SketchMembership"), None) if g is not None else None
+        sketch = objgraph.ref(member.fields.get("m_groupId")) if member is not None else None
+        if sketch in regions and (cv := curve(i, g)):
+            edges.setdefault(sketch, []).append([tuple(round(c, 9) for c in p[:2]) for p in cv.points])
+    out = []
+    for sketch, lines in edges.items():
+        for poly in polygonize(lines):
+            out.append((regions[sketch], [(x, y, 0.0) for x, y in poly.exterior.coords]))
+    return out
 
 
 BOUND = 0x1000000  # GInfo.m_flags: a bounded curve; an arc without it is a full turn (its m_endParams equal, or 2 pi apart)
@@ -584,8 +616,8 @@ def _saved_own(path, recs, iid):
 
 def _sheet_annotations(path):
     """Annotation family instances (generic annotations, tags, symbols) in the file's views:
-    [(owner view id, 4x4 transform, [curve point lists], [FamilyText], BuiltInCategory)], each
-    drawing its symbol's family document (instance_family)."""
+    [(owner view id, 4x4 transform, [curve point lists], [FamilyText], BuiltInCategory, instance id
+    (None for one a title block nests))], each drawing its symbol's family document (instance_family)."""
     path = str(path)
     docs = documents(path, standalone=True)
     recs = records(path)
@@ -611,7 +643,7 @@ def _sheet_annotations(path):
         own = _saved_own(path, recs, iid) if category != TITLE_BLOCKS else None
         curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of, own=own)
         if texts or curves:
-            out.append((owner, m, curves, texts, category))
+            out.append((owner, m, curves, texts, category, iid))
         if category == TITLE_BLOCKS:
             out += _nested(path, docs, recs, owner, m, fam, vis, evaluated(recs, docs[fam], values), vis_of)
     return out
@@ -755,7 +787,7 @@ def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
         texts = [_labelled(recs, t, own) for t in family_texts(path, sub) if _shown(vis_of[sub], own, t.element_id)]
         curves = _visible_curves(path, docs, recs, sub, vis_of[sub], own, vis_of)
         if texts or curves:
-            out.append((owner, np.asarray(m) @ tr[i], curves, texts, element_id(recs.fields(sub).get("m_categoryId"))))
+            out.append((owner, np.asarray(m) @ tr[i], curves, texts, element_id(recs.fields(sub).get("m_categoryId")), None))
     return out
 
 
@@ -844,7 +876,13 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     annotation families), so the other nested families are drawn from their documents still."""
     import numpy as np
     d = docs[fam]
-    out = list(own) if own is not None else []
+    out = []
+    for rid, ring in d.masks:  # under the family's own lines
+        if _shown(vis, values, rid):
+            pts = Styled(ring)
+            pts.mask = True
+            out.append(pts)
+    out += list(own) if own is not None else []
     for c in d.curves if own is None else ():
         if _shown(vis, values, c.element_id):
             pts = Styled(c.points)
@@ -864,5 +902,6 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
         for pts in _visible_curves(path, docs, recs, nested, vis_of[nested], own, vis_of, depth + 1):
             w = Styled(tuple(p[:3]) for p in np.c_[np.array(pts), np.ones(len(pts))] @ tr[i].T)
             w.style = getattr(pts, "style", None)
+            w.mask = getattr(pts, "mask", False)
             out.append(w)
     return out

@@ -20,6 +20,10 @@ class Recs:
     def of(self, classes, ids):
         return sorted(i for i in ids if self.cls(i) in classes)
 
+    def fields(self, i):
+        g = self.graph(i)
+        return g.objects[0].fields if g is not None else {}
+
     def graph(self, i):
         if i not in self.records:
             return None
@@ -93,7 +97,7 @@ def test_a_title_blocks_nested_families_show_as_its_values_say(monkeypatch):
     monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
     vis = {10: ("Key Plan", False), 11: ("North Arrow", False)}
     out = families._nested("model.rvt", docs, recs, 99, shift(10.0), 1, vis, {"Key Plan": 1}, {})
-    assert [(owner, m[0, 3], category) for owner, m, _c, _t, category in out] == [(99, 11.0, 2)]
+    assert [(owner, m[0, 3], category) for owner, m, _c, _t, category, _i in out] == [(99, 11.0, 2)]
 
 
 def test_formulas_choose_a_key_plans_tile():
@@ -115,7 +119,7 @@ def test_a_formula_needing_an_unknown_value_keeps_the_stored_one(monkeypatch):
 
 def test_visible_curves_keep_their_line_style(monkeypatch):
     monkeypatch.setattr(families, "instance_transforms", lambda path: {})
-    doc = NS(curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
+    doc = NS(masks=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
              members=set())
     recs = NS(of=lambda classes, ids: [])
     out = families._visible_curves("model.rvt", {7: doc}, recs, 7, {2: ("Box", False)}, {})
@@ -126,8 +130,8 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
     # a breaker symbol nesting a masking region family whose reference lines are never shown
     import numpy as np
     shift = np.array([[1, 0, 0, 5.0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
-    host = NS(curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)])], members={10})
-    mask = NS(curves=[families.Curve(2, [(0, 0, 0), (0, 1, 0)], style=55), families.Curve(3, [(0, 0, 0), (9, 0, 0)])],
+    host = NS(masks=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)])], members={10})
+    mask = NS(masks=[], curves=[families.Curve(2, [(0, 0, 0), (0, 1, 0)], style=55), families.Curve(3, [(0, 0, 0), (9, 0, 0)])],
               members=set())
     monkeypatch.setattr(families, "instance_transforms", lambda path: {10: shift})
     monkeypatch.setattr(families, "instance_family", lambda recs, i: 8)
@@ -135,7 +139,7 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
     monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
     monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
     monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
-    recs = NS(of=lambda classes, ids: sorted(ids), graph=lambda i: None)
+    recs = NS(of=lambda classes, ids: [] if "FilledRegion" in classes else sorted(ids), graph=lambda i: None)
     out = families._visible_curves("model.rvt", {7: host, 8: mask}, recs, 7, {}, {})
     assert [([tuple(map(float, p)) for p in c], c.style) for c in out] == [
         ([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], None), ([(5.0, 0.0, 0.0), (5.0, 1.0, 0.0)], 55)]
@@ -145,9 +149,9 @@ def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch
     # a schematic pipe run nesting a line family placed along it (10), and a plain symbol (11):
     # the line's 9 ft saved length is not its host's, so only the symbol is drawn from its document
     import numpy as np
-    host = NS(curves=[], members={10, 11})
-    line = NS(curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
-    symbol = NS(curves=[families.Curve(3, [(0, 0, 0), (0, 1, 0)])], members=set())
+    host = NS(masks=[], curves=[], members={10, 11})
+    line = NS(masks=[], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
+    symbol = NS(masks=[], curves=[families.Curve(3, [(0, 0, 0), (0, 1, 0)])], members=set())
     monkeypatch.setattr(families, "instance_transforms", lambda path: {10: np.eye(4), 11: np.eye(4)})
     monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 8, 11: 9}[i])
     monkeypatch.setattr(families, "visibility", lambda recs, d: {})
@@ -163,8 +167,8 @@ def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch
 
 def test_invisible_lines_are_not_kept(monkeypatch):
     monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, [(0, 0, 0), (1, 0, 0)], style={1: 55, 2: 66}[i]))
-    recs = NS(of=lambda classes, ids: sorted(ids), graph=lambda i: None)
-    d = NS(members={1, 2}, curves=[])
+    recs = NS(of=lambda classes, ids: [] if "FilledRegion" in classes else sorted(ids), graph=lambda i: None)
+    d = NS(members={1, 2}, curves=[], masks=[])
     families._build(recs, d, {66})
     assert [c.element_id for c in d.curves] == [1]
 

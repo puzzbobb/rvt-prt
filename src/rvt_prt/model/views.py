@@ -165,3 +165,53 @@ def detail_level(rf, path, view_id):
     if t is not None and VIEW_DETAIL_LEVEL not in t[2] and VIEW_DETAIL_LEVEL in t[0]:
         return t[0][VIEW_DETAIL_LEVEL]
     return params.get(VIEW_DETAIL_LEVEL)
+
+
+def draw_order(path, view_id):
+    """{element id: (place, place in its group)} of a view's detail elements in the order Revit
+    draws them, back to front: the view's DrawOrderMgr m_aDrawOrder (detail lines, detail
+    components, filled regions, groups; an element sent to back first), a group's members in its
+    own order (ElementGroup m_oDrawOrderIds -> ElementIdArrWrap m_elementIdArr) at the group's
+    place. Elements it does not list (annotation symbols, those drawn since it was last set, a
+    region's boundary lines) are not here: drawn in front of those it lists (detail_rank). In a 39-sheet MEP
+    model's earth bonding drafting view, its three earth bars come first and the cables Revit
+    draws over them after; its schematics' views list none of their 450 lines and 302 symbols."""
+    from ..core import objgraph
+    bodies, dec = objgraph.channel_bodies(path, 102), objgraph.decoder(path)
+
+    def graph(eid):
+        body = bodies.get(eid)
+        try:
+            return dec.graph(body) if body is not None else None
+        except Exception:  # a layout the catalog does not describe as stored
+            return None
+
+    g = graph(view_id)
+    mgr = next((o for o in g.objects if o.name == "DrawOrderMgr"), None) if g is not None else None
+    out = {}
+
+    def place(ids, at, depth=0):
+        for k, eid in enumerate(ids):
+            if eid is None or eid in out:
+                continue
+            out[eid] = (at if at is not None else k, k if at is not None else 0)
+            gg = graph(eid) if depth < 4 and objgraph.class_name(dec, bodies.get(eid, b"")) == "ElementGroup" else None
+            if gg is not None:
+                j = gg.target(0, gg.objects[0].fields.get("m_oDrawOrderIds"))
+                if j is not None:
+                    place([objgraph.ref(x) for x in gg.objects[j].fields.get("m_elementIdArr", [])], out[eid][0], depth + 1)
+
+    if mgr is not None:
+        place([objgraph.ref(x) for x in mgr.fields.get("m_aDrawOrder", [])], None)
+    return out
+
+
+def detail_rank(order, element_id, kind=0):
+    """The key a view's detail element of `kind` (0 a filled region, 1 a detail line, 2 a detail or
+    annotation family instance) is drawn in order by (draw_order): those the view's list holds
+    first, in its order; the rest after them, regions under lines under families, each by id. By
+    id alone, a legend's filled region made after the symbol inside it covered it, where Revit's
+    print draws it behind (a 39-sheet MEP model's legend of schematic symbols); families over
+    lines lets a breaker symbol's mask cut the cable it sits on, as Revit's schematics show."""
+    at = order.get(element_id) if element_id is not None else None
+    return (0, *at) if at is not None else (1, kind, element_id if element_id is not None else 0)

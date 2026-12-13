@@ -6,7 +6,7 @@ from . import state
 from .primitives import PT
 from .text import put_text, scale_text, text_len
 from .linework import draw_links, draw_model, draw_model_3d, draw_section
-from .annotate import draw_annotation_instances, draw_curves, draw_datums, draw_grids, draw_notes, draw_regions, draw_room_tags, draw_tags
+from .annotate import draw_datums, draw_details, draw_grids, draw_notes, draw_room_tags, draw_tags
 from .paper import draw_images, draw_titleblock
 from .tables import draw_schedule
 
@@ -51,15 +51,10 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     for so in schedules or []:
         if so.owner_view == sheet.view_id:
             draw_schedule(page, so)
-    for v in sheet.viewports + own:
-        draw_regions(page, v, state.REGIONS, curves)
-    draw_annotation_instances(page, sheet, state.SHEET_ANNOTATIONS)
     if images:
         for v in sheet.viewports + own:
             draw_images(page, v, images)
-    if curves:
-        for v in sheet.viewports + own:
-            draw_curves(page, v, curves)
+    draw_details(page, sheet, state.REGIONS, curves, state.SHEET_ANNOTATIONS)
     if notes:
         for v in sheet.viewports + own:
             draw_notes(page, v, notes)

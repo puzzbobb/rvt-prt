@@ -25,6 +25,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A view's filled regions, detail lines and detail and annotation families are drawn in the
+  view's draw order (Bring to Front, Send to Back), and a family's masking regions hide what lies
+  under it: a schematic's cables stop at the symbols they run through, as on Revit's prints.
 - Notes set in Arial Narrow take Revit's line spacing and first line: a schematic's legend no
   longer drifts up a line from its samples by its foot.
 - Text notes and the texts and labels of annotation families print in their text type's colour

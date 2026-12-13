@@ -96,7 +96,7 @@ def _tag_style(rf, path):
     curves, labels = graphics[main]
     # the box from the curves the type shows: a reference line's crosshair (113 pt across in a
     # 156 MB MEP model's tag) is not drawn, and a tag drawing none has no box
-    pts = [p for c in curves for p in c]
+    pts = [p for c in curves if not getattr(c, "mask", False) for p in c]  # a mask is no line
     half_w = (max(abs(p[0]) for p in pts) * 864) if pts else 0.0
     box_min_y = min(p[1] for p in pts) * 864 if pts else 0.0
     box_max_y = max(p[1] for p in pts) * 864 if pts else 0.0

@@ -215,18 +215,26 @@ def draw_notes(page, v, notes):
 LEADER_GAP_PT = 1.0  # between a note's text and its leader (measured: about 1 pt)
 
 
-def draw_annotation_instances(page, sheet, items):
-    """Annotation family instances (generic annotations such as a "NOT FOR CONSTRUCTION" stamp,
-    or a schematic's breakers and cable references), from their family documents
-    (families.sheet_annotations): those the sheet's own view owns, and those of each placed view
-    whose origin lies in its crop. The family's curves and text notes go through the instance
-    transform: on the sheet, family and sheet units are both paper feet; in a view, the transform
-    carries the view's scale (x100 at 1:100), which the viewport takes off again. A text hangs from
-    its origin by its anchor flags (0x40/0x80/0x100 left, centre, right; 0x200/0x400/0x800 top,
-    middle, bottom), turned by its base vector."""
+def draw_details(page, sheet, regions, curves, items):
+    """Each view's detail elements in the order Revit draws them (views.draw_order: back to front,
+    those its list leaves out after, by id): filled regions (draw_regions), detail lines
+    (draw_curves; a region's boundary with its region) and annotation and detail family instances
+    (families.sheet_annotations), so that a family's masking regions hide what lies under it and
+    no more: a breaker symbol's mask cuts the cable it sits on at its contacts, and the cables a
+    view brings in front of an earth bar's box still run into it (a 39-sheet MEP model). Each run
+    of one kind is drawn together.
+
+    A family instance is drawn from its family document: those the sheet's own view owns, and
+    those of each placed view whose origin lies in its crop. The family's curves and text notes go
+    through the instance transform: on the sheet, family and sheet units are both paper feet; in a
+    view, the transform carries the view's scale (x100 at 1:100), which the viewport takes off
+    again. A text hangs from its origin by its anchor flags (0x40/0x80/0x100 left, centre, right;
+    0x200/0x400/0x800 top, middle, bottom), turned by its base vector."""
+    import itertools
+    from ..model import views
     placed = {v.view_id: v for v in sheet.viewports if v.view_basis and v.view_origin}
-    n = 0
-    for owner, m, curves, texts, category in items:
+    instances = {}  # {view id: [(instance id, place, curves, texts)]}
+    for owner, m, fc, texts, category, iid in items:
         if category == -2000280:  # title blocks are drawn by draw_titleblock
             continue
         if owner == sheet.view_id:
@@ -238,14 +246,39 @@ def draw_annotation_instances(page, sheet, items):
             place = lambda p, m=m, v=v: to_sheet(v, (m @ np.r_[p, 1])[:3])
         else:
             continue
-        n += _draw_family(page, place, curves, texts)
+        instances.setdefault(owner, []).append((iid, place, fc, texts))
+    n = 0
+    for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):
+        order = getattr(v, "draw_order", None) or {}
+        entries, boundary = [], {}
+        for r in regions or []:
+            if r.owner_view == v.view_id:
+                k = views.detail_rank(order, r.element_id, 0)
+                entries.append((k, 0, "region", r))
+                boundary.update(dict.fromkeys(r.curve_ids, k))
+        for c in curves or []:
+            if c.owner_view == v.view_id:
+                entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
+        for iid, place, fc, texts in instances.get(v.view_id, []):
+            entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts)))
+        entries.sort(key=lambda e: (e[0], e[1]))
+        for kind, run in itertools.groupby(entries, key=lambda e: e[2]):
+            got = [e[3] for e in run]
+            if kind == "region":
+                n += draw_regions(page, v, got, curves)
+            elif kind == "curve":
+                n += draw_curves(page, v, got)
+            else:
+                for place, fc, texts in got:
+                    n += _draw_family(page, place, fc, texts)
     return n
 
 
 def _draw_family(page, place, curves, texts):
     """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
     curve in its line style's colour, annotation pen and pattern where it carries one
-    (families.Styled), else black at 0.24 pt; each text in its type's colour."""
+    (families.Styled), else black at 0.24 pt; its masking regions filled white under them; each
+    text in its type's colour."""
     H = page.rect.height
     n = 0
     path = state.PEN_PATH
@@ -253,7 +286,16 @@ def _draw_family(page, place, curves, texts):
     weights = pens.style_pens(path) if path else {}
     dashes = pens.style_dashes(path) if path else {}
     groups = {}
+    masks = [c for c in curves if getattr(c, "mask", False)]
+    if masks:  # white, under the family's own lines and over what was drawn before it
+        shape = page.new_shape()
+        for pts in masks:
+            shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in (place(p) for p in pts)])
+        shape.finish(color=None, fill=(1, 1, 1), width=0, closePath=True)
+        shape.commit()
     for pts in curves:
+        if getattr(pts, "mask", False):
+            continue
         style = getattr(pts, "style", None)
         pen = weights.get(style)
         key = (colours.get(style, (0, 0, 0)), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))

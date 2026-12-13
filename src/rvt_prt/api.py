@@ -429,7 +429,9 @@ class RevitModel:
 
         with timer.stage("detail levels"):
             for s in target_sheets:
+                s.draw_order = views.draw_order(self.path, s.view_id) if s.view_id else {}
                 for v in s.viewports:
+                    v.draw_order = views.draw_order(self.path, v.view_id)
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
                     v.phase = phases.view_table(self.path, v.view_id)
                     v.options = options.view_shows(self.path, v.view_id)

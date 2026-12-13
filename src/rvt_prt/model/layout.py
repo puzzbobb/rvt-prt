@@ -33,6 +33,7 @@ class Placed:
     title: str = ""  # its view's Title on Sheet (m_viewDescription), else its name
     params: dict = field(default_factory=dict)  # its view's project and shared parameters (views.View.params)
     drafting: bool = False  # a drafting view: no model, grids or levels in it (views.View.kind)
+    draw_order: dict = field(default_factory=dict)  # its detail elements' order: views.draw_order
 
 
 @dataclass
@@ -48,13 +49,14 @@ class Sheet:
     custom: dict = field(default_factory=dict)  # {parameter element id: value}: views.View.params (sheetparams names them)
     left: float = 0.0  # the paper's left edge, sheet feet: below 0 for a title block drawn left of its origin (_paper)
     revisions: tuple = ()  # its revisions' ids (views.View.revisions)
+    draw_order: dict = field(default_factory=dict)  # its own view's detail elements' order: views.draw_order
 
     def as_viewport(self):
         """The sheet as a 1:1 'viewport' of itself, so sheet-owned notes, lines and images go
         through the same placement as a view's."""
         w, h = self.size
         return Placed("", "", 1.0, None, (0, 0), 0, (0.0, 0.0), (self.left, 0.0, self.left + w, h), (0.0, 0.0, 0.0),
-                      ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), self.view_id)
+                      ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), self.view_id, draw_order=self.draw_order)
 
 
 def _paper(title_block):
