@@ -248,6 +248,7 @@ def draw_details(page, sheet, regions, curves, items):
             continue
         instances.setdefault(owner, []).append((iid, place, fc, texts))
     n = 0
+    by_id = {c.element_id: c for c in curves or []}  # the regions' boundaries (draw_regions), once
     for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):
         order = getattr(v, "draw_order", None) or {}
         entries, boundary = [], {}
@@ -265,7 +266,7 @@ def draw_details(page, sheet, regions, curves, items):
         for kind, run in itertools.groupby(entries, key=lambda e: e[2]):
             got = [e[3] for e in run]
             if kind == "region":
-                n += draw_regions(page, v, got, curves)
+                n += draw_regions(page, v, got, by_id)
             elif kind == "curve":
                 n += draw_curves(page, v, got)
             else:
@@ -287,12 +288,10 @@ def _draw_family(page, place, curves, texts):
     dashes = pens.style_dashes(path) if path else {}
     groups = {}
     masks = [c for c in curves if getattr(c, "mask", False)]
-    if masks:  # white, under the family's own lines and over what was drawn before it
-        shape = page.new_shape()
-        for pts in masks:
-            shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in (place(p) for p in pts)])
-        shape.finish(color=None, fill=(1, 1, 1), width=0, closePath=True)
-        shape.commit()
+    if masks:  # white, under the family's own lines and over what was drawn before it, as raw
+        # operators: a Shape per family was 2.5 s of a 39-sheet MEP model's 39 sheets
+        rings = [[(x * PT, H - y * PT) for x, y in (place(p) for p in pts)] for pts in masks]
+        pdf.stroke_raw(page, pdf.polyline_ops(page, rings, None, width=0, fill=(1, 1, 1), close=True))
     for pts in curves:
         if getattr(pts, "mask", False):
             continue
@@ -451,14 +450,15 @@ def draw_curves(page, v, curves):
 
 def draw_regions(page, v, regions, curves):
     """Filled regions of the viewport's view: the boundary curves polygonised, filled solid in the
-    type's colour (white when masking) or hatched in it with its pattern, no stroke (see fills.py)."""
+    type's colour (white when masking) or hatched in it with its pattern, no stroke (see fills.py).
+    `curves`: the detail curves, or {element id: curve} of them."""
     from ..elements import patterns
     from .linework import HATCH_PT
     from shapely.ops import polygonize, unary_union
     if not (regions and v.view_basis and v.view_origin):
         return 0
     H = page.rect.height
-    by_id = {c.element_id: c for c in curves or []}
+    by_id = curves if isinstance(curves, dict) else {c.element_id: c for c in curves or []}
     n = 0
     for r in regions:
         if r.owner_view != v.view_id:
