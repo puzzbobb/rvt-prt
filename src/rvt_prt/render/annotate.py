@@ -72,13 +72,14 @@ def draw_grids(page, viewports, grids):
         for g in grids:
             gt = state.GRID_TYPES.get(g.type_id) or G.GridType(0.0, None)
             m = gt.end_length / v.scale  # model feet
-            dx, dy = g.end[0] - g.start[0], g.end[1] - g.start[1]
+            start, end = (g.in_views or {}).get(v.view_id, (g.start, g.end))  # the view's own ends, if it moves them
+            dx, dy = end[0] - start[0], end[1] - start[1]
             L = math.hypot(dx, dy)
             if L < 1e-6:
                 continue
             u = (dx / L, dy / L)
-            a = (g.start[0] - m * u[0], g.start[1] - m * u[1])  # the bubble end
-            line = LineString([view(a), view((g.end[0] + m * u[0], g.end[1] + m * u[1]))])
+            a = (start[0] - m * u[0], start[1] - m * u[1])  # the bubble end
+            line = LineString([view(a), view((end[0] + m * u[0], end[1] + m * u[1]))])
             if not line.intersects(crop):
                 continue
             x0, y0, x1, y1 = v.crop

@@ -6,6 +6,15 @@ the other runs along the grid. The bubble end is the end furthest against t = z 
 Revit prints Snowdon's 15 grids; GridAttributes.m_bubbleAtEnd1 / End2 name ends of the grid's
 own curve, which on the angled grid 9 runs against the plane's axis: open).
 
+A view where a grid's ends were dragged (2D extents) holds an ExtentElem (m_dbViewId: the view)
+whose m_idExtents pair each datum with a DatumPlaneRec: m_bubbleEnd and m_freeEnd its ends in the
+view, m_bubbleEnd3d and m_freeEnd3d its model ends, as distances along the grid's plane axis
+(the model ends are the Plane's envelope bounds, of one sign or the other). An end the view has
+not moved reads 0.0; m_endBubbleOverrides bit 0x20 marks the bubble end moved, 0x10 the other
+(71 of the 72 records of Snowdon HVAC and that model, the 72nd with neither bit holds both ends). A 156 MB MEP model's
+site plan pulls its grid 01's bubble end 20.3 ft in (174.4 against 194.7), and Revit's print of
+it draws the heads there, not at the model ends. A view without one draws the model ends.
+
 Drawn from the grid's type (GridAttributes, see GridType): the line runs the type's
 m_endSegmentsLength (paper) past the extents, clipped to each plan viewport's crop grown by that
 length; the head symbol (m_familyTagId) at the bubble end, sized by the extent of its saved
@@ -14,6 +23,7 @@ m_categoryForCenterSegment (pen and line pattern). The head is drawn from its fa
 curves (families.py), a circle sized by the symbol's extents when the family has none.
 """
 import functools
+import math
 from dataclasses import dataclass
 
 
@@ -25,6 +35,7 @@ class Grid:
     start: tuple  # (x, y) model feet, the bubble end, stored extent
     end: tuple
     type_id: int | None = None  # Grid.m_attrId: its GridAttributes
+    in_views: dict | None = None  # {view id: (bubble end, other end)} where a view moves its ends
 
 
 @dataclass
@@ -74,15 +85,54 @@ def _disk(name, fn):
     return wrapper
 
 
+def _view_end(plane, rec):
+    """(bubble end, other end) (x, y) of a DatumPlaneRec's ends in its view, by its grid's Plane;
+    None when its model ends are not the plane's envelope bounds (then the axis is not known)."""
+    o, u, w = plane["m_origin"], plane["m_xVec"], plane["m_yVec"]
+    (u0, v0), (u1, v1) = plane["m_Envelope"]["m_corners"]
+    along, lo, hi = (w, v0, v1) if abs(u[2]) > 0.999 else (u, u0, u1)
+    b3, f3 = rec.get("m_bubbleEnd3d"), rec.get("m_freeEnd3d")
+    flags = rec.get("m_endBubbleOverrides") or 0
+    if None in (b3, f3) or not flags & 0x30:
+        return None
+    b = rec.get("m_bubbleEnd") if flags & 0x20 else b3
+    f = rec.get("m_freeEnd") if flags & 0x10 else f3
+    if b is None or f is None:
+        return None
+    tol = 1e-3 * max(1.0, abs(hi - lo))
+    for sign in (1.0, -1.0):
+        if abs(min(sign * b3, sign * f3) - lo) < tol and abs(max(sign * b3, sign * f3) - hi) < tol:
+            at = lambda s, sign=sign: (o[0] + sign * s * along[0], o[1] + sign * s * along[1])
+            return at(b), at(f)
+    return None
+
+
 def _read(rf, path):
     from ..core import objgraph
-    out = []
+    planes, out = {}, []
     for eid, g in objgraph.elements(path, ("Grid",)):
         f = g.objects[0].fields
         plane = next((o.fields for o in g.objects if o.name == "Plane"), None)
         ends = _ends(plane) if plane else None
         if f.get("m_text") and ends:
             out.append(Grid(eid, f["m_text"], *ends, objgraph.ref(f.get("m_attrId"))))
+            planes[eid] = plane
+    moved = {}
+    for _eid, g in objgraph.elements(path, ("ExtentElem",)):
+        f = g.objects[0].fields
+        view = objgraph.ref(f.get("m_dbViewId"))
+        for e in f.get("m_idExtents") or []:
+            datum = objgraph.ref(e.get("first"))
+            j = g.target(0, (e.get("second") or {}).get("m_oExtentData"))
+            if datum in planes and j is not None and g.objects[j].name == "DatumPlaneRec":
+                ends = _view_end(planes[datum], g.objects[j].fields)
+                if ends:
+                    moved.setdefault(datum, {})[view] = ends
+    for grid in out:
+        views = moved.get(grid.element_id)
+        if views:  # each in the grid's own order: its bubble end first
+            s = grid.start
+            grid.in_views = {vid: (p, q) if math.dist(p, s) <= math.dist(q, s) else (q, p) for vid, (p, q) in views.items()}
     return out
 
 
