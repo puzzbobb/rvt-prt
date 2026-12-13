@@ -31,9 +31,12 @@ env:
   PYODIDE_BUILD_VERSION: "0.39.4"
   EMSCRIPTEN_VERSION: "4.0.9"
   RUST_NIGHTLY: "nightly-2025-06-27"
-  # Pyodide's recipes at a known commit: shapely 2.2.0 and GEOS 3.12.3 (Pyodide 0.29 ships
-  # shapely 2.0, which lacks constrained Delaunay triangulation)
+  # Pyodide's recipes at a known commit: shapely 2.2.0 (Pyodide 0.29 ships shapely 2.0, which
+  # lacks constrained Delaunay triangulation), built on the GEOS below in place of the recipe's
+  # 3.12.3, whose triangulation was 41 times native's and drew some lines unlike the command line
   RECIPES_COMMIT: "42d45be050ec9ecd446f6983cc5c40837e27aeda"
+  GEOS_VERSION: "3.14.1"
+  GEOS_SHA256: "3c20919cda9a505db07b5216baa980bacdaa0702da715b43f176fb07eff7e716"
   PYMUPDF_VERSION: "1.28.2"
   OLEFILE_VERSION: "0.47"
 
@@ -103,7 +106,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/shapely
-          key: shapely-${{ env.PYODIDE_VERSION }}-${{ env.RECIPES_COMMIT }}
+          key: shapely-${{ env.PYODIDE_VERSION }}-${{ env.RECIPES_COMMIT }}-geos${{ env.GEOS_VERSION }}
 
       - name: Build shapely for Pyodide
         if: steps.shapely.outputs.cache-hit != 'true'
@@ -111,6 +114,9 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           git clone https://github.com/pyodide/pyodide-recipes.git "$RUNNER_TEMP/recipes"
           git -C "$RUNNER_TEMP/recipes" checkout "${RECIPES_COMMIT}"
+          meta="$RUNNER_TEMP/recipes/packages/libgeos/meta.yaml"
+          sed -i -E "s/^  version: .*/  version: ${GEOS_VERSION}/; s#^  url: .*#  url: https://github.com/libgeos/geos/releases/download/${GEOS_VERSION}/geos-${GEOS_VERSION}.tar.bz2#; s/^  sha256: .*/  sha256: ${GEOS_SHA256}/" "$meta"
+          grep -q "version: ${GEOS_VERSION}" "$meta"
           PYODIDE_JOBS=4 pyodide build-recipes-no-deps libgeos shapely --recipe-dir "$RUNNER_TEMP/recipes/packages"
           mkdir -p "$RUNNER_TEMP/shapely"
           cp "$RUNNER_TEMP"/recipes/packages/shapely/dist/shapely-*.whl "$RUNNER_TEMP/shapely/"

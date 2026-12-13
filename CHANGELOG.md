@@ -15,6 +15,13 @@ All notable changes are listed here. The format follows
   models again ("Stopped. Starting again: …") rather than seeming to go on printing, and the
   stopped print's log is cleared.
 
+### Changed
+
+- The browser version prints a first time about a third faster (Snowdon HVAC's 18 sheets and six
+  linked models: 653 s to 428 s): it no longer collects memory after each cache it builds, and
+  is built on GEOS 3.14, as the command line is, whose triangulation is far faster; its plans
+  now draw the lines the command line draws.
+
 ### Fixed
 
 - Annotation families placed in views (generic annotations such as a schematic's switches,

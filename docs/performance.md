@@ -143,6 +143,12 @@ building, removing hidden lines is the largest part.
   model's caches done are still collected everywhere. The whole Snowdon HVAC set's first print
   in the browser: 652.6 / 654.4 s to 508.9 / 505.9 s, the tab's peak 4.44 GB to 4.37 GB
   (2026-12-13; the pages the same).
+- **The browser version on GEOS 3.14.** Pyodide's shapely recipe builds GEOS 3.12.3, whose
+  constrained Delaunay triangulation (each family solid's faces) took 79 s of the browser's 596 s
+  model caches against 1.9 s natively on GEOS 3.14, where its other calls run 2.5 times slower
+  than native. The Pages workflow builds the recipe on GEOS 3.14.1: the whole Snowdon HVAC set's
+  first print in the browser 508.9 / 505.9 s to 428.4 s, the tab's peak the same; the plans'
+  drawing lines differing from the command line's 18,193 to 595 (2026-12-13; scores the same).
 - **A family solid's faces meshed together.** A solid's faces (12 on average in Snowdon) are
   traced in Python and then made regions and triangles by shapely in one call each for all of
   them, rather than three or four calls a face; the face's surfaces are made once for the solid,
