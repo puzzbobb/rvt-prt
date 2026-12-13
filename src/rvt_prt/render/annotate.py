@@ -1,5 +1,6 @@
 """Annotations in a viewport: datums, grids, text notes, tags, detail curves, filled regions, room
 tags, and annotation family instances on the sheet."""
+import dataclasses
 import math
 
 import numpy as np
@@ -481,6 +482,10 @@ def draw_room_tags(page, v, tags, style=None):
             base = pdf.Point(cx, base.y)
         else:
             base = pdf.Point(end.x, end.y + st.box_y_offset)
+        drawn = st.graphics.get(t.symbol)
+        if drawn is not None:  # its type's family, its origin box_y_offset above the box's foot
+            n += _draw_tag_family(page, drawn, (base.x / PT, (H - base.y + st.box_y_offset) / PT), t)
+            continue
         shape = page.new_shape()
         shape.draw_rect(pdf.Rect(base.x - st.box_half_w, base.y - st.box_h, base.x + st.box_half_w, base.y))
         shape.finish(color=(0, 0, 0), width=0.24)
@@ -490,6 +495,27 @@ def draw_room_tags(page, v, tags, style=None):
             put_text(page, (base.x - w / 2, base.y - dy), text, fontsize=st.font_size, fontname=font)
         n += 1
     return n
+
+
+def _draw_tag_family(page, drawn, origin, t):
+    """A room tag's family graphics (roomtags._graphics) with its origin at `origin`, sheet feet:
+    each label's parts filled with the room's number and name, a label left with none not drawn."""
+    from ..elements import roomtags
+    from ..elements.titleblock import label_lines
+    curves, labels = drawn
+    values = {roomtags.ROOM_NAME: t.name, roomtags.ROOM_NUMBER: t.number}
+    texts = []
+    for ft, parts in labels:
+        if parts:
+            lines = label_lines(parts, values.get)
+            if not lines:
+                continue
+            styles = [ln[1:] for ln in ft.lines] or [(False, False, 0, 0, None)]
+            ft = dataclasses.replace(ft, lines=[(text, *styles[min(i, len(styles) - 1)]) for i, text in enumerate(lines)])
+        texts.append(ft)
+    ox, oy = origin
+    _draw_family(page, lambda p: (ox + p[0], oy + p[1]), curves, texts)
+    return 1
 
 
 def tag_axes(footprints):

@@ -86,6 +86,10 @@ All notable changes are listed here. The format follows
   paragraphs had printed in the sentence case they are typed in.
 - A grid whose ends were dragged in a view (2D extents) is drawn there between those ends, not its
   model ends.
+- Room and space tags show the room they tag, also when it is in a linked model; before, a tag
+  took the room it sat in, so tags of linked rooms (a parking level's machine rooms and storage)
+  showed a neighbouring room or nothing. Each tag is drawn from its type's family: its lines and
+  the labels its type shows, in their font and size, so a tag family with no box prints none.
 - A title block whose frame is drawn in lines at a standard paper size now prints on that paper,
   even where the family's stored sheet envelope is larger: an A0 sheet had come out 59 × 34 in.
   The page also starts at the title block's left edge when that lies left of the sheet origin,
