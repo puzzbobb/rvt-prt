@@ -25,6 +25,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Text notes and the texts and labels of annotation families print in their text type's colour
+  (grey level heads, red notes), where they printed black; a white type prints black, as on
+  Revit's prints.
 - Annotation families placed in views (generic annotations such as a schematic's switches,
   transformers and cable references) are drawn; before, only those on the sheet itself were.
   Each shows what its instance's Yes/No parameters leave visible, its labels with the text the

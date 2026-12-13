@@ -129,7 +129,7 @@ NOTE_SLACK = 0.055  # points of a note's box a line may run over, x its size (dr
 
 def draw_notes(page, v, notes):
     """Text notes owned by the viewport's view, hung from m_orig, wrapped at their width, in the
-    RTF's font with its bold, italic and indented lines."""
+    RTF's font with its bold, italic and indented lines, in their type's colour."""
     if not (v.view_basis and v.view_origin and v.crop):
         return 0
     H = page.rect.height
@@ -143,6 +143,7 @@ def draw_notes(page, v, notes):
         width = (t.width_ft or 1.0) * PT
         size = t.size_pt
         wf = t.width_factor  # its type's Width Factor: every width below x it
+        colour = t.colour or (0, 0, 0)  # its type's Color
         squeeze = (lambda pt: {"morph": (pt, pdf.Matrix(wf, 0, 0, 1, 0, 0))}) if wf != 1.0 else (lambda pt: {})
         src = t.lines if t.lines else [(line, False, False, 0, 0) for line in t.text.split("\n")]
         while src and not src[-1][0].strip():
@@ -183,7 +184,7 @@ def draw_notes(page, v, notes):
         ends = []  # each printed line's left and right, page points
         for line, font, ind, hang, part in lines:
             if hang:
-                put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font,
+                put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font, color=colour,
                          **squeeze(pdf.Point(left + hang[1], baseline)))
             if line:
                 pieces = part or [(line, font)]
@@ -191,7 +192,7 @@ def draw_notes(page, v, notes):
                 lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
-                    put_text(page, (lx, baseline), rt, fontsize=size, fontname=f, **squeeze(pdf.Point(lx, baseline)))
+                    put_text(page, (lx, baseline), rt, fontsize=size, fontname=f, color=colour, **squeeze(pdf.Point(lx, baseline)))
                     lx += text_len(rt, f, size) * wf
             baseline += pitch
         # a leader starts at the text, not at the box: its stored anchor is on the box's side,
@@ -243,7 +244,7 @@ def draw_annotation_instances(page, sheet, items):
 def _draw_family(page, place, curves, texts):
     """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
     curve in its line style's colour, annotation pen and pattern where it carries one
-    (families.Styled), else black at 0.24 pt."""
+    (families.Styled), else black at 0.24 pt; each text in its type's colour."""
     H = page.rect.height
     n = 0
     path = state.PEN_PATH
@@ -293,7 +294,7 @@ def _draw_family(page, place, curves, texts):
             lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
-            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)))
+            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)), color=getattr(t, "colour", None) or (0, 0, 0))
         n += 1
     return n
 

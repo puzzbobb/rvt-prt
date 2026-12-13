@@ -57,6 +57,7 @@ class TextItem:
     nominal_pt: float | None = None  # its text type's size (Font.m_size) in points, where known: lines are spaced by it
     width_factor: float = 1.0  # its text type's Width Factor (width_factors): its text squeezed to it
     parts: list = field(default_factory=list)  # a label's [LabelPart]: its parameters, in order
+    type_id: int | None = None  # its text type (TextNoteData m_attrId)
 
 
 @dataclass
@@ -292,8 +293,9 @@ def _text_item(o, height=None):
     f = o.fields
     bx, by = (list(f.get("m_baseVec") or (1.0, 0.0)) + [0.0])[:2]
     n = math.hypot(bx, by)
+    from ..core import objgraph
     return TextItem(tuple(f["m_orig"]), f["m_height"], f["m_lineWidth"], f["m_flags"] & 0xFFFF,
-                    base=(bx / n, by / n) if n > 1e-9 else (1.0, 0.0))
+                    base=(bx / n, by / n) if n > 1e-9 else (1.0, 0.0), type_id=objgraph.ref(f.get("m_attrId")))
 
 
 # A label's printed size, in points, over its text type's size (Font.m_size): Revit's size is not
@@ -327,6 +329,40 @@ def width_factors(path):
                         if isinstance(w, float) and 0.01 <= w <= 100 and w != 1.0:
                             out[eid] = w
                 break
+    return out
+
+
+def type_colour(fields, style_colour, type_id):
+    """The colour (r, g, b) 0..1 a text or label type prints its text in, None for black: the type's
+    own category (m_lineAndTextAttr.m_categoryId, a CategoryElem) holds its graphics style
+    (m_gstyleIds), whose GStyle m_color is the type's Color. `fields` gives a record's first
+    object's fields by id, `style_colour` a graphics style's colour (pens.style_colours). Revit's
+    PDFs of a 39-sheet MEP model print level heads' labels 0xC0C0C0, a schematic's circuit numbers
+    0x808080 and key plan notes red, their types' styles' colours; a white type's notes print black
+    there (54 texts on its sheets), as white prints on paper."""
+    from ..core import objgraph
+    attr = fields(type_id).get("m_lineAndTextAttr") or {}
+    cat = objgraph.ref(attr.get("m_categoryId"))
+    styles = fields(cat).get("m_gstyleIds") if cat is not None else None
+    rgb = style_colour(objgraph.ref(styles[0])) if styles else None
+    return rgb if rgb and any(rgb) and not all(c == 1.0 for c in rgb) else None
+
+
+@functools.cache
+def type_colours(path):
+    """{text or label type id: (r, g, b)} of the project's TextNoteAttributes and
+    TagNoteAttributes that print other than black (type_colour)."""
+    from ..core import objgraph
+    from ..model import pens
+    recs = {eid: g.objects[0].fields for eid, g in objgraph.elements(path, ("TextNoteAttributes", "TagNoteAttributes", "CategoryElem"))}
+    styles = pens.style_colours(path)
+    fields = lambda eid: recs.get(eid) or {}  # noqa: E731
+    out = {}
+    for eid, f in recs.items():
+        if "m_lineAndTextAttr" in f:
+            rgb = type_colour(fields, styles.get, eid)
+            if rgb:
+                out[eid] = rgb
     return out
 
 

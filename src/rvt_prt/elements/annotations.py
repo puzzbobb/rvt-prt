@@ -7,7 +7,8 @@ half-points, which can be stale: the type's size is what prints); m_leaders -> L
 m_elbow, m_anchor). Its text type (TextNoteAttributes) holds the Width Factor, the built-in
 parameter TEXT_WIDTH_SCALE (-1006327) in its ParamValueSetDouble, 1 where it is unset: Revit's
 print sets the type's text squeezed to it (a 2.5 mm Verdana type of 0.8 prints its notes with the
-text matrix 8 0 0 10, 10 pt type 0.8 as wide, in a 156 MB MEP model's plans).
+text matrix 8 0 0 10, 10 pt type 0.8 as wide, in a 156 MB MEP model's plans), and its Color, by
+its graphics style (titleblock.type_colour).
 IndependentTag: m_ownerDBViewId, m_symbolId (the tag type), TagOrientationCell.m_headLocation,
 TagReferenceWithLeader (m_referenceIdKey: the tagged element; m_isLeaderEnabled; m_elbowOffset and
 m_endOffset from the head). Revit 2022 to 2024 write TaggedElem (m_taggedId) in its place (2022's
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 
 RTF = b"{\\rtf"
 CAP_HEIGHT = 0.716  # Arial's cap height per em: Revit's text size is the cap height
-MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics")
+MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens")
 
 
 def _disk(name, fn):
@@ -52,6 +53,7 @@ class TextNote:
     family: str = "Arial"  # RTF \\fonttbl
     lines: list | None = None  # [(text, bold, italic, indent twips)] per RTF paragraph
     width_factor: float = 1.0  # its text type's Width Factor: the text's width, x its font's
+    colour: tuple | None = None  # its text type's Color (titleblock.type_colour), None for black
 
     def anchor(self):
         """(horizontal, vertical) anchor of m_orig on the text box, from m_flags as measured on
@@ -98,6 +100,7 @@ def _text_notes(rf, path):
     from . import titleblock as _tb
     fonts = TYPE_FONTS(rf, path)
     widths = _tb.width_factors(path)
+    colours = _tb.type_colours(path)
     out = []
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields
@@ -118,6 +121,7 @@ def _text_notes(rf, path):
         note.family = _tb.rtf_family(rtf)
         note.lines, _ = _tb.rtf_lines(rtf)
         note.width_factor = widths.get(objgraph.ref(f.get("m_attrId")), 1.0)
+        note.colour = colours.get(objgraph.ref(f.get("m_attrId")))
         note.leaders = []
         for ptr in f.get("m_leaders", []):
             k = g.target(0, ptr)

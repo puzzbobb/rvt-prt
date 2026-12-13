@@ -46,6 +46,7 @@ class FamilyText:
     boxed: bool = False  # the note type shows a border (TextElementAttributes.m_textBoxVisibility)
     param: int | None = None  # a label's parameter (TagNote m_paramDataFormattingArr m_paramId); None for a text note
     element_id: int | None = None  # its element in the family document (visibility looks it up)
+    colour: tuple | None = None  # its type's Color (titleblock.type_colour), None for black
 
 
 @dataclass
@@ -386,7 +387,7 @@ sheet_annotations = _disk("sheet_annotations", lambda path: _sheet_annotations(p
 
 def family_texts(path, family_id, standalone=True):
     """The TextNote / TagNote elements of a family document: m_orig, m_upVec, m_baseVec, the
-    RTF (RtfData), m_flags, and the note type's (m_attrId) m_textBoxVisibility."""
+    RTF (RtfData), m_flags, and the note type's (m_attrId) m_textBoxVisibility and Color."""
     from . import titleblock
     d = documents(path, standalone=standalone).get(family_id)
     if d is None:
@@ -408,8 +409,29 @@ def family_texts(path, family_id, standalone=True):
         param = next((d["m_paramId"]["m_id"]["m_id64"] for d in f.get("m_paramDataFormattingArr", [])
                       if isinstance(d, dict) and "m_paramId" in d), None)
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
-                              titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i))
+                              titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
+                              _type_colour(path, recs, objgraph.ref(f.get("m_attrId")))))
     return out
+
+
+def _type_colour(path, recs, type_id):
+    """A text or label type's colour (titleblock.type_colour), None for black: a project's type
+    (an instance's variant's labels take one: a 39-sheet MEP model's level heads) by the project's
+    categories and styles, which the records leave out; a family document's by its own."""
+    from . import titleblock
+    if type_id in recs.project:
+        return titleblock.type_colours(path).get(type_id)
+    return titleblock.type_colour(recs.fields, lambda s: _style_colour(recs, s), type_id)
+
+
+def _style_colour(recs, style_id):
+    """A graphics style's (GStyleElem's GStyle) m_color, 0xBBGGRR, as (r, g, b) 0..1; None where unread."""
+    g = recs.graph(style_id) if style_id is not None else None
+    style = next((o.fields for o in g.objects if o.name == "GStyle"), None) if g is not None else None
+    c = style.get("m_color") if style else None
+    if not isinstance(c, int) or not 0 <= c <= 0xFFFFFF:
+        return None
+    return ((c & 0xFF) / 255, ((c >> 8) & 0xFF) / 255, ((c >> 16) & 0xFF) / 255)
 
 
 IS_VISIBLE = -1006205  # an element's "Visible" in its family document (ParamValueSetInt)
@@ -581,7 +603,7 @@ def _sheet_annotations(path):
         vis, values = vis_of[fam], instance_values(recs, iid)
         # the type variant's text notes (what the instance's values make of the family's, shown
         # or not, filled in), and the family document's others (labels, and notes it shows)
-        variant = _variant_texts(recs, iid)
+        variant = _variant_texts(path, recs, iid)
         seen = {ln[0] for t in variant for ln in t.lines}
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
                            if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
@@ -737,7 +759,7 @@ def _nested(path, docs, recs, owner, m, fam, vis, values, vis_of):
     return out
 
 
-def _variant_texts(recs, iid):
+def _variant_texts(path, recs, iid):
     """The text notes of an instance's own type variant (InstanceInfo.m_symbolId: its
     TextNoteData and RtfData), which hold what an instance's parameters make of a family's text: a
     label whose text each instance sets. The family document has no element for them."""
@@ -754,7 +776,7 @@ def _variant_texts(recs, iid):
             continue
         bx, by = t.base
         out.append(FamilyText((*t.origin[:2], 0.0), (-by, bx, 0.0), (bx, by, 0.0), t.lines, t.size_pt, t.family,
-                              t.flags, None))
+                              t.flags, None, colour=_type_colour(path, recs, t.type_id)))
     return out
 
 
