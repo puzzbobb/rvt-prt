@@ -115,15 +115,40 @@ def file_for(font):
     family, bold, italic = spec(font)
     if family == BUILTIN_CJK:
         return _builtin_file("cjk")
+    path, used = _find(family, bold, italic)
+    if used is None:
+        SUBSTITUTED.setdefault(family, HELVETICA)
+    elif used.lower() != family.lower():
+        SUBSTITUTED.setdefault(family, used)
+    return path
+
+
+HELVETICA = "the built-in Helvetica"
+
+
+def _find(family, bold, italic):
+    """(the font file to draw the family's face with, the family that file is of: its own, its
+    substitute's or Arial's), or (None, None) for the built-in Helvetica."""
     reg = registry()
     for fam in (family, *SUBSTITUTES.get(family.lower(), ()), "Arial", *SUBSTITUTES["arial"]):
         for key in ((fam.lower(), bold, italic), (fam.lower(), bold, False), (fam.lower(), False, False)):
             if key in reg:
-                if fam.lower() != family.lower():
-                    SUBSTITUTED.setdefault(family, fam)
-                return reg[key]
-    SUBSTITUTED.setdefault(family, "the built-in Helvetica")
-    return None
+                return reg[key], fam
+    return None, None
+
+
+def check(families):
+    """[(family, its font file, None)] for each of `families` a file is found for, else
+    [(family, None, the font drawn in its place)], as file_for would draw its regular face; nothing
+    is recorded for warn_substituted."""
+    out = []
+    for family in families:
+        path, used = _find(family, False, False)
+        if used is not None and used.lower() == family.lower():
+            out.append((family, path, None))
+        else:
+            out.append((family, None, used or HELVETICA))
+    return out
 
 
 SUBSTITUTED = {}  # {family named in the file: the font drawn in its place} (file_for), this print's

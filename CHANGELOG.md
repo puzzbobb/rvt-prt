@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `RevitModel.fonts()`: the font families a model's texts name, each with the font file it is
+  drawn with, or the font drawn in its place where none is found.
 - The browser version shows a progress bar while printing, "Sheet X of N", above Details.
   Printing without separate processes (the browser, Windows) shows the sheets drawn, as Linux and
   macOS prints already did.

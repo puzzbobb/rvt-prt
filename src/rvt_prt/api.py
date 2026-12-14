@@ -119,6 +119,13 @@ class RevitModel:
         self._sheets: list[layout.Sheet] | None = None
         self._params: dict[str, dict[str, str]] | None = None
 
+    def fonts(self) -> list[tuple[str, str | None, str | None]]:
+        """The font families the model's texts name, each with the font file it is drawn with, or,
+        where none is found, None and the font drawn in its place: [(family, file, substitute)]."""
+        from .elements import annotations
+        from .model import fonts
+        return fonts.check(annotations.font_families(self.rf, self.path))
+
     @property
     def sheets(self) -> list[layout.Sheet]:
         """Discovered printable sheets in the model."""

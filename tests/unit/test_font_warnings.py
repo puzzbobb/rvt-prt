@@ -26,3 +26,16 @@ def test_with_no_font_at_all_the_built_in_helvetica_is_named(monkeypatch, capsys
     assert fonts.file_for(("Arial", False, False)) is None
     fonts.warn_substituted()
     assert "font Arial not found; its text is drawn in the built-in Helvetica" in capsys.readouterr().err
+
+
+def test_check_lists_each_family_found_or_what_stands_for_it(monkeypatch):
+    monkeypatch.setattr(fonts, "registry", lambda: {("arial", False, False): "/f/arial.ttf",
+                                                    ("trebuchet ms", True, False): "/f/trebucbd.ttf"})
+    fonts.SUBSTITUTED.clear()
+    assert fonts.check(["Arial", "Trebuchet MS", "Myriad Set Medium"]) == [
+        ("Arial", "/f/arial.ttf", None),
+        ("Trebuchet MS", None, "Arial"),  # only its bold: its regular text is drawn in Arial
+        ("Myriad Set Medium", None, "Arial")]
+    assert fonts.SUBSTITUTED == {}  # a check is not warned of
+    monkeypatch.setattr(fonts, "registry", lambda: {})
+    assert fonts.check(["Arial"]) == [("Arial", None, "the built-in Helvetica")]
