@@ -30,6 +30,8 @@ All notable changes are listed here. The format follows
   wide, everything on it out of place.
 - A tab in a title block's text moves on to its text type's Tab Size: a numbered list's items
   start in a column after their numbers, as on Revit's prints, where the tab printed as nothing.
+- Title block text in fonts other than Trebuchet MS is spaced as Revit spaces it, by its box: a
+  cover's 13-line disclaimer in Arial Narrow no longer runs off the foot of the page.
 - A view's filled regions, detail lines and detail and annotation families are drawn in the
   view's draw order (Bring to Front, Send to Back), and a family's masking regions hide what lies
   under it: a schematic's cables stop at the symbols they run through, as on Revit's prints.

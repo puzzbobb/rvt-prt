@@ -147,3 +147,23 @@ def test_a_list_items_text_starts_at_its_types_tab_stop():
     assert len(spans) == 5 and min(x for x, _y, _t in spans[-1:]) == pytest.approx(50, abs=0.01)  # wrapped to the left
     assert not any("\t" in t or "\x00" in t for _x, _y, t in spans)
 
+
+def test_a_fixed_texts_lines_are_spaced_by_its_box_outside_the_measured_families():
+    def pitch(family, box):
+        doc = pdf.new_document()
+        page = doc.new_page(width=600, height=400)
+        draw_text_block(page, (50 / 864, 300 / 864), 0, 0x240, [("One", False, False), ("Two", False, False)], 10.0,
+                        family, nominal=7.087, box_height=box)
+        ys = [y for _x, y, _t in _origins(page)]
+        return ys[1] - ys[0]
+    assert pitch("Arial Narrow", 23.64) == pytest.approx(11.82, abs=0.01)  # Revit's 11.81 apart
+    assert pitch("Trebuchet MS", 23.64) == pytest.approx(1.763 * 7.087, abs=0.01)  # its measured rule
+    assert pitch("Arial Narrow", 60.0) == pytest.approx(1.763 * 7.087, abs=0.01)  # a box not of its lines
+
+
+def test_a_labels_lines_are_spaced_by_the_whole_lines_its_box_holds():
+    from rvt_prt.render.text import box_pitch
+    assert box_pitch(90.77, None, 24.98) == pytest.approx(22.69, abs=0.01)  # four lines
+    assert box_pitch(22.68, None, 24.98) == pytest.approx(22.68)
+    assert box_pitch(153.55, 13, 12.49) == pytest.approx(11.81, abs=0.01)
+    assert box_pitch(40.0, 1, 12.49) == 12.49  # a box not of its lines

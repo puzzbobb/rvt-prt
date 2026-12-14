@@ -141,6 +141,24 @@ TB_ASCENT, TB_DESCENT = 0.905, 0.212
 TB_BASELINE = 0.985
 
 
+# Families whose title-block lines TB_PITCH_NOMINAL spaces, as measured: Revit's Trebuchet MS lines
+# lie 15.84 pt apart where their boxes give 15.75 (Snowdon's M001). Other families take their box's
+# line height (box_pitch): a 39-sheet MEP model's Arial Narrow at 2.5 mm prints 11.81 pt apart and
+# its boxes give 11.81 to 11.82, at 5 mm 22.69 and 22.68, where the rule gave 12.49 and 24.98.
+BOX_PITCH_RULED = {"trebuchet ms"}
+
+
+def box_pitch(box_pt, n, pitch):
+    """A text's line pitch: its box's height over its `n` printed lines, Revit's box being sized to
+    them; a label's (`n` None), whose value differs from sheet to sheet, over the lines `pitch`
+    fits in its box (90.77 pt: four of 22.69). `pitch` where that is not near it (lines wrapped
+    otherwise than Revit's)."""
+    if n is None:
+        n = max(1, round(box_pt / pitch))
+    got = box_pt / n if n else 0.0
+    return got if 0.8 * pitch <= got <= 1.2 * pitch else pitch
+
+
 def tab_stop(x, tab):
     """The first multiple of `tab` past `x` (points from the box's left): where a tab moves to."""
     return (math.floor(x / tab + 1e-9) + 1) * tab
@@ -163,7 +181,7 @@ def tb_font(bold, italic, family="Trebuchet MS"):
 
 
 def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuchet MS", base=(1.0, 0.0), nominal=None,
-                    width_factor=1.0, tab=None):
+                    width_factor=1.0, tab=None, box_height=None, label=False):
     """Lines hung from a TextData anchor (m_flags: 0x40/0x80/0x100 left/centre/right,
     0x200/0x400/0x800 top/middle/bottom), each aligned like the anchor. A line may carry its runs
     of mixed style (titleblock.rtf_lines), drawn each in its own font where the line is not
@@ -171,7 +189,9 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     as if it ran left to right, then turned about its anchor. `nominal`: the text type's size in
     points, which spaces the lines (TB_PITCH_NOMINAL). `width_factor`: the text type's, which every
     width and the text itself are squeezed by. `tab`: the text type's Tab Size in points, where a
-    left-aligned line's tab moves on to (tab_stop); elsewhere a tab is a space."""
+    left-aligned line's tab moves on to (tab_stop); elsewhere a tab is a space. `box_height`: a
+    text's box in points, which Revit sizes to its printed lines, or a `label`'s to the lines its
+    family's sample value took (box_pitch)."""
     wf = width_factor
     H = page.rect.height
     width = width_ft * PT
@@ -202,6 +222,8 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
                             pre if k == 0 else [], lead if k == 0 else 0.0))
     lines = wrapped
+    if box_height and family.lower() not in BOX_PITCH_RULED:
+        pitch = box_pitch(box_height, None if label else len(lines), pitch)
     height = len(lines) * pitch
     x, y = origin[0] * PT, H - origin[1] * PT
     left = x - {"left": 0, "centre": width / 2, "right": width}[h]

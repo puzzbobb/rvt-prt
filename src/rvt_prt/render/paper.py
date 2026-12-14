@@ -41,7 +41,7 @@ def draw_titleblock(page, tb, sheet, project):
     for t in tb.texts:
         tab = getattr(t, "tab", None)
         draw_text_block(page, t.origin, t.width, t.flags, t.lines, t.size_pt, t.family, base=t.base, nominal=t.nominal_pt,
-                        width_factor=t.width_factor, tab=tab * PT if tab else None)
+                        width_factor=t.width_factor, tab=tab * PT if tab else None, box_height=t.height * PT)
     from ..elements.titleblock import label_lines
     for l in tb.labels:
         parts = getattr(l, "parts", None)
@@ -49,7 +49,7 @@ def draw_titleblock(page, tb, sheet, project):
             [v for v in [label_value(l.param, sheet, project)] if v]
         if lines:
             draw_text_block(page, l.origin, l.width, l.flags, [(v, l.bold, l.italic) for v in lines], l.size_pt, l.family,
-                            base=l.base, nominal=l.nominal_pt, width_factor=l.width_factor)
+                            base=l.base, nominal=l.nominal_pt, width_factor=l.width_factor, box_height=l.height * PT, label=True)
 
 
 _IMAGE_CACHE = {}  # id(bytes) -> (compact bytes); xrefs per document in _XREFS
