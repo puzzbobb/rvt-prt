@@ -91,6 +91,7 @@ class Records(dict):
         self.update(self.project)
         self._graphs = {}
         self._classes = {}
+        self._of = {}  # {(classes, id(ids)): (ids, result)}: of() once per document and classes
 
     def cls(self, eid):
         c = self._classes.get(eid, False)
@@ -112,8 +113,17 @@ class Records(dict):
         return g.objects[0].fields if g is not None else {}
 
     def of(self, classes, ids=None):
-        """The ids (of `ids`, or every record) whose class is one of `classes`, ascending."""
-        return [i for i in sorted(self if ids is None else ids) if self.cls(i) in classes]
+        """The ids (of `ids`, or every record) whose class is one of `classes`, ascending.
+
+        Kept per `ids` object: each placed instance asks of its family document's members again
+        (5.9 million class lookups for a 39-sheet MEP model's first print)."""
+        key = (classes, id(ids))
+        held = self._of.get(key)
+        if held is not None and held[0] is ids:
+            return held[1]
+        out = tuple(i for i in sorted(self if ids is None else ids) if self.cls(i) in classes)
+        self._of[key] = (ids, out)
+        return out
 
 
 def records(path):
