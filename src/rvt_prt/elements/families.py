@@ -402,13 +402,22 @@ def _instance_transforms(path):
     folded into which variant the instance uses and are not applied again."""
     import numpy as np
     from ..core import objgraph
-    bodies = dict(objgraph.channel_bodies(path, 102))  # its own: channel_bodies' is shared
-    for doc in objgraph.embedded_bodies(path, 102).values():
-        bodies.update(doc)
+    # the symbols and instances sorted out of every record once: each elements() over all of them
+    # read every record's class again (2.1 million in the browser version's first print of Snowdon
+    # HVAC and its six links, 24 s of it)
+    dec = objgraph.decoder(path)
+    symbols, instances = {}, {}
+    for bodies in (objgraph.channel_bodies(path, 102), *objgraph.embedded_bodies(path, 102).values()):
+        for eid, body in bodies.items():
+            c = objgraph.class_name(dec, body)
+            if c == "FamilyInstance":
+                instances[eid] = body
+            elif c == "FamilySymbol":
+                symbols[eid] = body
     mirrored = {eid: bool(g.objects[0].fields.get("m_mirrored"))
-                for eid, g in objgraph.elements(path, ("FamilySymbol",), bodies)}
+                for eid, g in objgraph.elements(path, ("FamilySymbol",), symbols)}
     out = {}
-    for eid, g in objgraph.elements(path, ("FamilyInstance",), bodies):
+    for eid, g in objgraph.elements(path, ("FamilyInstance",), instances):
         info = next((o for o in g.objects if o.name == "InstanceInfo" and "m_Trf" in o.fields), None)
         if info is None:
             continue
