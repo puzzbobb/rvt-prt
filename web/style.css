@@ -116,3 +116,13 @@ pre {
 }
 summary { cursor: pointer; color: var(--muted); }
 footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+
+.font-list { list-style: none; padding: 0; margin: .5rem 0; }
+.font-list li { padding: .15rem 0; }
+.font-list .mark {
+  display: inline-block; min-width: 4.5em; margin-right: .6em; padding: 0 .4em; border-radius: .6em;
+  font-size: .8rem; font-weight: 600; text-align: center; border: 1px solid currentColor;
+}
+.font-list .found .mark { color: var(--accent); }
+.font-list .missing .mark, .font-list .missing .why { color: var(--error); }
+.font-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: 0; }

@@ -36,5 +36,10 @@ and open <http://localhost:8000>. A page opened from `file://` cannot start its 
 - **Memory.** A tab has at most 4 GB, and the browser does not say how much is free; past
   `models_gb` in `manifest.json` (1.5 GB by default) sheets are drawn in groups by the models
   they show.
-- **Fonts.** Only fonts staged with `--fonts` or dropped onto the page are found; otherwise free
-  look-alikes are used. Stage only fonts whose licences allow giving them to every visitor.
+- **Fonts.** A page cannot look through the computer's font folders. Fonts staged with `--fonts`
+  or dropped onto the page are found; in Chrome and Edge (Local Font Access), "Use this
+  computer's fonts" reads the families the model names from the installed fonts, once the
+  visitor allows it, and without asking again after that. The Fonts list shows each family the
+  chosen model names as found (with the page, dropped, or from this computer) or missing, with
+  what its text is drawn in instead. Stage only fonts whose licences allow giving them to every
+  visitor.

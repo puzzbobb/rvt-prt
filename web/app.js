@@ -11,7 +11,15 @@ const state = {
   ready: false,
   busy: false,
   download: null, // object URL of the last result
+  fontCheck: [], // bridge.fonts() of the host: [{family, source, substitute}]
+  afterFonts: null, // the status shown once the fonts are checked
+  computerGranted: false, // the page may read this computer's fonts without asking
+  triedComputer: new Set(), // families looked for among this computer's fonts
+  notOnComputer: [], // of those, the ones it does not have
 };
+
+// Chrome and Edge let a page read the installed fonts' files (Local Font Access), once allowed
+const COMPUTER_FONTS = "queryLocalFonts" in window;
 
 let worker;
 let timer;
@@ -44,11 +52,22 @@ function onMessage(msg) {
       if (state.models.size) sendFiles();
       else done("Ready. Drop a model to begin.");
       break;
-    case "models":
+    case "models": {
       state.analysis = msg.models;
       chooseHost();
-      done((state.stopped ? "Stopped. " : "") + (state.analysis.length ? "Choose the sheets to print." : "Drop a .rvt file to begin."));
+      const text = (state.stopped ? "Stopped. " : "") + (state.analysis.length ? "Choose the sheets to print." : "Drop a .rvt file to begin.");
       render();
+      if (state.host) checkFonts(text);
+      else done(text);
+      break;
+    }
+    case "fonts":
+      if (msg.host === state.host) {
+        state.fontCheck = msg.fonts;
+        renderFonts();
+      }
+      done(state.afterFonts ?? "Choose the sheets to print.");
+      if (msg.host === state.host && state.computerGranted) useComputerFonts(false);
       break;
     case "result":
       showResult(msg);
@@ -185,6 +204,7 @@ function render() {
         state.hostChosen = true;
         state.selected = new Set(m.sheets.map((s) => s.number));
         render();
+        checkFonts("Choose the sheets to print.");
       };
       label.append(radio, ` ${m.name} `, muted(`${plural(m.sheets.length, "sheet")}`));
       li.append(label);
@@ -238,6 +258,82 @@ function renderSheets(host) {
     rows.append(tr);
   }
   updateButtons();
+}
+
+// --- fonts ------------------------------------------------------------------------------------
+
+function checkFonts(then) {
+  state.afterFonts = then;
+  state.fontCheck = [];
+  renderFonts();
+  work("Checking the model's fonts…");
+  worker.postMessage({ type: "fonts", host: state.host });
+}
+
+const SOURCES = { computer: "from this computer", dropped: "dropped here", page: "served with this page" };
+
+// The host's fonts, each found (and where from) or missing (and what is drawn instead).
+function renderFonts() {
+  const check = state.fontCheck;
+  const missing = check.filter((f) => !f.source);
+  $("fonts").hidden = !check.length;
+  $("font-count").textContent = check.length ? `${check.length - missing.length} of ${check.length} found` : "";
+  const list = $("font-list");
+  list.replaceChildren();
+  for (const f of check) {
+    const li = document.createElement("li");
+    li.className = f.source ? "found" : "missing";
+    const mark = Object.assign(document.createElement("span"), { className: "mark", textContent: f.source ? "Found" : "Missing" });
+    const why = f.source
+      ? muted(SOURCES[f.source] ?? f.source)
+      : Object.assign(document.createElement("span"), { className: "why", textContent: `drawn in ${f.substitute}, so its widths and line breaks can differ from Revit's` });
+    li.append(mark, `${f.family} `, why);
+    list.append(li);
+  }
+  $("computer-fonts").hidden = !(COMPUTER_FONTS && missing.some((f) => !state.triedComputer.has(f.family.toLowerCase())));
+  const absent = state.notOnComputer.filter((family) => missing.some((f) => f.family === family));
+  $("font-note").textContent = !missing.length
+    ? ""
+    : absent.length
+      ? `Not installed on this computer: ${absent.join(", ")}. Drop their font files (.ttf, .otf) here.`
+      : COMPUTER_FONTS
+        ? "Read the missing fonts from this computer's installed fonts, or drop their files (.ttf, .otf) here."
+        : "Drop the missing fonts' files (.ttf, .otf) here. In Chrome or Edge, this page can also read them from this computer's installed fonts.";
+}
+
+// Read the host's missing families from this computer's installed fonts (asking leave the first
+// time) and hand their files to the worker, which checks the fonts again. `asked`: from the button.
+async function useComputerFonts(asked) {
+  const missing = state.fontCheck.filter((f) => !f.source && !state.triedComputer.has(f.family.toLowerCase()));
+  if (!COMPUTER_FONTS || !missing.length) return;
+  let faces;
+  try {
+    faces = await window.queryLocalFonts();
+  } catch (err) {
+    if (asked) $("font-note").textContent = `This computer's fonts could not be read: ${err.message || err}.`;
+    return;
+  }
+  state.computerGranted = true;
+  const want = new Set(missing.map((f) => f.family.toLowerCase()));
+  for (const family of want) state.triedComputer.add(family);
+  // a face of the family (its bold, its italic) by family name; a family named with its weight
+  // (Myriad Set Medium) by the face's full name
+  const chosen = faces.filter((f) => want.has(f.family.toLowerCase()) || want.has(f.fullName.toLowerCase()));
+  const found = new Set(chosen.flatMap((f) => [f.family.toLowerCase(), f.fullName.toLowerCase()]));
+  state.notOnComputer = [...state.notOnComputer, ...missing.map((f) => f.family).filter((family) => !found.has(family.toLowerCase()))];
+  if (!chosen.length) {
+    renderFonts();
+    return;
+  }
+  const files = await Promise.all(chosen.map(async (face) => {
+    const blob = await face.blob();
+    const tag = String.fromCharCode(...new Uint8Array(await blob.slice(0, 4).arrayBuffer()));
+    const ext = tag === "ttcf" ? "ttc" : tag === "OTTO" ? "otf" : "ttf";
+    return new File([blob], `${face.postscriptName}.${ext}`);
+  }));
+  state.afterFonts = $("status").textContent;
+  work("Loading this computer's fonts…");
+  worker.postMessage({ type: "computerFonts", files, host: state.host });
 }
 
 function visibleNumbers() {
@@ -331,7 +427,25 @@ $("stop").onclick = () => {
   $("sheet-progress").hidden = true;
   $("log").textContent = "";
   log("Stopped.");
-  startWorker();
+  $("computer-fonts").onclick = () => useComputerFonts(true);
+
+if (COMPUTER_FONTS) {
+  // allowed before: the missing fonts are read from this computer without a click
+  navigator.permissions?.query({ name: "local-fonts" })
+    .then((status) => { state.computerGranted = status.state === "granted"; })
+    .catch(() => {});
+}
+
+startWorker();
 };
+
+$("computer-fonts").onclick = () => useComputerFonts(true);
+
+if (COMPUTER_FONTS) {
+  // allowed before: the missing fonts are read from this computer without a click
+  navigator.permissions?.query({ name: "local-fonts" })
+    .then((status) => { state.computerGranted = status.state === "granted"; })
+    .catch(() => {});
+}
 
 startWorker();

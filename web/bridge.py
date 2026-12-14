@@ -1,5 +1,7 @@
-"""The page's Python side, run by worker.js in Pyodide: the dropped models are mounted at /models,
-fonts at /fonts; caches go to /cache (kept while the page is open), prints to /out."""
+"""The page's Python side, run by worker.js in Pyodide: the dropped models are mounted at /models;
+fonts are at /fonts (served with the page), /fonts/dropped (dropped on it) and /fonts/computer
+(read from this computer's installed fonts, in browsers that let a page do so); caches go to
+/cache (kept while the page is open), prints to /out."""
 import functools
 import json
 import pathlib
@@ -12,6 +14,7 @@ from rvt_prt.geometry import links
 
 MODELS = pathlib.Path("/models")
 OUT = pathlib.Path("/out")
+FONTS = pathlib.Path("/fonts")
 
 
 def analyze(each=None):
@@ -43,6 +46,20 @@ def fonts_changed():
     for value in vars(fonts).values():
         if isinstance(value, functools._lru_cache_wrapper):
             value.cache_clear()
+
+
+def fonts(host):
+    """JSON [{family, source, substitute}] of the font families the model `host` names: source
+    "computer", "dropped" or "page" where a file of the family is found, else None, with the
+    font its text is drawn in instead."""
+    out = []
+    for family, path, substitute in RevitModel(MODELS / host).fonts():
+        source = None
+        if path is not None:
+            parent = pathlib.Path(path).parent
+            source = {FONTS / "computer": "computer", FONTS / "dropped": "dropped"}.get(parent, "page")
+        out.append({"family": family, "source": source, "substitute": substitute})
+    return json.dumps(out)
 
 
 def render(host, numbers, fmt):

@@ -1,5 +1,5 @@
-// Runs rvt-prt in Pyodide, off the page's thread. Messages in: init, files, print; out: status,
-// step, log, ready, models, result, error. The dropped files never leave this computer.
+// Runs rvt-prt in Pyodide, off the page's thread. Messages in: init, files, fonts, computerFonts,
+// print; out: status, step, log, ready, models, fonts, result, error. The dropped files never leave this computer.
 const here = (path) => new URL(path, self.location).href;
 const post = (type, data = {}, transfer = []) => self.postMessage({ type, ...data }, transfer);
 // the wheels keep their names from one build of the site to the next (rvt_prt-0.2.0-...): asked
@@ -96,7 +96,7 @@ async function init() {
     py.FS.unlink("/tmp/wheels/" + wheel);
   }
   countReads();
-  for (const dir of ["/models", "/fonts", "/cache", "/out"]) py.FS.mkdirTree(dir);
+  for (const dir of ["/models", "/fonts/dropped", "/fonts/computer", "/cache", "/out"]) py.FS.mkdirTree(dir);
   for (const font of manifest.fonts ?? []) {
     const data = new Uint8Array(await (await fetch(here("fonts/" + font))).arrayBuffer());
     py.FS.writeFile("/fonts/" + font, data);
@@ -116,7 +116,7 @@ async function files({ models, fonts }) {
   py.FS.mount(py.FS.filesystems.WORKERFS, { files: models }, "/models");
   mounted = true;
   for (const font of fonts) {
-    py.FS.writeFile("/fonts/" + font.name, new Uint8Array(await font.arrayBuffer()));
+    py.FS.writeFile("/fonts/dropped/" + font.name, new Uint8Array(await font.arrayBuffer()));
   }
   if (fonts.length) bridge.fonts_changed();
   const count = models.length;
@@ -138,7 +138,21 @@ async function print({ host, sheets, format }) {
   post("result", { name: result.name, data, seconds: (performance.now() - started) / 1000 }, [data.buffer]);
 }
 
-const handlers = { init, files, print };
+// The font families the model `host` names, each found (and where) or missing.
+async function fonts({ host }) {
+  post("fonts", { host, fonts: JSON.parse(bridge.fonts(host)) });
+}
+
+// Font files the page read from this computer's installed fonts ([File]), then `host`'s fonts again.
+async function computerFonts({ files, host }) {
+  for (const font of files) {
+    py.FS.writeFile("/fonts/computer/" + font.name, new Uint8Array(await font.arrayBuffer()));
+  }
+  bridge.fonts_changed();
+  if (host) await fonts({ host });
+}
+
+const handlers = { init, files, fonts, computerFonts, print };
 let queue = Promise.resolve();
 self.onmessage = (event) => {
   queue = queue

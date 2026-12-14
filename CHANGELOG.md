@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- The browser version lists the fonts the chosen model names, each found (served with the page,
+  dropped, or from this computer) or missing, with the font its text is drawn in instead. In
+  Chrome and Edge, "Use this computer's fonts" reads the missing ones from the installed fonts,
+  once allowed (Local Font Access); other browsers take the font files dropped on the page.
 - `RevitModel.fonts()`: the font families a model's texts name, each with the font file it is
   drawn with, or the font drawn in its place where none is found.
 - The browser version shows a progress bar while printing, "Sheet X of N", above Details.
