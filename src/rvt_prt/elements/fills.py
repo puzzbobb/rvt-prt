@@ -60,6 +60,9 @@ def read(rf, path):
     grids = patterns.by_id(rf, path)
     model = {eid: any(o.fields.get("m_fpTarget") == 1 for o in g.objects if o.name == "FillPattern")
              for eid, g in objgraph.elements(path, ("FillPatternElem",))}
+    by_sketch = {}  # {sketch id: [its curves]}: scanning every curve for each region was 4.6 s of a 39-sheet MEP model's
+    for c, (_s, k) in info.items():
+        by_sketch.setdefault(k, []).append(c)
     out = []
     for eid, g in objgraph.elements(path, ("FilledRegion",)):
         f = g.objects[0].fields
@@ -69,6 +72,6 @@ def read(rf, path):
             cat = objgraph.ref((types.get(type_id, {}).get("m_lineAndTextAttr") or {}).get("m_categoryId"))
             colour = colours.get(projection.get(cat), (0.0, 0.0, 0.0))
             pattern = objgraph.ref(types.get(type_id, {}).get("m_fillPatternElemId"))
-        out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, [c for c, (_s, k) in info.items() if k == sketch],
+        out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, by_sketch.get(sketch, []),
                           grids.get(pattern, (None, None))[1], model.get(pattern, False)))
     return out
