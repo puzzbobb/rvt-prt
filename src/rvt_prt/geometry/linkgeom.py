@@ -702,18 +702,26 @@ class _Owned(list):
         return self
 
 
+def _section_area(segs):
+    """The area cut segments [(p, q)] close, their ends rounded to 1e-6 ft: polygonised and merged
+    (empty where none closes). The segments made lines in one call: one LineString at a time
+    (shapely.ops.polygonize) was an eighth of the time walls' joins took."""
+    import shapely
+    lines = shapely.linestrings(np.round(np.asarray(segs, dtype=float).reshape(-1, 2, 2), 6))
+    return shapely.union_all(shapely.get_parts(shapely.polygonize(lines)))
+
+
 def _joined(walls, tol=1e-3):
     """Walls' cut sections with their joins cleaned, as Revit draws joined walls in plan: the
     sections merged and each wall's segments kept only where they lie on the merged outline (a
     wall's end inside the wall it meets is dropped). [(owner, segments)]; a wall whose section
     does not close is kept as cut."""
     import shapely
-    from shapely.ops import polygonize, unary_union
     if len(walls) < 2:
         return walls
     areas = []
     for _owner, segs in walls:
-        a = unary_union(list(polygonize([tuple(map(tuple, np.round(s, 6))) for s in segs])))
+        a = _section_area(segs)
         areas.append(a if not a.is_empty else None)
     have = [i for i, a in enumerate(areas) if a is not None]
     if not have:
@@ -725,11 +733,23 @@ def _joined(walls, tol=1e-3):
             out.append((owner, segs))
             continue
         # the merged outline near this wall: it and the walls it meets
-        near = [areas[have[j]] for j in tree.query(area.buffer(tol))]
+        # (an unpredicated query meets envelopes: the outline's box grown by tol is its buffer's)
+        x0, y0, x1, y1 = area.bounds
+        near = [areas[have[j]] for j in tree.query(shapely.box(x0 - tol, y0 - tol, x1 + tol, y1 + tol))]
         edge = shapely.union_all(near).boundary.buffer(tol)
         lines = shapely.linestrings(np.asarray(segs, dtype=float))
+        # a segment wholly on the outline is itself, one beside it nothing: only those crossing
+        # its band's edge are intersected (an overlay each, against a band of round-capped
+        # corners: half of the time the joins took)
+        shapely.prepare(edge)
+        inside = shapely.contains(edge, lines)
+        cross = ~inside & shapely.intersects(edge, lines)
+        cut = iter(shapely.intersection(lines[cross], edge))
         kept = []
-        for g in shapely.intersection(lines, edge):
+        for line, whole, part_of in zip(lines, inside, cross):
+            if not (whole or part_of):
+                continue
+            g = line if whole else next(cut)
             for part in getattr(g, "geoms", [g]):
                 if part.geom_type == "LineString" and part.length > tol * 3:  # not where it crosses the outline
                     c = np.asarray(part.coords)
@@ -823,7 +843,6 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     `detail` is the view's detail level (saved graphics' detail conditions; None keeps every branch).
     A ceiling plan's lines behind the floors and roofs of `items` (or `occluder_items`) above its
     cut are hidden."""
-    from shapely.ops import polygonize, unary_union
     import os
     skip = PLAN_SKIP | set(filter(None, os.environ.get("LINK_SKIP", "").split(",")))  # env: experiments
     saved = getattr(symbols, "saved", None)
@@ -899,7 +918,7 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
                 cuts += segs
             mats_eff = mats or ("Concrete, Cast-in-Place gray" if it.cls in ("IfcWall", "IfcSlab") and it.category not in (-2000120, -2000400, -2000404) else "")
             if mats_eff and segs:
-                area = unary_union(list(polygonize([tuple(map(tuple, np.round(s, 6))) for s in segs])))
+                area = _section_area(segs)
                 if not area.is_empty:
                     regions.append((mats_eff, area))
         elif (zhi <= cut + 1e-6) if top is None else (zlo >= cut - 1e-6):
