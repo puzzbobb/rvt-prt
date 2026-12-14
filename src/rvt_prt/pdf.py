@@ -155,8 +155,12 @@ def builtin_font(name):
 
 
 def page_font_names(page):
-    """The names of the fonts the page has embedded."""
-    return {f[4] for f in page.get_fonts()}
+    """The names of the fonts the page has embedded: read from the page once, then kept with it
+    (_text_state), embed_font adding to them."""
+    st = _text_state(page)
+    if st["names"] is None:
+        st["names"] = {f[4] for f in page.get_fonts()}
+    return st["names"]
 
 
 def embed_font(page, name, path=None, buffer=None):
@@ -165,10 +169,90 @@ def embed_font(page, name, path=None, buffer=None):
         xref = page.insert_font(fontname=name, fontfile=path)
     else:
         xref = page.insert_font(fontname=name, fontbuffer=buffer)
+    st = _text_state(page)
+    st["xrefs"][name] = xref
+    if st["names"] is not None:
+        st["names"].add(name)
     try:
         _plain_text_map(page.parent, xref, pymupdf.Font(fontfile=path) if path else pymupdf.Font(fontbuffer=buffer))
     except Exception:  # noqa: BLE001 - the text is drawn the same; only what is read back of it differs
         pass
+
+
+def _text_state(page):
+    """What insert_text and the font lookups keep of a page while it is drawn: its height and crop
+    box position as a Shape reads them, its fonts' names and xrefs. Dropped when its media box is
+    set (_set_mediabox)."""
+    st = getattr(page, "_rvt_text", None)
+    if st is None:
+        st = {"names": None, "xrefs": {}, "height": page.mediabox_size.y, "x": page.cropbox_position.x,
+              "y": page.cropbox_position.y}
+        page._rvt_text = st
+    return st
+
+
+_set_mediabox_orig = pymupdf.Page.set_mediabox
+
+
+def _set_mediabox(self, rect):
+    self.__dict__.pop("_rvt_text", None)
+    return _set_mediabox_orig(self, rect)
+
+
+pymupdf.Page.set_mediabox = _set_mediabox  # type: ignore[method-assign]
+
+
+def insert_text(page, point, text, fontname="helv", fontsize=11, color=None, rotate=0, morph=None, **other):
+    """page.insert_text as PyMuPDF writes it (Shape.insert_text then commit: the same operators,
+    in a content stream of their own), for one line in a font embedded in the page, without what
+    each call cost there: a Shape reading the media box and the page's fonts scanned to find the
+    font again (36.7 s of a 39-sheet MEP model's 79 s profiled print, 22,695 lines). Anything else
+    (several lines, other options) goes to PyMuPDF's."""
+    lines = text.splitlines() if isinstance(text, str) else None
+    st = _text_state(page)
+    xref = st["xrefs"].get(fontname)
+    if other or not lines or len(lines) != 1 or xref is None:
+        return page.insert_text(point, text, fontname=fontname, fontsize=fontsize, color=color, rotate=rotate,
+                                morph=morph, **other)
+    doc = page.parent
+    info = pymupdf.CheckFontInfo(doc, xref)
+    if info is None:
+        return page.insert_text(point, text, fontname=fontname, fontsize=fontsize, color=color, rotate=rotate, morph=morph)
+    fontdict = info[1]
+    maxcode = max(ord(c) for c in text)
+    glyphs = doc.get_char_widths(xref, maxcode + 1) if maxcode > 255 else fontdict["glyphs"]
+    simple, bfname = fontdict["simple"], fontdict["name"]
+    tj = pymupdf.getTJstr(text, None if simple and bfname not in ("Symbol", "ZapfDingbats") else glyphs, simple,
+                          fontdict["ordering"])
+    fmt = pymupdf._format_g
+    height, x, y = st["height"], st["x"], st["y"]
+    point = pymupdf.Point(point)
+    if pymupdf.CheckMorph(morph):
+        m1 = pymupdf.Matrix(1, 0, 0, 1, morph[0].x + x, height - morph[0].y - y)
+        cm = fmt(pymupdf.JM_TUPLE(~m1 * morph[1] * m1)) + " cm\n"
+    else:
+        cm = ""
+    rot = rotate
+    if rot % 90 != 0:
+        raise ValueError("bad rotate value")
+    rot %= 360
+    top, left = height - point.y - y, point.x + x
+    if rot == 90:
+        left, top = height - point.y - y, -point.x - x
+        cm += "0 1 -1 0 0 0 cm\n"
+    elif rot == 270:
+        left, top = -height + point.y + y, point.x + x
+        cm += "0 -1 1 0 0 0 cm\n"
+    elif rot == 180:
+        left, top = -point.x - x, -height + point.y + y
+        cm += "-1 0 0 -1 0 0 cm\n"
+    ops = f"\nq\nBT\n{cm}1 0 0 1 {fmt((left, top))} Tm\n/{fontname} {fmt(fontsize)} Tf "
+    if color is not None:
+        ops += pymupdf.ColorCode(color, "c") + pymupdf.ColorCode(color, "f")
+    ops += tj + "TJ" + "\nET\nQ\n"
+    page.wrap_contents()
+    doc.update_stream(pymupdf.TOOLS._insert_contents(page, b" ", True), ops.encode())
+    return 1
 
 
 _BF = re.compile(rb"<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>")

@@ -31,7 +31,7 @@ def text_len(text, font, size):
 def put_text(page, point, text, fontname="helv", **kw):
     """page.insert_text with an embedded font (one with the text's glyphs: fonts.covering)."""
     from ..model import fonts
-    return page.insert_text(point, text, fontname=font_alias(page, fonts.covering(fontname, text)), **kw)
+    return pdf.insert_text(page, point, text, fontname=font_alias(page, fonts.covering(fontname, text)), **kw)
 
 
 def scale_text(scale):
