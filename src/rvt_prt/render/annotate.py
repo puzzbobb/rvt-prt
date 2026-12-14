@@ -215,6 +215,14 @@ def draw_notes(page, v, notes):
 LEADER_GAP_PT = 1.0  # between a note's text and its leader (measured: about 1 pt)
 
 
+def _affine(m):
+    """p -> (m @ (p, 1))[:3], a family instance's transform, in plain floats: through numpy, one
+    point at a time (np.r_), it was 17 s of a 39-sheet MEP model's 121 s profiled print."""
+    (a0, a1, a2, a3), (b0, b1, b2, b3), (c0, c1, c2, c3) = (tuple(float(x) for x in row) for row in m[:3])
+    return lambda p: (a0 * p[0] + a1 * p[1] + a2 * p[2] + a3, b0 * p[0] + b1 * p[1] + b2 * p[2] + b3,
+                      c0 * p[0] + c1 * p[1] + c2 * p[2] + c3)
+
+
 def draw_details(page, sheet, regions, curves, items):
     """Each view's detail elements in the order Revit draws them (views.draw_order: back to front,
     those its list leaves out after, by id): filled regions (draw_regions), detail lines
@@ -237,13 +245,14 @@ def draw_details(page, sheet, regions, curves, items):
     for owner, m, fc, texts, category, iid in items:
         if category == -2000280:  # title blocks are drawn by draw_titleblock
             continue
+        a = _affine(m)
         if owner == sheet.view_id:
-            place = lambda p, m=m: tuple((m @ np.r_[p, 1])[:2])
+            place = lambda p, a=a: a(p)[:2]
         elif owner in placed:
             v = placed[owner]
             if v.crop and not in_crop(v, m[:3, 3]):
                 continue
-            place = lambda p, m=m, v=v: to_sheet(v, (m @ np.r_[p, 1])[:3])
+            place = lambda p, a=a, v=v: to_sheet(v, a(p))
         else:
             continue
         instances.setdefault(owner, []).append((iid, place, fc, texts))
