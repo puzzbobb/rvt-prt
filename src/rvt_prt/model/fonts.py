@@ -141,6 +141,7 @@ def warn_substituted():
     SUBSTITUTED.clear()
     file_for.cache_clear()
     font_object.cache_clear()
+    _advances.cache_clear()
 
 
 @functools.cache
@@ -193,7 +194,25 @@ def covering(font, text):
 
 
 def text_length(text, font, size):
-    return font_object(covering(font, text)).text_length(text, fontsize=size)
+    """`text`'s advance at `size`, as PyMuPDF's Font.text_length gives it (the glyphs' advances
+    added in order, then times the size: the same float), from each character's advance kept per
+    font: PyMuPDF encodes every character again on each call (21 s of a 39-sheet MEP model's
+    121 s profiled print, 1.2 million characters in 65,555 calls)."""
+    spec_ = covering(font, text)
+    adv = _advances(spec_)
+    rc = 0
+    for ch in text:
+        a = adv.get(ch)
+        if a is None:
+            a = adv[ch] = font_object(spec_).text_length(ch, fontsize=1)
+        rc += a
+    return rc * size
+
+
+@functools.cache
+def _advances(font):
+    """{character: advance at size 1} of `font` (a spec), filled as text_length meets them."""
+    return {}
 
 
 def alias(font):
