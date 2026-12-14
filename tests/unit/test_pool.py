@@ -28,7 +28,7 @@ PARENT = os.getpid()
 
 def test_fallbacks(monkeypatch, capsys):
     monkeypatch.setattr(pool, "_render_worker", _fake_worker)
-    sheets = [SimpleNamespace(number=n, size=(1.0, 0.5)) for n in ("plain", "heavy", "hopeless")]
+    sheets = [SimpleNamespace(number=n, size=(1.0, 0.5), bottom=0.0) for n in ("plain", "heavy", "hopeless")]
     out = dict(pool._parallel([(i, s, None, "pdf") for i, s in enumerate(sheets)], 2))
     assert out[0] == "plain"
     assert out[1] == "heavy light"

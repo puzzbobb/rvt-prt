@@ -113,9 +113,10 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     elif fit:
         # Revit's page is the sheet and 0.24 pt more across, the sheet centred in it (Snowdon
         # 3024.24 pt for 42 in, its edge lines at x 0.12 pt; test02 1224.24 pt for 17 in); from
-        # the paper's left edge, where that is not the sheet origin (Golden Nugget's)
-        r, x0 = page.mediabox, sheet.left * PT
-        page.set_mediabox(pdf.Rect(r.x0 + x0 - PAGE_EXTRA_PT / 2, r.y0, r.x1 + x0 + PAGE_EXTRA_PT / 2, r.y1))
+        # the paper's left and bottom edges, where those are not the sheet origin (Golden Nugget's,
+        # an A3 cover's frame)
+        r, x0, y0 = page.mediabox, sheet.left * PT, sheet.bottom * PT
+        page.set_mediabox(pdf.Rect(r.x0 + x0 - PAGE_EXTRA_PT / 2, r.y0 + y0, r.x1 + x0 + PAGE_EXTRA_PT / 2, r.y1))
     return page
 
 

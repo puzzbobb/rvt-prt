@@ -48,6 +48,7 @@ class Sheet:
     scheduled: bool = True  # "Appears In Sheet List"
     custom: dict = field(default_factory=dict)  # {parameter element id: value}: views.View.params (sheetparams names them)
     left: float = 0.0  # the paper's left edge, sheet feet: below 0 for a title block drawn left of its origin (_paper)
+    bottom: float = 0.0  # the paper's bottom edge, sheet feet (_paper); size[1] is its top
     revisions: tuple = ()  # its revisions' ids (views.View.revisions)
     draw_order: dict = field(default_factory=dict)  # its own view's detail elements' order: views.draw_order
 
@@ -55,22 +56,27 @@ class Sheet:
         """The sheet as a 1:1 'viewport' of itself, so sheet-owned notes, lines and images go
         through the same placement as a view's."""
         w, h = self.size
-        return Placed("", "", 1.0, None, (0, 0), 0, (0.0, 0.0), (self.left, 0.0, self.left + w, h), (0.0, 0.0, 0.0),
+        return Placed("", "", 1.0, None, (0, 0), 0, (0.0, 0.0), (self.left, self.bottom, self.left + w, h), (0.0, 0.0, 0.0),
                       ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), self.view_id, draw_order=self.draw_order)
 
 
 def _paper(title_block):
-    """A sheet's paper (left edge, (width, height)) in feet: its title block's extent from the
-    sheet origin, or from its left edge where that lies left of the origin (Golden Nugget's, whose
-    origin is the paper's lower right; corner marks drawn left of it). Without one, a working page
-    that the printed page is then fitted to (render.fit_to_content: Revit's page for such a sheet is
-    its content and a margin)."""
+    """A sheet's paper (left edge, bottom edge, (width, top)) in feet: its title block's extent
+    where that measures a paper size (an A3 cover's frame drawn 2.5 mm right of and 1 mm below the
+    sheet origin, Revit's page the A3 of its frame); else from the sheet origin, or from its left
+    edge where that lies left of the origin (Golden Nugget's, whose origin is the paper's lower
+    right; corner marks drawn left of it). Without one, a working page that the printed page is
+    then fitted to (render.fit_to_content: Revit's page for such a sheet is its content and a
+    margin)."""
+    from ..elements.titleblock import is_paper_size
     ext = title_block.extent if title_block is not None else None
     if ext is None:
-        return 0.0, (3.5, 2.5)
-    x0, _y0, x1, y1 = ext
+        return 0.0, 0.0, (3.5, 2.5)
+    x0, y0, x1, y1 = ext
+    if is_paper_size(ext):
+        return x0, y0, (x1 - x0, y1)
     left = min(x0, 0.0)
-    return left, (x1 - left, y1)
+    return left, 0.0, (x1 - left, y1)
 
 
 def sheets(rf, path):
@@ -105,5 +111,5 @@ def sheets(rf, path):
     from ..elements import titleblock
     tbs = titleblock.for_sheets(rf, path, sheets_)
     for s in sheets_:
-        s.left, s.size = _paper(tbs.get(s.number))
+        s.left, s.bottom, s.size = _paper(tbs.get(s.number))
     return sheets_

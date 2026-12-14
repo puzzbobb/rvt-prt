@@ -244,14 +244,14 @@ def _model_command(args):
             return 0
         if args.json:
             print(json.dumps([{"number": s.number, "name": s.name,
-                               "size_in": [round(s.size[0] * 12, 2), round(s.size[1] * 12, 2)],
+                               "size_in": [round(s.size[0] * 12, 2), round((s.size[1] - s.bottom) * 12, 2)],
                                "viewports": [{"detail": v.detail, "view": v.view_name, "scale": scale_text(v.scale)}
                                              for v in s.viewports],
                                "parameters": params[s.number]} for s in chosen], indent=2, ensure_ascii=False))
             return 0
         for s in chosen:
             vps_str = "; ".join(f"{v.detail} {v.view_name} ({scale_text(v.scale)})" for v in s.viewports)
-            print(f"{s.number:6} {s.name:32} {s.size[0] * 12:.1f} x {s.size[1] * 12:.1f} in  viewports: {vps_str}")
+            print(f"{s.number:6} {s.name:32} {s.size[0] * 12:.1f} x {(s.size[1] - s.bottom) * 12:.1f} in  viewports: {vps_str}")
             for name, value in params.get(s.number, {}).items():
                 if value and name not in ("Sheet Number", "Sheet Name"):
                     print(f"       {name}: {value}")

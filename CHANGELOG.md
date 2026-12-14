@@ -25,6 +25,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A title block whose frame measures a paper size but is drawn off the sheet origin prints on that
+  paper: an A3 cover drawn 2.5 mm right of and 1 mm below its origin printed on a page 7 pt too
+  wide, everything on it out of place.
 - A view's filled regions, detail lines and detail and annotation families are drawn in the
   view's draw order (Bring to Front, Send to Back), and a family's masking regions hide what lies
   under it: a schematic's cables stop at the symbols they run through, as on Revit's prints.

@@ -238,7 +238,7 @@ def _blank(task):
     _idx, s, _tb, fmt = task
     doc = pdf.new_document()
     w, h = s.size
-    page = doc.new_page(width=w * PT, height=h * PT)
+    page = doc.new_page(width=w * PT, height=(h - s.bottom) * PT)
     page.insert_text((36, 36), f"Sheet {s.number}: too large to draw in the memory available", fontsize=12, fontname="helv")
     if fmt == "drawings":
         from ..formats import drawing
@@ -314,8 +314,8 @@ def sheet_drawing(s, footprints, notes, tags, axes, curves, tb, project, images,
         page = draw_sheet(pdf.new_document(), s, footprints, notes, tags, axes, curves, tb, project, images, schedules, fit=False)
         d = drawing.from_page(page, s.number)
         d.prims = state.RECORD + d.prims
-        if s.left:  # the paper's lower left the origin, as a sheet Drawing's is (Golden Nugget's sheets)
-            d.prims = [drawing.transformed(p, (1.0, 0.0, 0.0, 1.0, -s.left * 12, 0.0)) for p in d.prims]
+        if s.left or s.bottom:  # the paper's lower left the origin, as a sheet Drawing's is (Golden Nugget's sheets)
+            d.prims = [drawing.transformed(p, (1.0, 0.0, 0.0, 1.0, -s.left * 12, -s.bottom * 12)) for p in d.prims]
         d.meta = dict(state.RECORD_META)
     finally:
         state.RECORD = None
