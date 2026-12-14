@@ -853,14 +853,23 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     # a ceiling plan: [(list, owner, style, 3D segments)] seen above the cut, added once the
     # floors' and roofs' triangles above it (occluders) have hidden what lies behind them
     looked_at = []
+    # whether a view filter hides an element, by (category, system classification): all a filter
+    # reads here, so worked out once a pair, not once an element (369,000 tests over Snowdon HVAC's
+    # plans of its six links, of a few dozen pairs)
+    filtered = {}
     for it in items:
         _cls, v, fa, mats, cat = it.cls, it.verts, it.faces, it.materials, it.category
         if record:
             _Owned.owner = (it.tag, it.family or "", cat or IFC_CATEGORY.get(_cls, 0))
         if _cls in skip or (cat or IFC_CATEGORY.get(_cls, 0)) in hidden:
             continue
-        if filters and any(f.matches(cat or IFC_CATEGORY.get(_cls, 0), it.classification) for f in filters):
-            continue  # a view filter with visibility off (filters.py)
+        if filters:
+            key = (cat or IFC_CATEGORY.get(_cls, 0), it.classification)
+            off = filtered.get(key)
+            if off is None:
+                off = filtered[key] = any(f.matches(*key) for f in filters)
+            if off:
+                continue  # a view filter with visibility off (filters.py)
         zlo, zhi = v[:, 2].min(), v[:, 2].max()
         eff_bottom = bottom - 5.0 if _cls == "ModelCurve" else bottom
         if top is None and zhi < eff_bottom - 0.05 or top is not None and (zhi < cut - 1e-6 or zlo >= top - 1e-6):
