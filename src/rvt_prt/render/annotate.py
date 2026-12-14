@@ -309,13 +309,15 @@ def _draw_family(page, place, curves, texts):
         style = getattr(pts, "style", None)
         pen = weights.get(style)
         key = (colours.get(style, (0, 0, 0)), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))
-        w = np.array([place(p) for p in pts])
-        x, y = w[:, 0] * PT, w[:, 1] * PT
-        gx, gy = groups.setdefault(key, ([], []))
-        gx.append(np.stack([x[:-1], x[1:]], 1))
-        gy.append(np.stack([y[:-1], y[1:]], 1))
-    for (colour, width, dash), (gx, gy) in groups.items():
-        stroke_segments(page, np.concatenate(gx), np.concatenate(gy), colour, width, dashes=dash)
+        w = [place(p) for p in pts]
+        x, y = [q[0] * PT for q in w], [q[1] * PT for q in w]
+        x0, x1, y0, y1 = groups.setdefault(key, ([], [], [], []))  # segment ends, in lists: two
+        x0 += x[:-1]  # np.stacks a curve were 1.1 s of a 39-sheet MEP model's 5,177 families
+        x1 += x[1:]
+        y0 += y[:-1]
+        y1 += y[1:]
+    for (colour, width, dash), (x0, x1, y0, y1) in groups.items():
+        stroke_segments(page, np.array([x0, x1], float).T, np.array([y0, y1], float).T, colour, width, dashes=dash)
     for t in texts:
         o = place(t.origin)
         tip = place(tuple(np.add(t.origin, t.base)))
