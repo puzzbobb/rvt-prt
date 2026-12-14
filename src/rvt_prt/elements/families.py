@@ -638,18 +638,26 @@ def _saved(path):
     return savedgraphics.Link(path), savedgraphics._style_categories(path)
 
 
+@memory.per_file
+def _own_curves(path, sym):
+    """savedgraphics.own_curves of a type variant, once: a 39-sheet MEP model's 5,161 annotation
+    instances name 1,238 variants, and its sheets' annotations took 17.9 s to work out with
+    each instance's walked, 12.1 s with each variant's walked once."""
+    from . import savedgraphics
+    link, styles = _saved(path)
+    return savedgraphics.own_curves(link, sym, styles)
+
+
 def _saved_own(path, recs, iid):
     """An instance's own curves as Revit regenerated them for its values (savedgraphics.own_curves
     of its type variant, InstanceInfo.m_symbolId), as Styled lists; None where the file holds no
     graphics for that type (the family document's curves stand)."""
-    from . import savedgraphics
     g = recs.graph(iid)
     info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
     sym = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
     if sym is None:
         return None
-    link, styles = _saved(path)
-    own = savedgraphics.own_curves(link, sym, styles)
+    own = _own_curves(str(path), sym)
     if own is None:
         return None
     # a mirrored variant's graphics are stored mirrored, and instance_transforms mirrors the
