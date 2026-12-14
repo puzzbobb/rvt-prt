@@ -62,14 +62,17 @@ WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 
 
 def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
-    """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept.
+    """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept,
+    spaces at a line's end not measured.
     `lead`: points the first line starts in by (after a list item's tab); the rest start at 0."""
     lines = []
     for para in text.split("\n"):
         line = ""
         for word in para.split(" "):
             trial = f"{line} {word}" if line else word
-            if line and text_len(trial, font, size) * factor > width_pt - (lead if not lines else 0.0):
+            # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
+            # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)
+            if line and word and text_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
                 lines.append(line)
                 line = word
             else:
@@ -98,7 +101,7 @@ def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
 
     for word in words:
         trial = line + [word]
-        if line and length(trial) * factor > width_pt - (lead if not lines else 0.0):
+        if line and word and length(trial) * factor > width_pt - (lead if not lines else 0.0):
             lines.append(_joined(line))
             line = [word]
         else:

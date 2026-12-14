@@ -167,3 +167,14 @@ def test_a_labels_lines_are_spaced_by_the_whole_lines_its_box_holds():
     assert box_pitch(22.68, None, 24.98) == pytest.approx(22.68)
     assert box_pitch(153.55, 13, 12.49) == pytest.approx(11.81, abs=0.01)
     assert box_pitch(40.0, 1, 12.49) == 12.49  # a box not of its lines
+
+
+def test_a_lines_trailing_space_hangs_past_its_box_rather_than_wrapping():
+    from rvt_prt.render.text import text_len, wrap, wrap_runs
+    font = ("Arial", False, False)
+    line = "10No. LOOPS TO LUMINAIRES TO SERVE"
+    width = text_len(line, font, 10) + 1  # the words fit; with the space after them they do not
+    assert text_len(line + " ", font, 10) > width
+    assert wrap(line + " ", width, 10, font) == [line + " "]
+    assert wrap(line + " NEXT", width, 10, font) == [line, "NEXT"]
+    assert len(wrap_runs([(line + " ", font)], width, 10)) == 1
