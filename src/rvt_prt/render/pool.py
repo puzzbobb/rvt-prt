@@ -146,9 +146,11 @@ def _attempt(tasks, workers, light=False, bar=None, seconds=None, memory=None):
         for r in multiprocessing.connection.wait(list(running), timeout=0 if began and pending and len(running) < workers else 0.25):
             proc, t, share, t0 = running.pop(r)
             try:
-                ok, value, grown = r.recv()  # before join: a large result fills the pipe
+                ok, value, grown, substituted = r.recv()  # before join: a large result fills the pipe
             except EOFError:
-                ok, value, grown = False, None, 0
+                ok, value, grown, substituted = False, None, 0, {}
+            from ..model import fonts
+            fonts.SUBSTITUTED.update({k: v for k, v in substituted.items() if k not in fonts.SUBSTITUTED})  # warned of after the sheets
             r.close()
             proc.join()
             if ok:
@@ -267,7 +269,8 @@ def _rss(pid):
 
 
 def _sheet_process(task, conn, limit, light=False):
-    """One sheet in a forked process: (True, result) or (False, the error's name) to `conn`.
+    """One sheet in a forked process: (True, result) or (False, the error's name) to `conn`, with
+    what it grew by and the fonts it drew others in place of (fonts.SUBSTITUTED).
     `light`: sections without their model linework (state.NO_SECTION_LINES)."""
     from ..geometry import linkgeom
     if limit:
@@ -275,11 +278,12 @@ def _sheet_process(task, conn, limit, light=False):
     state.NO_SECTION_LINES = light
     import os
     began = _rss(os.getpid())
+    from ..model import fonts
     try:
         value = _render_worker(task)[1]
-        out = (True, value, max(_peak_rss() - began, 0) if began else 0)
+        out = (True, value, max(_peak_rss() - began, 0) if began else 0, fonts.SUBSTITUTED)
     except BaseException as e:  # MemoryError at the cap, or anything else: the parent tries again lighter
-        out = (False, f"{type(e).__name__}: {str(e)[:200]}" if str(e) else type(e).__name__, 0)
+        out = (False, f"{type(e).__name__}: {str(e)[:200]}" if str(e) else type(e).__name__, 0, fonts.SUBSTITUTED)
     conn.send(out)
     conn.close()
 
@@ -376,6 +380,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
             results = _parallel(tasks, workers, seconds, memory)
         finally:
             gc.unfreeze()
+        from ..model import fonts
+        fonts.warn_substituted()
         _keep_seconds(pen_path, seconds)
         _keep_seconds(pen_path, memory, "memory")
         results = [b for _i, b in sorted(results, key=lambda t: t[0])]
@@ -390,9 +396,12 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)]))
         return
     elif fmt == "drawings":
-        return [sheet_drawing(s, footprints, notes, tags, axes, curves,
-                              titleblock.get(s.number) if isinstance(titleblock, dict) else titleblock, project, images, schedules)
-                for s in _each_drawn(sheets)]
+        drawn = [sheet_drawing(s, footprints, notes, tags, axes, curves,
+                               titleblock.get(s.number) if isinstance(titleblock, dict) else titleblock, project, images, schedules)
+                 for s in _each_drawn(sheets)]
+        from ..model import fonts
+        fonts.warn_substituted()
+        return drawn
     else:
         docs = []
         for s in _each_drawn(sheets):
@@ -400,6 +409,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
             docs.append(pdf.new_document())
             draw_sheet(docs[-1], s, footprints, notes, tags, axes, curves, tb, project, images, schedules)
         _keep_selections()
+        from ..model import fonts
+        fonts.warn_substituted()
 
     from ..core import progress
     if separate:

@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- A print warns of each font the model names that is not found, and what its text is drawn in
+  instead, once, after its sheets. Fonts were already taken from the user's and the system's
+  font folders, but a missing one was replaced silently.
 - The browser version prints a first time about 40% faster (Snowdon HVAC's 18 sheets and six
   linked models: 653 s to 380 s): it no longer collects memory after each cache it builds, is
   built on GEOS 3.14, as the command line is, whose triangulation is far faster, and uses the

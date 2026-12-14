@@ -57,6 +57,15 @@ keeps an index (`fonts.json` in the cache folder), so later prints start quickly
 3. else Arial or its substitutes;
 4. else PyMuPDF's built-in Helvetica, which needs nothing installed.
 
+When a font is drawn in another (steps 2 to 4), the print says so once, after its sheets:
+
+```
+rvt-prt: warning: font Verdana not found; its text is drawn in Arial, so its widths and line breaks can differ from Revit's (install Verdana, or name a folder holding it in RVT_PRT_FONTS)
+```
+
+A substitute with the same widths (step 2) prints like the font itself in all but the shapes of
+its letters; any other changes where lines wrap and where text in mixed styles meets.
+
 Text that the chosen font has no glyphs for (Japanese in a note set in Arial, for example) is set
 in Noto Sans CJK JP, Source Han Sans JP or Noto Sans JP if one is installed, else in PyMuPDF's
 built-in CJK font. Such text therefore always prints.

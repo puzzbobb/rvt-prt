@@ -8,6 +8,10 @@ family: its free metric-compatible substitute (Arial -> Liberation Sans / Arimo,
 Liberation Sans Narrow), then Arial's; without any, PyMuPDF's built-in Helvetica (Arial's
 metrics). Text the font has no glyphs for (Japanese notes in Arial) is set in a CJK font: Noto
 Sans CJK where installed, else PyMuPDF's built-in Droid Sans Fallback.
+
+A family drawn with another font is warned of once a print (warn_substituted): text set in a
+substitute keeps its place but not its exact widths, so its wrapping and its runs can differ from
+Revit's.
 """
 import functools
 import json
@@ -115,8 +119,28 @@ def file_for(font):
     for fam in (family, *SUBSTITUTES.get(family.lower(), ()), "Arial", *SUBSTITUTES["arial"]):
         for key in ((fam.lower(), bold, italic), (fam.lower(), bold, False), (fam.lower(), False, False)):
             if key in reg:
+                if fam.lower() != family.lower():
+                    SUBSTITUTED.setdefault(family, fam)
                 return reg[key]
+    SUBSTITUTED.setdefault(family, "the built-in Helvetica")
     return None
+
+
+SUBSTITUTED = {}  # {family named in the file: the font drawn in its place} (file_for), this print's
+
+
+def warn_substituted():
+    """A warning, on stderr, for each family drawn with another font this print (file_for), then
+    the lookups forgotten, so that the next print (the browser's, in the same process, perhaps of
+    another model, with fonts dropped since) warns of its own. A sheet process sends its own
+    SUBSTITUTED back with its sheet (render.pool), its fonts looked up after the fork."""
+    for family, used in sorted(SUBSTITUTED.items()):
+        print(f"rvt-prt: warning: font {family} not found; its text is drawn in {used}, so its widths and "
+              f"line breaks can differ from Revit's (install {family}, or name a folder holding it in "
+              f"RVT_PRT_FONTS)", file=sys.stderr)
+    SUBSTITUTED.clear()
+    file_for.cache_clear()
+    font_object.cache_clear()
 
 
 @functools.cache

@@ -47,9 +47,14 @@ elements are missing, and family instances are drawn from their saved graphics o
 
 ## The print looks wrong
 
+**`font X not found; its text is drawn in Y, …`**
+The model names font X and no file for it was found, so its text is drawn in Y. Install X, or
+copy its files into a folder and name that folder in `RVT_PRT_FONTS`
+([Fonts](configuration.md#fonts)).
+
 **Text is slightly wider, narrower or differently shaped than in Revit's PDF.**
-The font the model names is not installed, and a substitute is drawn. Install Arial or
-Liberation Sans ([Fonts](configuration.md#fonts)).
+The font the model names is not installed, and a substitute is drawn: the print warns of it, as
+above. Install that font, or Arial or Liberation Sans for Arial ([Fonts](configuration.md#fonts)).
 
 **Squares or missing characters in Japanese, Chinese or Korean text.**
 This should not happen: such text falls back to a CJK font that is always available. Please
