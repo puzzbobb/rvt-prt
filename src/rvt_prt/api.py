@@ -388,6 +388,7 @@ class RevitModel:
             notes = annotations.text_notes(self.rf, self.path)
             curves = annotations.detail_curves(self.rf, self.path)
             tag_symbols = titleblock.symbols_by_id(self.rf, self.path, {t.symbol_id for t in tag_list})
+            families.view_titles(self.path)  # here, not in each sheet's process (sheet.draw_sheet's view titles)
 
         with timer.stage("MEP footprints"):
             footprints = model2d.footprints(self.rf, self.path)

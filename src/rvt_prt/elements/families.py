@@ -854,11 +854,31 @@ def _variant_texts(path, recs, iid):
 VIEW_DETAIL_NUMBER, VIEW_TITLE = -1005201, -1005203  # a view title's labels: the detail number, the title
 
 
-@functools.cache
 def view_title(path, symbol_id):
     """(curves, texts) of a viewport type's view title family (its m_familyTagId, a FamilySymbol),
     in family feet about the title's origin, the viewport's label origin; None where its family
-    document is not read."""
+    document is not read. From view_titles, which the print reads before its sheet processes start."""
+    titles = view_titles(path)
+    return titles[symbol_id] if symbol_id in titles else _view_title(path, symbol_id)
+
+
+def _view_titles(path):
+    """{title family symbol: _view_title} of every viewport type's (ViewportAttributes
+    m_familyTagId): read in each sheet's process, the family documents behind them were built
+    there again, 3.4 to 4.1 s in each of five of a 39-sheet MEP model's."""
+    out = {}
+    for _eid, g in objgraph.elements(path, ("ViewportAttributes",)):
+        sid = objgraph.ref(g.objects[0].fields.get("m_familyTagId"))
+        if sid is not None and sid >= 0 and sid not in out:
+            out[sid] = _view_title(path, sid)
+    return out
+
+
+view_titles = _disk("view_titles", _view_titles)
+
+
+@functools.cache
+def _view_title(path, symbol_id):
     recs = records(path)
     fam = objgraph.ref(recs.fields(symbol_id).get("m_familyId")) if symbol_id is not None and recs.cls(symbol_id) == "FamilySymbol" else None
     if fam is None or fam not in documents(path):
