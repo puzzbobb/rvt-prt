@@ -278,7 +278,7 @@ def draw_details(page, sheet, regions, curves, items):
 def _draw_family(page, place, curves, texts):
     """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
     curve in its line style's colour, annotation pen and pattern where it carries one
-    (families.Styled), else black at 0.24 pt; its masking regions filled white under them; each
+    (families.Styled), else black at 0.24 pt; its masks and solid regions filled under them; each
     text in its type's colour."""
     H = page.rect.height
     n = 0
@@ -287,13 +287,14 @@ def _draw_family(page, place, curves, texts):
     weights = pens.style_pens(path) if path else {}
     dashes = pens.style_dashes(path) if path else {}
     groups = {}
-    masks = [c for c in curves if getattr(c, "mask", False)]
-    if masks:  # white, under the family's own lines and over what was drawn before it, as raw
-        # operators: a Shape per family was 2.5 s of a 39-sheet MEP model's 39 sheets
-        rings = [[(x * PT, H - y * PT) for x, y in (place(p) for p in pts)] for pts in masks]
-        pdf.stroke_raw(page, pdf.polyline_ops(page, rings, None, width=0, fill=(1, 1, 1), close=True))
+    for pts in curves:  # its masks and solid regions, under its own lines and over what was drawn
+        # before it, each region's rings even-odd, as raw operators: a Shape per family was 2.5 s
+        # of a 39-sheet MEP model's 39 sheets
+        if getattr(pts, "fill", None) is not None:
+            rings = [[(x * PT, H - y * PT) for x, y in (place(p) for p in r)] for r in pts.rings]
+            pdf.stroke_raw(page, pdf.polyline_ops(page, rings, None, width=0, fill=pts.fill, close=True, even_odd=True))
     for pts in curves:
-        if getattr(pts, "mask", False):
+        if getattr(pts, "fill", None) is not None:
             continue
         style = getattr(pts, "style", None)
         pen = weights.get(style)

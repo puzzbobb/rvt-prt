@@ -119,7 +119,7 @@ def test_a_formula_needing_an_unknown_value_keeps_the_stored_one(monkeypatch):
 
 def test_visible_curves_keep_their_line_style(monkeypatch):
     monkeypatch.setattr(families, "instance_transforms", lambda path: {})
-    doc = NS(masks=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
+    doc = NS(fills=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
              members=set())
     recs = NS(of=lambda classes, ids: [])
     out = families._visible_curves("model.rvt", {7: doc}, recs, 7, {2: ("Box", False)}, {})
@@ -130,8 +130,8 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
     # a breaker symbol nesting a masking region family whose reference lines are never shown
     import numpy as np
     shift = np.array([[1, 0, 0, 5.0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
-    host = NS(masks=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)])], members={10})
-    mask = NS(masks=[], curves=[families.Curve(2, [(0, 0, 0), (0, 1, 0)], style=55), families.Curve(3, [(0, 0, 0), (9, 0, 0)])],
+    host = NS(fills=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)])], members={10})
+    mask = NS(fills=[], curves=[families.Curve(2, [(0, 0, 0), (0, 1, 0)], style=55), families.Curve(3, [(0, 0, 0), (9, 0, 0)])],
               members=set())
     monkeypatch.setattr(families, "instance_transforms", lambda path: {10: shift})
     monkeypatch.setattr(families, "instance_family", lambda recs, i: 8)
@@ -149,9 +149,9 @@ def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch
     # a schematic pipe run nesting a line family placed along it (10), and a plain symbol (11):
     # the line's 9 ft saved length is not its host's, so only the symbol is drawn from its document
     import numpy as np
-    host = NS(masks=[], curves=[], members={10, 11})
-    line = NS(masks=[], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
-    symbol = NS(masks=[], curves=[families.Curve(3, [(0, 0, 0), (0, 1, 0)])], members=set())
+    host = NS(fills=[], curves=[], members={10, 11})
+    line = NS(fills=[], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
+    symbol = NS(fills=[], curves=[families.Curve(3, [(0, 0, 0), (0, 1, 0)])], members=set())
     monkeypatch.setattr(families, "instance_transforms", lambda path: {10: np.eye(4), 11: np.eye(4)})
     monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 8, 11: 9}[i])
     monkeypatch.setattr(families, "visibility", lambda recs, d: {})
@@ -168,7 +168,7 @@ def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch
 def test_invisible_lines_are_not_kept(monkeypatch):
     monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, [(0, 0, 0), (1, 0, 0)], style={1: 55, 2: 66}[i]))
     recs = NS(of=lambda classes, ids: [] if "FilledRegion" in classes else sorted(ids), graph=lambda i: None)
-    d = NS(members={1, 2}, curves=[], masks=[])
+    d = NS(members={1, 2}, curves=[], fills=[])
     families._build(recs, d, {66})
     assert [c.element_id for c in d.curves] == [1]
 
@@ -226,3 +226,22 @@ def test_a_mirrored_variants_saved_curves_are_drawn_as_stored(monkeypatch):
     monkeypatch.setattr(sg, "own_curves", lambda link, sym, styles: [(np.array([(0, 2.0, 0), (1, 3.0, 0)]), 7)])
     out = families._saved_own("model.rvt", recs, 1)
     assert [list(c) for c in out] == [[(0.0, -2.0, 0.0), (1.0, -3.0, 0.0)]] and out[0].style == 7
+
+
+def test_a_solid_region_fills_in_its_types_colour_and_keeps_its_hole(monkeypatch):
+    # a FilledRegion of solid fill (pattern 20), its type's category styled red, its sketch two
+    # squares, one inside the other; and a masking region, white
+    sq = lambda a, b: [[(a, a, 0), (b, a, 0)], [(b, a, 0), (b, b, 0)], [(b, b, 0), (a, b, 0)], [(a, b, 0), (a, a, 0)]]
+    edges = {100 + k: (5, seg) for k, seg in enumerate(sq(0, 4) + sq(1, 2))}
+    edges.update({200 + k: (6, seg) for k, seg in enumerate(sq(7, 8))})
+    graphs = {i: NS(objects=[NS(name="SketchMembership", fields={"m_groupId": ID(sk)})]) for i, (sk, _s) in edges.items()}
+    fields = {1: {"m_sketchId": ID(5), "m_attrId": ID(9)}, 2: {"m_sketchId": ID(6), "m_bMasking": True},
+              9: {"m_fillPatternElemId": ID(20), "m_lineAndTextAttr": {"m_categoryId": ID(11)}},
+              11: {"m_gstyleIds": [ID(12)]}}
+    graphs[12] = NS(objects=[NS(name="GStyle", fields={"m_color": 0x0000FF})])
+    monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, edges[i][1]))
+    recs = NS(of=lambda classes, ids: [1, 2] if "FilledRegion" in classes else sorted(edges),
+              graph=graphs.get, fields=lambda i: fields.get(i, {}))
+    out = {rid: (rings, colour) for rid, rings, colour in families._fills(recs, NS(members=set()))}
+    assert out[1][1] == (1.0, 0.0, 0.0) and out[2][1] == (1.0, 1.0, 1.0)
+    assert sorted(len(set(r)) for r in out[1][0]) == [4, 4]  # the outer square and its hole, once each

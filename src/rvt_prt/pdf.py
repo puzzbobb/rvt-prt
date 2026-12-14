@@ -85,11 +85,12 @@ def stroke_raw(page, operators):
     pymupdf.TOOLS._insert_contents(page, operators.encode(), True)
 
 
-def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False):
+def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False, even_odd=False):
     """The content-stream operators of a Shape that draws each of `parts` (lists of (x, y), page
     coordinates, y down) with draw_polyline and is finished with these arguments, as PyMuPDF
     writes them (its points through MuPDF's single-precision transform, its numbers in MuPDF's
-    %g), for one stroke_raw of many: a Shape costs 0.5 ms (a 3D view's 2,800: 1.4 s)."""
+    %g), for one stroke_raw of many: a Shape costs 0.5 ms (a 3D view's 2,800: 1.4 s). `even_odd`:
+    filled by the even-odd rule (f*), so that a part inside another is a hole."""
     import numpy as np
     m = ~page.transformation_matrix
     g = pymupdf.mupdf.fz_format_double
@@ -115,7 +116,7 @@ def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False):
         body += "h\n"
     colour = " ".join(g("%g", c) for c in color) + " RG " if color else ""
     if fill is not None:
-        body += colour + " ".join(g("%g", c) for c in fill) + " rg " + ("B\n" if color else "f\n")
+        body += colour + " ".join(g("%g", c) for c in fill) + " rg " + ("B" if color else "f") + ("*\n" if even_odd else "\n")
     else:
         body += colour + "S\n"
     return "\nq\n" + body + "Q\n"

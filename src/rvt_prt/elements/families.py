@@ -30,7 +30,7 @@ class FamilyDoc:
     members: set  # the document's elements (its own Family's member list)
     category: int | None = None  # the family's BuiltInCategory (Family.m_categoryId)
     curves: list = field(default_factory=list)  # [Curve]
-    masks: list = field(default_factory=list)  # [(FilledRegion id, ring [points])] of its masking regions
+    fills: list = field(default_factory=list)  # [(FilledRegion id, [ring [points]], colour)]: masks and solid regions (_fills)
 
 
 @dataclass
@@ -59,10 +59,12 @@ class Curve:
 
 class Styled(list):
     """A curve's points (family feet) with its line style, as an annotation family's curves are
-    handed to the renderer (_visible_curves); a plain list draws in the default style. A `mask`
-    is a masking region's closed ring, filled white, not stroked."""
+    handed to the renderer (_visible_curves); a plain list draws in the default style. A `fill`,
+    (r, g, b), makes it a region's closed rings (`rings`, even-odd: the inner ones holes) filled in
+    it, not stroked: a masking region white, a solid filled region its type's colour (_fills)."""
     style = None
-    mask = False
+    fill = None
+    rings = ()
 
 
 PROJECT_CLASSES = ("Family", "FamilySymbol", "FamilyInstance", "TagNoteAttributes", "TextNoteAttributes",
@@ -216,21 +218,30 @@ def _build(recs, d, invisible=frozenset()):
             kept.append(c)
         cvs = kept
     d.curves = cvs
-    d.masks = _masks(recs, d)
+    d.fills = _fills(recs, d)
 
 
-def _masks(recs, d):
-    """A document's masking regions (FilledRegion m_bMasking) as [(region id, ring)]: the outer
-    rings their boundaries close (the CurveElems whose SketchMembership.m_groupId is the region's
-    m_sketchId), in family feet. Revit fills them white under the family's own lines, hiding what
-    was drawn before it: a breaker symbol's mask cuts the cable it sits on at its contacts (a
-    39-sheet MEP model's schematics)."""
+def _fills(recs, d):
+    """A document's masking regions (FilledRegion m_bMasking) and solid filled regions as
+    [(region id, [ring], colour)]: the rings their boundaries close (the CurveElems whose
+    SketchMembership.m_groupId is the region's m_sketchId), in family feet, an inner ring a hole.
+    Revit fills them under the family's own lines, hiding what was drawn before it: a mask white
+    (a breaker symbol's cuts the cable it sits on at its contacts, in a 39-sheet MEP model's
+    schematics), a solid region in its type's colour (_region_colour), white too (that model's
+    panel symbols: 770 regions of a type "White"; a distribution board's half filled black).
+    A region of a type with a pattern of lines (one patterns.by_id reads) is not drawn yet; the
+    families' solid ones all name the built-in solid fill, FillPatternElem 20, which the file does
+    not store."""
     from shapely.ops import polygonize
     regions = {}
     for i in recs.of(("FilledRegion",), d.members):
         f = recs.fields(i)
         if f.get("m_bMasking"):
-            regions[objgraph.ref(f.get("m_sketchId"))] = i
+            regions[objgraph.ref(f.get("m_sketchId"))] = (i, (1.0, 1.0, 1.0))
+            continue
+        attr = recs.fields(objgraph.ref(f.get("m_attrId")))
+        if objgraph.ref(attr.get("m_fillPatternElemId")) == SOLID_FILL:
+            regions[objgraph.ref(f.get("m_sketchId"))] = (i, _region_colour(recs, attr))
     if not regions:
         return []
     edges = {}
@@ -242,9 +253,37 @@ def _masks(recs, d):
             edges.setdefault(sketch, []).append([tuple(round(c, 9) for c in p[:2]) for p in cv.points])
     out = []
     for sketch, lines in edges.items():
-        for poly in polygonize(lines):
-            out.append((regions[sketch], [(x, y, 0.0) for x, y in poly.exterior.coords]))
+        rings = _region_rings(polygonize(lines))
+        if rings:
+            rid, colour = regions[sketch]
+            out.append((rid, [[(x, y, 0.0) for x, y in r] for r in rings], colour))
     return out
+
+
+SOLID_FILL = 20  # the built-in FillPatternElem <Solid fill>, which every family document's solid regions name
+
+
+def _region_rings(faces):
+    """The rings of a sketch's faces (polygonize's), each once: a loop inside another is a face of
+    its own and the outer face's hole, so its ring is listed once and filling even-odd keeps it a
+    hole."""
+    out, seen = [], set()
+    for face in faces:
+        for ring in (face.exterior, *face.interiors):
+            key = frozenset(tuple(round(c, 6) for c in p) for p in ring.coords)
+            if key not in seen:
+                seen.add(key)
+                out.append(list(ring.coords))
+    return out
+
+
+def _region_colour(recs, attr):
+    """A filled region type's colour (its m_lineAndTextAttr category's first graphics style's
+    m_color), black where not read; white stays white, unlike a text's (titleblock.type_colour)."""
+    cat = objgraph.ref((attr.get("m_lineAndTextAttr") or {}).get("m_categoryId"))
+    styles = recs.fields(cat).get("m_gstyleIds") or [] if cat is not None else []
+    colour = _style_colour(recs, objgraph.ref(styles[0])) if styles else None
+    return colour or (0.0, 0.0, 0.0)
 
 
 BOUND = 0x1000000  # GInfo.m_flags: a bounded curve; an arc without it is a full turn (its m_endParams equal, or 2 pi apart)
@@ -877,10 +916,10 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     import numpy as np
     d = docs[fam]
     out = []
-    for rid, ring in d.masks:  # under the family's own lines
+    for rid, rings, colour in d.fills:  # under the family's own lines
         if _shown(vis, values, rid):
-            pts = Styled(ring)
-            pts.mask = True
+            pts = Styled(rings[0])
+            pts.fill, pts.rings = colour, rings
             out.append(pts)
     out += list(own) if own is not None else []
     for c in d.curves if own is None else ():
@@ -899,9 +938,12 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
         if nested not in vis_of:
             vis_of[nested] = visibility(recs, docs[nested])
         own = evaluated(recs, docs[nested], own)
+        place = lambda ps: [tuple(p[:3]) for p in np.c_[np.array(ps), np.ones(len(ps))] @ tr[i].T]
         for pts in _visible_curves(path, docs, recs, nested, vis_of[nested], own, vis_of, depth + 1):
-            w = Styled(tuple(p[:3]) for p in np.c_[np.array(pts), np.ones(len(pts))] @ tr[i].T)
+            w = Styled(place(pts))
             w.style = getattr(pts, "style", None)
-            w.mask = getattr(pts, "mask", False)
+            w.fill = getattr(pts, "fill", None)
+            if w.fill is not None:
+                w.rings = [place(r) for r in pts.rings]
             out.append(w)
     return out

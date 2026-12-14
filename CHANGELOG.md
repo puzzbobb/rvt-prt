@@ -37,6 +37,8 @@ All notable changes are listed here. The format follows
   cover's 13-line disclaimer in Arial Narrow no longer runs off the foot of the page.
 - A line of text ending in a space no longer wraps at that space: a two-line note whose first
   line's trailing space reached past its box printed a blank line between its lines.
+- Annotation and title block families draw their solid filled regions, in their types' colours
+  (a distribution board symbol half black, panel symbols' white backgrounds), under their lines.
 - A view's filled regions, detail lines and detail and annotation families are drawn in the
   view's draw order (Bring to Front, Send to Back), and a family's masking regions hide what lies
   under it: a schematic's cables stop at the symbols they run through, as on Revit's prints.
