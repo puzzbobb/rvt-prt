@@ -51,7 +51,10 @@ def cell_font(style, fallback):
     return style.size_pt, (style.font, style.bold, False)
 
 
-PAD_IN = 0.04  # text's inset from a cell's side
+# text's inset from a cell's side: 0.75 mm, 2.126 pt, in Revit's PDFs of a 39-sheet MEP model's
+# cable schedules (3,645 left-aligned cells of 10 pt Arial Narrow, every one), where 0.04 in had
+# set them 0.75 pt right
+PAD_IN = 0.75 / 25.4
 # a wrapped heading's lines are this many times its text's size apart (Arial Narrow 14 pt, 16.5
 # pt): closer than rows; its row is one line's row and the rest at this pitch
 LINE_PER_PT = 16.5 / 14
