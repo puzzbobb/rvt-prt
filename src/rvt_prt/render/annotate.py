@@ -245,13 +245,14 @@ def draw_details(page, sheet, regions, curves, items):
     for owner, m, fc, texts, category, iid in items:
         if category == -2000280:  # title blocks are drawn by draw_titleblock
             continue
-        a = _affine(m)
         if owner == sheet.view_id:
+            a = _affine(m)
             place = lambda p, a=a: a(p)[:2]
         elif owner in placed:
             v = placed[owner]
             if v.crop and not in_crop(v, m[:3, 3]):
                 continue
+            a = _affine(m)  # once placed: a sheet is handed every view's instances
             place = lambda p, a=a, v=v: to_sheet(v, a(p))
         else:
             continue
