@@ -61,14 +61,15 @@ ASCENT = 0.905  # Arial ascent, x the text size
 WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 
 
-def wrap(text, width_pt, size, font="helv", factor=1.0):
-    """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept."""
+def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
+    """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept.
+    `lead`: points the first line starts in by (after a list item's tab); the rest start at 0."""
     lines = []
     for para in text.split("\n"):
         line = ""
         for word in para.split(" "):
             trial = f"{line} {word}" if line else word
-            if line and text_len(trial, font, size) * factor > width_pt:
+            if line and text_len(trial, font, size) * factor > width_pt - (lead if not lines else 0.0):
                 lines.append(line)
                 line = word
             else:
@@ -77,9 +78,9 @@ def wrap(text, width_pt, size, font="helv", factor=1.0):
     return lines
 
 
-def wrap_runs(pieces, width_pt, size, factor=1.0):
+def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
     """wrap() of a line in runs of their own fonts ([(text, font)]): [[(text, font)]] per line,
-    broken between words as wrap breaks them, each run keeping its font."""
+    broken between words as wrap breaks them, each run keeping its font; `lead` as wrap's."""
     words = []  # [[(text, font)]]: a word may span runs ("Origin" bold, "." regular)
     for text, font in pieces:
         for k, part in enumerate(text.split(" ")):
@@ -97,7 +98,7 @@ def wrap_runs(pieces, width_pt, size, factor=1.0):
 
     for word in words:
         trial = line + [word]
-        if line and length(trial) * factor > width_pt:
+        if line and length(trial) * factor > width_pt - (lead if not lines else 0.0):
             lines.append(_joined(line))
             line = [word]
         else:
@@ -140,35 +141,66 @@ TB_ASCENT, TB_DESCENT = 0.905, 0.212
 TB_BASELINE = 0.985
 
 
+def tab_stop(x, tab):
+    """The first multiple of `tab` past `x` (points from the box's left): where a tab moves to."""
+    return (math.floor(x / tab + 1e-9) + 1) * tab
+
+
+def _after_tabs(runs, n):
+    """The [(text, bold, italic)] runs of a line after its first `n` tabs."""
+    out = []
+    for t, b, i in runs:
+        while n and "\t" in t:
+            t = t.split("\t", 1)[1]
+            n -= 1
+        if not n:
+            out.append((t, b, i))
+    return out
+
+
 def tb_font(bold, italic, family="Trebuchet MS"):
     return (family, bool(bold), bool(italic))
 
 
 def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuchet MS", base=(1.0, 0.0), nominal=None,
-                    width_factor=1.0):
+                    width_factor=1.0, tab=None):
     """Lines hung from a TextData anchor (m_flags: 0x40/0x80/0x100 left/centre/right,
     0x200/0x400/0x800 top/middle/bottom), each aligned like the anchor. A line may carry its runs
     of mixed style (titleblock.rtf_lines), drawn each in its own font where the line is not
     wrapped. `base` is the direction the text runs in on the sheet (y up): the block is laid out
     as if it ran left to right, then turned about its anchor. `nominal`: the text type's size in
     points, which spaces the lines (TB_PITCH_NOMINAL). `width_factor`: the text type's, which every
-    width and the text itself are squeezed by."""
+    width and the text itself are squeezed by. `tab`: the text type's Tab Size in points, where a
+    left-aligned line's tab moves on to (tab_stop); elsewhere a tab is a space."""
     wf = width_factor
     H = page.rect.height
     width = width_ft * PT
     h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
-    wrapped = []
+    wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
+        pre, lead = [], 0.0
+        if "\t" in text and tab and h == "left" and width > 0:  # a list item: its number, then its text at a tab stop
+            font = tb_font(bold, italic, family)
+            *heads, text = text.split("\t")
+            for head in heads:
+                pre.append((head, font, lead))
+                lead = tab_stop(lead + text_len(head, font, size) * wf, tab)
+            if runs:
+                runs = _after_tabs(runs, len(heads))
+        elif "\t" in text:
+            text = text.replace("\t", " ")
+            runs = [(t.replace("\t", " "), b, i) for t, b, i in runs] if runs else None
         if runs and text and width > 0:  # words of mixed style, wrapped across their runs
-            for part in wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size, wf):
-                wrapped.append(("".join(t for t, _f in part), bold, italic, part))
+            for k, part in enumerate(wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size, wf, lead)):
+                wrapped.append(("".join(t for t, _f in part), bold, italic, part, pre if k == 0 else [], lead if k == 0 else 0.0))
             continue
-        parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family), wf) if text and width > 0 else [text]
-        for part in parts:
-            wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None))
+        parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 else [text]
+        for k, part in enumerate(parts):
+            wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
+                            pre if k == 0 else [], lead if k == 0 else 0.0))
     lines = wrapped
     height = len(lines) * pitch
     x, y = origin[0] * PT, H - origin[1] * PT
@@ -198,12 +230,15 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
         else:
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(angle)))
 
-    for text, bold, italic, runs in lines:
+    for text, bold, italic, runs, pre, lead in lines:
         font = tb_font(bold, italic, family)
+        for t, f, at in pre:
+            if t:
+                put(left + at, base_y, t, f)
         if text:
             pieces = runs or [(text, font)]
             w = sum(text_len(t, f, size) for t, f in pieces) * wf
-            lx = {"left": left, "centre": x - w / 2, "right": x - w}[h]
+            lx = {"left": left + lead, "centre": x - w / 2, "right": x - w}[h]
             for t, f in pieces:
                 put(lx, base_y, t, f)
                 lx += text_len(t, f, size) * wf

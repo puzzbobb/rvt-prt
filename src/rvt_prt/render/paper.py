@@ -39,8 +39,9 @@ def draw_titleblock(page, tb, sheet, project):
         shape.finish(color=(0, 0, 0), width=w, closePath=False)
         shape.commit()
     for t in tb.texts:
+        tab = getattr(t, "tab", None)
         draw_text_block(page, t.origin, t.width, t.flags, t.lines, t.size_pt, t.family, base=t.base, nominal=t.nominal_pt,
-                        width_factor=t.width_factor)
+                        width_factor=t.width_factor, tab=tab * PT if tab else None)
     from ..elements.titleblock import label_lines
     for l in tb.labels:
         parts = getattr(l, "parts", None)

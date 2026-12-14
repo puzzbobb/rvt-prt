@@ -58,6 +58,7 @@ class TextItem:
     width_factor: float = 1.0  # its text type's Width Factor (width_factors): its text squeezed to it
     parts: list = field(default_factory=list)  # a label's [LabelPart]: its parameters, in order
     type_id: int | None = None  # its text type (TextNoteData m_attrId)
+    tab: float | None = None  # its text type's Tab Size, feet (tab_sizes)
 
 
 @dataclass
@@ -318,16 +319,32 @@ def width_factors(path):
     """{text or label type id: Width Factor} of the TextNoteAttributes and TagNoteAttributes that
     set one other than 1: the built-in TEXT_WIDTH_SCALE in the type's ParamValueSetDouble. Revit
     prints the type's text squeezed to it (annotations.TextNote.width_factor)."""
+    return {eid: w for eid, w in _type_doubles(path, TEXT_WIDTH_SCALE).items() if 0.01 <= w <= 100 and w != 1.0}
+
+
+TEXT_TAB_SIZE = -1006326  # Autodesk BuiltInParameter: a text type's Tab Size, paper feet
+
+
+def tab_sizes(path):
+    """{text type id: Tab Size, paper feet}: TEXT_TAB_SIZE in the type's ParamValueSetDouble. A tab
+    in its text moves on to the next multiple of it from the box's left (a cover's numbered
+    disclaimer, 10 mm: each item's text 28.31 pt right of its number in Revit's PDF, 28.35 here)."""
+    return {eid: t for eid, t in _type_doubles(path, TEXT_TAB_SIZE).items() if 0 < t < 1}
+
+
+def _type_doubles(path, param):
+    """{text or label type id: the type's value of the built-in parameter `param`}, from the
+    ParamValueSetDouble of TextNoteAttributes and TagNoteAttributes."""
     from ..core import objgraph
     out = {}
     for eid, g in objgraph.elements(path, ("TextNoteAttributes", "TagNoteAttributes")):
         for o in g.objects:
             if o.name == "ParamValueSetDouble":
                 for e in o.fields.get("m_paramSet", []):
-                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == TEXT_WIDTH_SCALE:
-                        w = e.get("m_value")
-                        if isinstance(w, float) and 0.01 <= w <= 100 and w != 1.0:
-                            out[eid] = w
+                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == param:
+                        v = e.get("m_value")
+                        if isinstance(v, float):
+                            out[eid] = v
                 break
     return out
 
@@ -367,9 +384,10 @@ def type_colours(path):
 
 
 def text_types(path):
-    """{text type id: (font name, size ft, bold, italic, width factor)} of the label and text types:
-    the font and size from the type's FontElem, a label type's (TagNoteAttributes) bold and italic
-    from its m_lineAndTextAttr (a text's come from its RTF), the width factor from width_factors."""
+    """{text type id: (font name, size ft, bold, italic, width factor, tab size ft or None)} of the
+    label and text types: the font and size from the type's FontElem, a label type's
+    (TagNoteAttributes) bold and italic from its m_lineAndTextAttr (a text's come from its RTF),
+    the width factor from width_factors, the tab size from tab_sizes."""
     from ..core import objgraph
     fonts = {}
     for _eid, g in objgraph.elements(path, ("FontElem",)):
@@ -377,12 +395,12 @@ def text_types(path):
         owner = objgraph.ref(g.objects[0].fields.get("m_ownerId"))
         if owner and font and font.get("m_size"):
             fonts[owner] = (font.get("m_name"), font["m_size"])
-    widths = width_factors(path)
-    out = {eid: (*font, False, False, widths.get(eid, 1.0)) for eid, font in fonts.items()}  # a text's type (TextNoteAttributes) too
+    widths, tabs = width_factors(path), tab_sizes(path)
+    out = {eid: (*font, False, False, widths.get(eid, 1.0), tabs.get(eid)) for eid, font in fonts.items()}  # a text's type (TextNoteAttributes) too
     for eid, g in objgraph.elements(path, ("TagNoteAttributes",)):
         if eid in fonts:
             attr = g.objects[0].fields.get("m_lineAndTextAttr") or {}
-            out[eid] = (*fonts[eid], bool(attr.get("m_bBold")), bool(attr.get("m_bItalic")), widths.get(eid, 1.0))
+            out[eid] = (*fonts[eid], bool(attr.get("m_bBold")), bool(attr.get("m_bItalic")), widths.get(eid, 1.0), tabs.get(eid))
     return out
 
 
@@ -422,6 +440,7 @@ def read_symbol(sid, g, styles=None, types=None):
             if kind is not None:
                 item.nominal_pt = kind[1] * 864
                 item.width_factor = kind[4]
+                item.tab = kind[5]
             texts.append(item)
         elif o.name == "TagNoteData":
             item = _text_item(o)

@@ -124,3 +124,26 @@ def test_a_block_of_a_narrower_type_prints_its_text_as_much_narrower():
               for s in line["spans"] for c in s["chars"]]
         return xs[-1] - xs[0]  # character origins: the text reader's boxes ignore the squeeze
     assert abs(span(0.8) - 0.8 * span(1.0)) < 0.05
+
+
+def _origins(page):
+    return [(s["origin"][0], s["origin"][1], s["text"]) for b in page.get_text("dict")["blocks"]
+            for line in b.get("lines", []) for s in line["spans"]]
+
+
+def test_a_list_items_text_starts_at_its_types_tab_stop():
+    from rvt_prt.render.text import tab_stop
+    assert tab_stop(5.0, 28.35) == pytest.approx(28.35)
+    assert tab_stop(28.35, 28.35) == pytest.approx(56.7)  # a tab at a stop moves on to the next
+    doc = pdf.new_document()
+    page = doc.new_page(width=600, height=400)
+    lines = [("1.\tThese models are issued for information only.", False, False),
+             ("12.\tThe last item, whose words run past the box and wrap back to its left.", False, False)]
+    draw_text_block(page, (50 / 864, 300 / 864), 250 / 864, 0x240, lines, 10.0, "Arial Narrow", tab=28.35)
+    spans = _origins(page)
+    starts = {t.split(" ")[0]: x for x, _y, t in spans}
+    assert starts["1."] == pytest.approx(50, abs=0.01) and starts["12."] == pytest.approx(50, abs=0.01)
+    assert starts["These"] == pytest.approx(78.35, abs=0.01) and starts["The"] == pytest.approx(78.35, abs=0.01)
+    assert len(spans) == 5 and min(x for x, _y, _t in spans[-1:]) == pytest.approx(50, abs=0.01)  # wrapped to the left
+    assert not any("\t" in t or "\x00" in t for _x, _y, t in spans)
+

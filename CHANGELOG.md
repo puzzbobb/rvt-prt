@@ -28,6 +28,8 @@ All notable changes are listed here. The format follows
 - A title block whose frame measures a paper size but is drawn off the sheet origin prints on that
   paper: an A3 cover drawn 2.5 mm right of and 1 mm below its origin printed on a page 7 pt too
   wide, everything on it out of place.
+- A tab in a title block's text moves on to its text type's Tab Size: a numbered list's items
+  start in a column after their numbers, as on Revit's prints, where the tab printed as nothing.
 - A view's filled regions, detail lines and detail and annotation families are drawn in the
   view's draw order (Bring to Front, Send to Back), and a family's masking regions hide what lies
   under it: a schematic's cables stop at the symbols they run through, as on Revit's prints.
