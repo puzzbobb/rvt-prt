@@ -16,6 +16,7 @@ mod brep;
 mod ifc_names;
 mod mesh;
 mod objgraph;
+mod tri;
 
 /// The Revit releases whose element records (and so geometry) rvt-rs reads.
 const GEOMETRY_RELEASES: std::ops::RangeInclusive<u32> = 2014..=2027;
@@ -195,6 +196,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(behind::behind_spans, m)?)?;
     m.add_function(wrap_pyfunction!(strokes::stroke_text, m)?)?;
     m.add_function(wrap_pyfunction!(hatch::hatch_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(tri::triangulate, m)?)?;
     m.add(
         "GEOMETRY_RELEASES",
         (*GEOMETRY_RELEASES.start(), *GEOMETRY_RELEASES.end()),

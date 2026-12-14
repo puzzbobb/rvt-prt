@@ -286,17 +286,7 @@ def _solid_faces(g, gi, surfaces, brep=None):
     planar = [i for i, (surf, _n) in enumerate(found) if not surf.curved and areas[i] is not None]
     uvs = {}
     if planar:
-        parts, owner = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array([areas[i] for i in planar])), return_index=True)
-        keep = (shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)  # the triangles
-        parts, owner = parts[keep], owner[keep]
-        xy = shapely.get_coordinates(shapely.get_exterior_ring(parts))
-        if len(xy) != 4 * len(parts):
-            return None
-        xy = xy.reshape(-1, 4, 2)[:, :3]  # each a closed ring of 4: its first 3
-        cuts = np.searchsorted(owner, np.arange(len(planar) + 1))
-        for j, i in enumerate(planar):
-            if cuts[j + 1] > cuts[j]:
-                uvs[i] = xy[cuts[j]:cuts[j + 1]].reshape(-1, 2)
+        uvs = {i: uv for i, uv in zip(planar, _triangulate([areas[i] for i in planar])) if len(uv)}
     out = []
     for i, (surf, _n) in enumerate(found):
         try:
@@ -599,7 +589,6 @@ def _face_triangles(g, fi, cache=None):
     """(verts, triangles) of one face: a planar face's trimmed (u, v) region triangulated
     (constrained Delaunay); a curved face as a (u, v) grid (STEP across curvature) whose cells
     have their centre inside the trim region; mapped to xyz."""
-    import shapely
     from shapely.geometry import Polygon
     cache = {} if cache is None else cache
     surf = _surface(g, fi, cache)
@@ -613,17 +602,55 @@ def _face_triangles(g, fi, cache=None):
     if area is None or area.is_empty:
         return None
     if not surf.curved:
-        parts = shapely.get_parts(shapely.constrained_delaunay_triangles(area))
-        parts = parts[(shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)]  # its triangles
-        if not len(parts):
+        uv = _triangulate([area])[0]
+        if not len(uv):
             return None
-        xy = shapely.get_coordinates(shapely.get_exterior_ring(parts))
-        if len(xy) == 4 * len(parts):  # each a closed ring of 4: its first 3
-            uv = xy.reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
-        else:
-            uv = np.concatenate([np.asarray(x.exterior.coords)[:3] for x in parts])
         return surf.eval(uv), np.arange(len(uv), dtype=np.int64).reshape(-1, 3)
     return _grid_triangles(surf, area)
+
+
+def _triangulate(areas):
+    """[(3k, 2) (u, v) of each area's triangles, three points to a triangle] of planar faces'
+    trimmed regions (shapely polygons, holes by even-odd), constrained Delaunay: the extension's
+    (native/src/tri.rs) where it has it, GEOS's for an area it cannot triangulate and without it
+    (RVT_PRT_PY_TRI=1 as well). The two cover the same area with triangles that differ only where
+    a region's points are cocircular; GEOS's ran about 60 times slower in the browser version
+    than natively (78.8 s of Snowdon HVAC's first print there with its six links)."""
+    import shapely
+    out = [None] * len(areas)
+    native = None
+    if os.environ.get("RVT_PRT_PY_TRI") != "1":
+        try:
+            from .. import _native
+            native = _native.triangulate
+        except (ImportError, AttributeError):
+            native = None
+    if native is not None:
+        # each area's rings' points in turn, each ring closed: the extension finds the rings
+        xy, owner = shapely.get_coordinates(np.array(areas, dtype=object), return_index=True)
+        tris, counts = native(np.ascontiguousarray(xy, dtype=np.float64).tobytes(),
+                              np.bincount(owner, minlength=len(areas)).tolist())
+        uv = np.frombuffer(tris, dtype=np.float64).reshape(-1, 2)
+        at = 0
+        for k, n in enumerate(counts):
+            if n >= 0:
+                out[k] = uv[at:at + 3 * n]
+                at += 3 * n
+    missing = [k for k, got in enumerate(out) if got is None]
+    if missing:
+        parts, owner = shapely.get_parts(shapely.constrained_delaunay_triangles(np.array([areas[k] for k in missing], dtype=object)),
+                                         return_index=True)
+        keep = (shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)  # the triangles
+        parts, owner = parts[keep], owner[keep]
+        xy = shapely.get_coordinates(shapely.get_exterior_ring(parts))
+        if len(xy) == 4 * len(parts):
+            xy = xy.reshape(-1, 4, 2)[:, :3]  # each a closed ring of 4: its first 3
+        else:
+            xy = np.array([np.asarray(x.exterior.coords)[:3] for x in parts]).reshape(-1, 3, 2)
+        cuts = np.searchsorted(owner, np.arange(len(missing) + 1))
+        for j, k in enumerate(missing):
+            out[k] = xy[cuts[j]:cuts[j + 1]].reshape(-1, 2)
+    return out
 
 
 def _grid_triangles(surf, area):
