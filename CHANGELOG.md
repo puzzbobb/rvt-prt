@@ -23,6 +23,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- The browser version's first visit downloads 23.3 MB instead of 32.7 MB: PyMuPDF's wheel is
+  staged without the fonts MuPDF holds for scripts a print never draws in (its Noto fonts other
+  than CJK, Charis SIL) and without MuPDF's C headers, 9.0 MB instead of 18.4 MB.
 - A print warns of each font the model names that is not found, and what its text is drawn in
   instead, once, after its sheets. Fonts were already taken from the user's and the system's
   font folders, but a missing one was replaced silently.
