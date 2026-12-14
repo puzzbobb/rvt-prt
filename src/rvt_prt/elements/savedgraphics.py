@@ -1016,13 +1016,34 @@ class Saved:
         return M, out
 
 
+def _native_covered():
+    """The extension's covered_spans, or None: not built, or RVT_PRT_PY_COVER=1."""
+    if os.environ.get("RVT_PRT_PY_COVER") == "1":
+        return None
+    try:
+        from .. import _native
+        return _native.covered_spans
+    except (ImportError, AttributeError):
+        return None
+
+
 def _covered(segs, over, solids, inset=1e-4):
     """The parameter spans (0..1 along each) of the segments `segs` ((s, 2, 2) plan) strictly
     inside a triangle of a solid that may hide them (`over` (s, solids) says which may; `solids`
     their triangles (m, 3, 3)), inset by `inset`: (spans (k, 2) sorted by segment, `at` with
     segment j's spans at spans[at[j]:at[j + 1]]). Only pairs whose boxes meet are clipped (an
-    STRtree of the triangles' boxes); edge-on triangles are left out."""
+    STRtree of the triangles' boxes); edge-on triangles are left out. In the native extension
+    (cover.rs) where it is built, to the same spans, unless RVT_PRT_PY_COVER=1."""
     import shapely
+    native = _native_covered()
+    if native is not None:
+        ks = np.flatnonzero(over.any(axis=0))
+        tris = [solids[k][:, :, :2] for k in ks]
+        starts = np.concatenate([[0], np.cumsum([len(t) for t in tris])]).tolist()
+        spans, at = native(np.ascontiguousarray(segs, dtype=np.float64).tobytes(),
+                           np.ascontiguousarray(over[:, ks], dtype=np.uint8).tobytes(),
+                           np.ascontiguousarray(np.concatenate(tris), dtype=np.float64).tobytes(), starts, inset)
+        return np.frombuffer(spans).reshape(-1, 2), np.array(at, dtype=np.intp)  # np.repeat counts (sections._boxes)
     ts, of = [], []
     for k in np.flatnonzero(over.any(axis=0)):
         t = solids[k][:, :, :2]

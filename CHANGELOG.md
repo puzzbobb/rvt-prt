@@ -26,6 +26,10 @@ All notable changes are listed here. The format follows
 - The browser version prints a first time about a fifth faster (Snowdon HVAC's 18 sheets and six
   linked models: 425 s to 346 s): the family solids' flat faces are triangulated in the native
   extension, where GEOS's triangulation ran some 60 times slower in WebAssembly than natively.
+- Linked models' plans draw their families' lines hidden by the families' own solids faster:
+  the test of each line against the solids' triangles is in the native extension (Snowdon HVAC's
+  plans of its six links: 58 s to 47 s in the browser version, 24 s to 20 s natively; the same
+  pages).
 - The browser version's first visit downloads 23.3 MB instead of 32.7 MB: PyMuPDF's wheel is
   staged without the fonts MuPDF holds for scripts a print never draws in (its Noto fonts other
   than CJK, Charis SIL) and without MuPDF's C headers, 9.0 MB instead of 18.4 MB.

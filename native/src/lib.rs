@@ -10,6 +10,7 @@ use rvt::ifc::{ExportQualityMode, RvtDocExporter, recount_exported, saved_meshes
 use rvt::walker::WalkerLimits;
 
 mod behind;
+mod cover;
 mod hatch;
 mod strokes;
 mod brep;
@@ -194,6 +195,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<objgraph::GraphReader>()?;
     m.add_class::<brep::BRep>()?;
     m.add_function(wrap_pyfunction!(behind::behind_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(cover::covered_spans, m)?)?;
     m.add_function(wrap_pyfunction!(strokes::stroke_text, m)?)?;
     m.add_function(wrap_pyfunction!(hatch::hatch_spans, m)?)?;
     m.add_function(wrap_pyfunction!(tri::triangulate, m)?)?;
