@@ -264,7 +264,7 @@ class RevitModel:
             progress.step(f"group {g + 1}/{len(groups)}: {len(sheets)} sheet(s), {len(models)} linked model(s)")
             a = dict(args, link_items=[host] + [loaded[k] for k in sorted(loaded)])
             if fmt == "pdf" and separate:
-                written += render.write(sheets, str(output_path), workers=workers, separate=True, **a)
+                written += render.write(sheets, str(output_path), workers=workers, separate=True, all_sheets=target_sheets, **a)
             elif fmt == "pdf":
                 pages.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, pages=True, **a)))
             elif fmt == "dwfx":
@@ -282,9 +282,11 @@ class RevitModel:
             memory.unload(sources[k].path)
         if fmt == "pdf" and not separate:
             from . import pdf
+            from .render.links import sheet_links
             progress.step(f"writing {output_path}")
             pathlib.Path(output_path).write_bytes(pdf.joined_bytes(
-                [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)]))
+                [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
+                sheet_links(target_sheets)))
             written.append(output_path)
         elif fmt == "dwfx":
             from .formats import dwfx

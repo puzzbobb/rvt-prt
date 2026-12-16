@@ -25,6 +25,9 @@ parameters (views._sheet_params), which view filters on sections test: a 156 MB 
 each hide the sections whose "system" parameter (a project parameter) is not their own system's,
 leaving a lighting plan none of its 54 section lines, as Revit's print of it does.
 
+Each arrow and each Section names its view (`m_dbViewId`, a DBViewSection in TestProject2 and
+Snowdon HVAC): the view a printed sheet's link from the mark goes to (plan_marks).
+
 Which plans show a marker or section: those whose cut plane lies within its Viewer's vertical
 extent (m_boundedSpace: origin z and the up axis's bounds), at a scale no coarser than its
 `m_coarserScale` (Revit's "Hide at scales coarser than": 0.01 is 1:100).
@@ -38,9 +41,10 @@ from ..model.pens import _records
 
 @functools.cache
 def read(path):
-    """(markers [(position, radius ft on paper, [(looking direction, extent)])], section lines
-    [((p0, p1), extent, {parameter id: value} of the section's view)], levels [(height, [4
-    envelope corners xy])]); an extent is (z low, z high, coarsest scale shown)."""
+    """(markers [(position, radius ft on paper, [(looking direction, extent, view id)])], section
+    lines [((p0, p1), extent, {parameter id: value} of the section's view, view id)], levels
+    [(height, [4 envelope corners xy])]); an extent is (z low, z high, coarsest scale shown), a
+    view id the elevation's or section's view (m_dbViewId; None if it has none)."""
     from ..core import diskcache
     return diskcache.cached(path, "datums", ("datums", "pens", "views", "objgraph", "registry"), lambda: _read(path))
 
@@ -64,7 +68,7 @@ def _read(path):
     from ..model import views
     for name in ("InteriorElev", "InteriorElevArrow", "Section", "Level", "DBViewType", "InteriorElevAttributes", "DBViewSection"):
         recs[name] = {eid: g.objects for eid, g in _records(path, name)}
-    looks = {eid: (objs[0].fields["m_boundedSpace"]["m_basis"][2], _extent(objs[0].fields))
+    looks = {eid: (objs[0].fields["m_boundedSpace"]["m_basis"][2], _extent(objs[0].fields), _view(objs[0].fields))
              for eid, objs in recs["InteriorElevArrow"].items()}
     markers = []
     for _eid, objs in recs["InteriorElev"].items():
@@ -78,7 +82,8 @@ def _read(path):
         dirs = [looks[a["m_id"]["m_id64"]] for a in f.get("m_arrowIds", []) if a["m_id"]["m_id64"] in looks]
         markers.append((tuple(f["m_pos"]), width / 2, dirs))
     params = lambda f: views._sheet_params(_Graph(recs["DBViewSection"].get(f.get("m_dbViewId", {}).get("m_id", {}).get("m_id64"), [])))
-    sections = [(tuple(map(tuple, objs[0].fields["m_frontCut"])), _extent(objs[0].fields), params(objs[0].fields))
+    sections = [(tuple(map(tuple, objs[0].fields["m_frontCut"])), _extent(objs[0].fields), params(objs[0].fields),
+                 _view(objs[0].fields))
                 for objs in recs["Section"].values() if objs[0].fields.get("m_frontCut")]
     levels = []
     for _eid, objs in recs["Level"].items():
@@ -92,6 +97,12 @@ def _read(path):
     return markers, sections, levels
 
 
+def _view(f):
+    """The view a Viewer record's mark stands for (m_dbViewId), or None."""
+    from ..core import objgraph
+    return objgraph.ref(f.get("m_dbViewId"))
+
+
 class _Graph:
     """The objects of a record, as views._sheet_params reads them."""
     def __init__(self, objects):
@@ -99,9 +110,10 @@ class _Graph:
 
 
 def plan_marks(v, path, hides_section=lambda params: False):
-    """[(kind, data)] in sheet feet for a plan viewport: ("circle", (centre, radius)) and ("line",
-    (p, q)) of elevation markers and section lines inside its crop; `hides_section` takes a
-    section's view parameters and says whether the viewport's view hides it (its filters)."""
+    """[(kind, data, view id)] in sheet feet for a plan viewport: ("circle", (centre, radius),
+    None) and ("line", (p, q), view id) of elevation markers (a line per arrow, the elevation's
+    view) and section lines (the section's) inside its crop; `hides_section` takes a section's view
+    parameters and says whether the viewport's view hides it (its filters)."""
     if not (v.view_basis and v.view_origin):
         return []
     markers, sections, _levels = read(path)
@@ -123,23 +135,23 @@ def plan_marks(v, path, hides_section=lambda params: False):
     out = []
     for pos, r, dirs in markers:
         u, w = view(pos)
-        dirs = [d for d, extent in dirs if shown(extent)]
+        dirs = [(d, vid) for d, extent, vid in dirs if shown(extent)]
         if not dirs or not (x0 <= u <= x1 and y0 <= w <= y1):
             continue
         c = sheet(u, w)
-        out.append(("circle", (c, r)))
-        for d in dirs:
+        out.append(("circle", (c, r), None))
+        for d, vid in dirs:
             du, dw = d[0] * bx[0] + d[1] * bx[1], d[0] * by[0] + d[1] * by[1]
             n = np.hypot(du, dw)
             if n < 1e-9:
                 continue
             du, dw = du / n, dw / n
-            out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw))))
-    for (p0, p1), extent, params in sections:
+            out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw)), vid))
+    for (p0, p1), extent, params, vid in sections:
         if not shown(extent) or hides_section(params):
             continue
         (ua, wa), (ub, wb) = view(p0), view(p1)
-        out.append(("line", (sheet(ua, wa), sheet(ub, wb))))
+        out.append(("line", (sheet(ua, wa), sheet(ub, wb)), vid))
     return out
 
 

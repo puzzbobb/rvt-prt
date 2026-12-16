@@ -14,6 +14,7 @@ from .sheet import draw_sheet
 
 
 _PARALLEL_CTX = None
+_FILE_LINKS: dict = {}  # {sheet index: its links} of sheets printed each to its own file (links.file_links)
 
 
 def _render_worker(args):
@@ -30,7 +31,7 @@ def _render_worker(args):
     draw_sheet(doc, s, footprints, notes, tags, axes, curves, tb, project, images, schedules)
     _keep_selections()
     if fmt == SHEET_FILE:  # the sheet's own file, finished here, alongside the other sheets
-        return idx, _finished(doc, [s])
+        return idx, _finished(doc, [s], {0: _FILE_LINKS[idx]} if idx in _FILE_LINKS else None)
     # one file of every sheet: each page finished here too (its fonts subset, its streams
     # deflated), on this sheet's core; the parent then only joins the pages (Snowdon's 18:
     # 6.3 s of subsetting and deflating 230 MB in the parent, 1.2 s joining; the file 5% larger,
@@ -55,7 +56,7 @@ def _take_selections():
             saved.read_selections(gather=False)
 
 
-SHEET_FILE = "pdf-file"  # a task's format: the sheet's own PDF file, as _save writes it
+SHEET_FILE = "pdf-file"  # a task's format: the sheet's own PDF file, as _finished makes it
 
 
 def _parallel(tasks, workers, seconds=None, memory=None):
@@ -327,12 +328,14 @@ def sheet_drawing(s, footprints, notes, tags, axes, curves, tb, project, images,
 
 
 def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titleblock=None, project=None, images=None, tag_symbols=None, schedules=None, link_items=None, grids=None, plan_views=None, regions=None, invisible=None, room_tags=None, hidden=None, grid_types=None, sheet_annotations=None, hidden_filters=None, tag_style=None, workers=None, fmt="pdf", pen_path=None,
-          separate=False, pages=False):
+          separate=False, pages=False, all_sheets=None):
     """Draw the sheets to the PDF `out`, or with `separate` each to its own PDF in the directory
     `out` (sheet_file) and return their paths; with fmt "drawings", return them as
     [drawing.Drawing] (one per sheet, see sheet_drawing) instead; with `pages`, return each
-    sheet's finished page (bytes) for pdf.joined_bytes, `out` unused (render.batches)."""
-    global _PARALLEL_CTX
+    sheet's finished page (bytes) for pdf.joined_bytes, `out` unused (render.batches).
+    `all_sheets`: the print's sheets, of which `sheets` are some, that separate files link to
+    (links.file_links); `sheets` if not given."""
+    global _PARALLEL_CTX, _FILE_LINKS
     state.ROOM_TAG_STYLE = tag_style
     state.PEN_PATH = pen_path
     state.HIDDEN.clear()
@@ -366,8 +369,16 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     use_fork = (hasattr(multiprocessing, "get_context") and "fork" in multiprocessing.get_all_start_methods()
                 and sys.platform != "emscripten")  # the browser's Python lists fork but has none
 
+    file_links = {}
+    if separate and fmt == "pdf":
+        from .links import file_links as each_file
+        every = all_sheets or sheets
+        at = {id(s): i for i, s in enumerate(every)}
+        found = each_file(every)
+        file_links = {i: found[at[id(s)]] for i, s in enumerate(sheets) if id(s) in at and at[id(s)] in found}
     if use_fork:  # one sheet or one worker too: a sheet drawn here has no cap nor watch (_parallel)
         _PARALLEL_CTX = (footprints, notes, tags, axes, curves, project, images, schedules)
+        _FILE_LINKS = file_links
         task_fmt = SHEET_FILE if separate and fmt == "pdf" else fmt
         tasks = _order([(i, s, titleblock.get(s.number) if isinstance(titleblock, dict) else titleblock, task_fmt)
                         for i, s in enumerate(sheets)], sheet_seconds(pen_path))
@@ -393,7 +404,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
             return results
         from ..core import progress
         progress.step(f"writing {out}")
-        pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)]))
+        from .links import sheet_links
+        pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)], sheet_links(sheets)))
         return
     elif fmt == "drawings":
         drawn = [sheet_drawing(s, footprints, notes, tags, axes, curves,
@@ -414,14 +426,16 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
 
     from ..core import progress
     if separate:
-        return _write_files(sheets, out, [_finished(d, [s]) for s, d in zip(sheets, docs)])
+        return _write_files(sheets, out, [_finished(d, [s], {0: file_links[i]} if i in file_links else None)
+                                          for i, (s, d) in enumerate(zip(sheets, docs))])
     if pages:
         return [pdf.finished_bytes(d, []) for d in docs]
     doc = pdf.new_document()
     for d in docs:
         doc.insert_pdf(d)
     progress.step(f"writing {out}")
-    _save(doc, sheets, out)
+    from .links import sheet_links
+    pathlib.Path(out).write_bytes(_finished(doc, sheets, sheet_links(sheets)))
 
 
 def _each_drawn(sheets):
@@ -455,11 +469,7 @@ def _write_files(sheets, out, files):
     return paths
 
 
-def _finished(doc, sheets):
-    """The PDF `doc` of `sheets` as its file's bytes: a bookmark per sheet, only the glyphs used embedded."""
-    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)])
-
-
-def _save(doc, sheets, out):
-    """Save the PDF `doc` of `sheets` as `out` (_finished)."""
-    pathlib.Path(out).write_bytes(_finished(doc, sheets))
+def _finished(doc, sheets, links=None):
+    """The PDF `doc` of `sheets` as its file's bytes: a bookmark per sheet, `links` between them
+    (links.sheet_links), only the glyphs used embedded."""
+    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)], links)

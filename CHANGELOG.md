@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- PDF prints link a plan's elevation arrows and section lines to the viewport that shows the
+  elevation or section: on its sheet's page in one file, or in that sheet's own file when sheets
+  are printed each to its own file. The links are invisible; the page prints as before.
 - The browser version lists the fonts the chosen model names, each found (served with the page,
   dropped, or from this computer) or missing, with the font its text is drawn in instead. In
   Chrome and Edge, "Use this computer's fonts" reads the missing ones from the installed fonts,

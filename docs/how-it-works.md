@@ -153,7 +153,9 @@ images, `tables.py` the schedules, and `text.py` sets text in the fonts found.
 
 `pool.py` runs the sheets in parallel, each in a forked process under a memory cap
 ([Performance and memory](performance.md#the-memory-guard)). Everything a worker needs is decoded
-in the main process first (`api.RevitModel._prepare`), so workers only draw.
+in the main process first (`api.RevitModel._prepare`), so workers only draw. The main process
+joins the pages, a bookmark per sheet, and adds the links from a plan's elevation and section marks
+to the viewports of their views (`links.py`): a worker has no other pages to link to.
 
 ### 8. Output
 
@@ -237,7 +239,7 @@ again.
 | `geometry/linkgeom.py` | Meshes per model, plan cut and projection linework, wall joins, model curves |
 | `geometry/sections.py` | Sections and elevations: cut at the view plane, hidden lines removed |
 | `geometry/model2d.py` | The host model's MEP footprints |
-| `render/` | `primitives`, `text`, `linework`, `annotate`, `paper`, `tables`, `sheet` (one page), `pool` (parallel sheet workers), `state` (what a print shares across its sheets) |
+| `render/` | `primitives`, `text`, `linework`, `annotate`, `paper`, `tables`, `sheet` (one page), `pool` (parallel sheet workers), `links` (marks to their views' viewports), `state` (what a print shares across its sheets) |
 | `formats/drawing.py` | Drawings as labelled primitives; PDF reader; line-by-line and family-block comparison |
 | `formats/dwfx.py` | DWFx reader and writer |
 | `formats/dxf.py` | DXF reader and writer (ezdxf) |

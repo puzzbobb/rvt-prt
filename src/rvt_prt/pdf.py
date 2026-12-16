@@ -16,6 +16,8 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Font (font_from_file, builtin_font): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
+Links (render/links): add_links, page_links.
+
 Reading (metrics/, formats/drawing.read_pdf, tests): open_document, toc, page_text, page_words,
 page_drawings, page_text_dict, rasterise, write_png.
 
@@ -50,10 +52,12 @@ def document_bytes(doc):
     return doc.tobytes()
 
 
-def finished_bytes(doc, bookmarks):
+def finished_bytes(doc, bookmarks, links=None):
     """The document as its file's bytes: `bookmarks` [(title, page number from 1)] at level 1,
-    only the glyphs used of each embedded font (needs fontTools), unused objects dropped."""
+    `links` as add_links takes them, only the glyphs used of each embedded font (needs
+    fontTools), unused objects dropped."""
     doc.set_toc([[1, title, page] for title, page in bookmarks])
+    add_links(doc, links)
     try:
         doc.subset_fonts()
     except Exception:
@@ -62,14 +66,50 @@ def finished_bytes(doc, bookmarks):
     return doc.tobytes(garbage=1, deflate=True, compression_effort=50)
 
 
-def joined_bytes(pages, bookmarks):
+def joined_bytes(pages, bookmarks, links=None):
     """Finished documents (finished_bytes, as bytes) joined in order into one file's bytes, with
-    `bookmarks` [(title, page number from 1)]: nothing is subset or deflated again."""
+    `bookmarks` [(title, page number from 1)] and `links` (add_links): nothing is subset or
+    deflated again."""
     doc = new_document()
     for b in pages:
         doc.insert_pdf(open_document(b))
     doc.set_toc([[1, title, page] for title, page in bookmarks])
+    add_links(doc, links)
     return doc.tobytes(garbage=1, deflate=True)
+
+
+def add_links(doc, links):
+    """Links to pages, `links` {page index: [((x0, y0, x1, y1), target, (x, y) or None)]} in the
+    pages' PDF space (y up), a target a page index of `doc` or another PDF file's name (its first
+    page): each opens its target page with that point at the top left of the window, or at the
+    page's top left. A page's PDF space stays where it was drawn when its media box is moved or
+    cut (render.sheet), so the boxes and points are turned into the pages' present coordinates
+    here, as PyMuPDF takes them (another file's point it writes as given: its PDF space)."""
+    for i, items in (links or {}).items():
+        page = doc[i]
+        m = page.transformation_matrix
+        for box, to, at in items:
+            if isinstance(to, str):
+                name = to.replace("(", "\\(").replace(")", "\\)")  # PyMuPDF writes it unescaped in a PDF string
+                page.insert_link({"kind": pymupdf.LINK_GOTOR, "from": Rect(box) * m, "file": name, "page": 0,
+                                  "to": Point(at) if at is not None else Point(0, 0), "zoom": 0})
+                continue
+            dest = Point(at) * doc[to].transformation_matrix if at is not None else Point(0, 0)
+            page.insert_link({"kind": pymupdf.LINK_GOTO, "from": Rect(box) * m, "page": to, "to": dest, "zoom": 0})
+
+
+def page_links(page):
+    """[(Rect on the page, target, Point on it)] of the page's links to pages: a target a page
+    index of its document, or (file name, page index) of another file's."""
+    from urllib.parse import unquote
+    out = []
+    for lk in page.get_links():
+        if lk.get("kind") == pymupdf.LINK_GOTO:
+            out.append((Rect(lk["from"]), lk["page"], Point(lk.get("to") or (0, 0))))
+        elif lk.get("kind") == pymupdf.LINK_GOTOR:
+            # MuPDF reads the file's name back as a URI ("%20" for a space)
+            out.append((Rect(lk["from"]), (unquote(lk.get("file") or ""), lk.get("page")), Point(lk.get("to") or (0, 0))))
+    return out
 
 
 def toc(doc):

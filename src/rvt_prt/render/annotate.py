@@ -18,8 +18,6 @@ SECTIONS = -2000200  # the category view filters on section marks name ("Doc Sec
 def draw_datums(page, viewports):
     """Elevation markers and section lines in plans, level lines in sections and elevations
     (datums.py), at annotation pen 1 (test02's print; their categories' pens not decoded)."""
-    from ..elements import datums
-    from ..geometry import sections
     if state.PEN_PATH is None:
         return
     H = page.rect.height
@@ -27,23 +25,7 @@ def draw_datums(page, viewports):
     shape = page.new_shape()
     n = 0
     for v in viewports:
-        try:
-            if sections.is_section(v):
-                if LEVELS in state.HIDDEN.get(v.view_id, ()):
-                    continue  # Golden Nugget's sections and elevations all hide their 100 levels
-                marks = [("line", seg) for seg in datums.section_levels(v, state.PEN_PATH)]
-            elif v.view_range:
-                if SECTIONS in state.HIDDEN.get(v.view_id, ()):
-                    hides = lambda params: True  # noqa: E731
-                else:
-                    shut = [f for f in state.HIDDEN_FILTERS.get(v.view_id, ()) if SECTIONS in f.categories]
-                    hides = lambda params, shut=shut: any(f.matches(SECTIONS, None, params) for f in shut)  # noqa: E731
-                marks = datums.plan_marks(v, state.PEN_PATH, hides)
-            else:
-                continue
-        except (KeyError, ValueError, IndexError, TypeError):
-            continue
-        for kind, data in marks:
+        for kind, data, _view in datum_marks(v):
             if kind == "circle":
                 (c, r) = data
                 shape.draw_circle(P(c), r * PT)
@@ -53,6 +35,31 @@ def draw_datums(page, viewports):
     if n:
         shape.finish(color=(0, 0, 0), width=pens.annotation_width_pt(state.PEN_PATH, 1) or 0.5, closePath=False)
         shape.commit()
+
+
+def datum_marks(v):
+    """[(kind, data, view id)] in sheet feet that draw_datums draws for a viewport: datums.plan_marks
+    in a plan (a mark's view id the elevation's or section's view), datums.section_levels in a
+    section or elevation (no view); [] for others or where its records do not read."""
+    from ..elements import datums
+    from ..geometry import sections
+    if state.PEN_PATH is None:
+        return []
+    try:
+        if sections.is_section(v):
+            if LEVELS in state.HIDDEN.get(v.view_id, ()):
+                return []  # Golden Nugget's sections and elevations all hide their 100 levels
+            return [("line", seg, None) for seg in datums.section_levels(v, state.PEN_PATH)]
+        if not v.view_range:
+            return []
+        if SECTIONS in state.HIDDEN.get(v.view_id, ()):
+            hides = lambda params: True  # noqa: E731
+        else:
+            shut = [f for f in state.HIDDEN_FILTERS.get(v.view_id, ()) if SECTIONS in f.categories]
+            hides = lambda params, shut=shut: any(f.matches(SECTIONS, None, params) for f in shut)  # noqa: E731
+        return datums.plan_marks(v, state.PEN_PATH, hides)
+    except (KeyError, ValueError, IndexError, TypeError):
+        return []
 
 
 def draw_grids(page, viewports, grids):

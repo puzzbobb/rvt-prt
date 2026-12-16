@@ -8,6 +8,7 @@ paper       title blocks and images
 tables      schedules
 sheet       one sheet as one page, in Revit's drawing order
 pool        a set of sheets to a PDF or to drawings, in forked workers
+links       links from a plan's elevation and section marks to the sheets that show their views
 state       what a print shares across its sheets (set by pool.write)
 """
 from . import state
