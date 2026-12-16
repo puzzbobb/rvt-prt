@@ -75,6 +75,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     lf = ls.add_mutually_exclusive_group()
     lf.add_argument("--csv", action="store_true", help="every sheet's parameters as CSV, a column per parameter")
     lf.add_argument("--json", action="store_true", help="every sheet, its viewports and its parameters as JSON")
+    sc = sub.add_parser("schedules", help="list the schedules placed on sheets, or write them out as CSV or JSON")
+    sc.add_argument("model", help="path to the input .rvt Revit model file")
+    _where(sc)
+    sf = sc.add_mutually_exclusive_group()
+    sf.add_argument("-o", "--output", default=None,
+                    help="directory to write each schedule to as '<name>.csv' (a schedule whose rows differ by sheet, "
+                         "as revision schedules do: '<name> - <sheet number>.csv')")
+    sf.add_argument("--json", action="store_true", help="every schedule, its sheets, columns and rows as JSON")
     pr = sub.add_parser("print", help="print sheets to PDF or DWFx, or their plan views to DXF")
     pr.add_argument("model", help="path to the input .rvt Revit model file")
     pr.add_argument("-o", "--output", default=None,
@@ -257,6 +265,9 @@ def _model_command(args):
                     print(f"       {name}: {value}")
         return 0
 
+    if args.command == "schedules":
+        return _schedules(args, model, {s.number for s in chosen})
+
     if args.where:  # the sheets the filters chose, of those --sheet names
         named = args.sheets
         args.sheets = [s.number for s in chosen if not named or s.number in named]
@@ -278,6 +289,36 @@ def _model_command(args):
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"
           + (f" ({len(summary['files'])} files)" if len(summary["files"]) > 1 or fmt == "dxf" else "")
           + f" in {summary['elapsed_s']:.1f} s")
+    return 0
+
+
+def _schedules(args, model, chosen):
+    """The schedules on the `chosen` sheets: listed, as CSV files in a directory, or as JSON."""
+    import csv
+    import pathlib
+    tables = [t for t in model.schedules() if chosen & set(t.sheets)]
+    if args.json:
+        print(json.dumps([{"name": t.name, "sheets": t.sheets, "columns": t.columns, "rows": t.rows, "kinds": t.kinds}
+                          for t in tables],
+                         indent=2, ensure_ascii=False))
+        return 0
+    if args.output is None:
+        if not tables:
+            print(f"rvt-prt: no schedule with rows on the sheets of {args.model}", file=sys.stderr)
+        for t in tables:
+            print(f"{t.name:40} {len(t.rows):5} rows x {len(t.columns)}  on {', '.join(t.sheets)}")
+        return 0
+    out = pathlib.Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
+    names = [t.name for t in tables]
+    for t in tables:
+        name = t.name if names.count(t.name) == 1 else f"{t.name} - {t.sheets[0] if t.sheets else ''}"
+        f = out / ("".join(c if c.isalnum() or c in " -_.()" else "_" for c in name).strip(" .") + ".csv")
+        with open(f, "w", newline="", encoding="utf-8-sig") as fh:  # the mark tells Excel it is UTF-8
+            w = csv.writer(fh)
+            w.writerow(t.columns)
+            w.writerows([str(c) for c in r] for r in t.rows)
+    print(f"wrote {len(tables)} schedules to {out}")
     return 0
 
 

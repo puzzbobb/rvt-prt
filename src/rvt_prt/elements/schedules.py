@@ -383,6 +383,39 @@ def on_sheets(rf, path, sheets, elevations=None):
     return out
 
 
+@dataclass
+class Table:
+    """A schedule as data, its cells as printed: the schedule's name, the sheets it is placed on
+    with these rows (a revision schedule's differ by sheet), its column headings and rows."""
+    name: str
+    sheets: list  # sheet numbers
+    columns: list  # [heading]
+    rows: list  # [[cell text]]: its rows, group headers and footers and grand total; blank rows left out
+    kinds: list  # per row: "row", or "header", "footer", "total" (table_rows)
+
+
+def tables(placed, sheets):
+    """[Table] of the schedules `placed` (on_sheets) with rows: one per schedule and distinct
+    rows, by name then first sheet number."""
+    number = {s.view_id: s.number for s in sheets}
+    found = {}
+    for so in placed:
+        kept = [(kind, list(r)) for kind, r in (so.table if so.table is not None else [("row", r) for r in so.rows])
+                if any(str(c).strip() for c in r)]
+        if not kept:
+            continue
+        key = (so.schedule.schedule_id, tuple((kind, tuple(r)) for kind, r in kept))
+        if key not in found:
+            found[key] = Table(so.schedule.name, [], [h for h, _w in so.schedule.columns], [r for _k, r in kept],
+                               [k for k, _r in kept])
+        sheet = number.get(so.owner_view)
+        if sheet is not None and sheet not in found[key].sheets:
+            found[key].sheets.append(sheet)
+    for t in found.values():
+        t.sheets.sort()
+    return sorted(found.values(), key=lambda t: (t.name, t.sheets))
+
+
 def family_items(path, category):
     """The schedule items of a category of family instances (a schedule of generic annotations,
     say): [{param: (text, sort key, number or None)}], each instance's family parameters, shared

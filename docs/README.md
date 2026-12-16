@@ -8,7 +8,7 @@ file, without Revit. These pages are for people who use it and for people who wo
 | Page | What it covers |
 |---|---|
 | [Installing](install.md) | What you need, compiling the extension, checking it works, updating, saving disk space |
-| [Command line](usage.md) | `rvt-prt list`, `print`, `compare`, `cache` and `ifc`, with every option and the output each writes |
+| [Command line](usage.md) | `rvt-prt list`, `print`, `schedules`, `compare`, `cache` and `ifc`, with every option and the output each writes |
 | [Python API](python-api.md) | `RevitModel`: opening a model, listing sheets, printing from your own code, errors |
 | [Fonts, linked models and caches](configuration.md) | Where rvt-prt looks for fonts and linked models, where it keeps caches, and the environment variables |
 | [Troubleshooting](troubleshooting.md) | Messages you may see and what to do about each |

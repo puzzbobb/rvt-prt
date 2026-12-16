@@ -1,11 +1,12 @@
 # Command line
 
-The `rvt-prt` command has five subcommands. `python -m rvt_prt` is the same command.
+The `rvt-prt` command has six subcommands. `python -m rvt_prt` is the same command.
 
 | Command | What it does |
 |---|---|
 | [`rvt-prt list MODEL`](#list) | Lists the sheets and the views placed on each |
 | [`rvt-prt print MODEL`](#print) | Prints sheets to PDF or DWFx, or their plan views to DXF |
+| [`rvt-prt schedules MODEL`](#schedules) | Lists the schedules placed on sheets, or writes them out as CSV or JSON |
 | [`rvt-prt compare REFERENCE OURS`](#compare) | Scores one drawing against another, line by line |
 | [`rvt-prt cache`](#cache) | Shows what the cache folder holds, or clears it |
 | [`rvt-prt ifc MODEL -o FILE`](#ifc) | Writes rvt-rs's IFC4 export of the model |
@@ -59,7 +60,7 @@ A101   First Floor Plan                 42.0 x 30.0 in  viewports: 1 L1 (1/8" = 
 
 ### Choosing sheets by their parameters
 
-`list` and `print` take `--where`, once or several times, to choose sheets by their parameters.
+`list`, `schedules` and `print` take `--where`, once or several times, to choose sheets by their parameters.
 
 | Filter | A sheet matches when |
 |---|---|
@@ -153,6 +154,29 @@ by file name: beside the model, in a `links/` folder beside it, then in the fold
 `RVT_PRT_LINKS` names. A link that is not found is left out of the print, with a warning that
 names the file and the folders searched. See
 [Fonts, linked models and caches](configuration.md#linked-models).
+
+## schedules
+
+```bash
+rvt-prt schedules model.rvt                   # each schedule: rows, columns, the sheets it is on
+rvt-prt schedules model.rvt -o schedules      # each to schedules/<name>.csv
+rvt-prt schedules model.rvt --json --where "Sheet Number=M0*"
+```
+
+The schedules placed on sheets, their cells' text as the print shows it: the rows in their sorted
+order, with group headers, footers and the grand total, and numbers in their units (`62 SF`). A
+schedule placed on several sheets is one table. One whose rows differ by sheet, as a title block's
+revision schedule's do, is a table per sheet, and its files are named `<name> - <sheet number>.csv`.
+Blank rows are left out. CSV files are UTF-8, marked so that Excel reads them as such.
+
+| Option | Meaning |
+|---|---|
+| `-o`, `--output FOLDER` | Write each schedule to a CSV file in FOLDER: its column headings, then its rows |
+| `--json` | Every schedule as JSON on stdout: its name, sheets, columns, rows, and each row's kind (`row`, `header`, `footer` or `total`) |
+| `--where FILTER` | Only the schedules on the sheets whose parameters match. See [Choosing sheets by their parameters](#choosing-sheets-by-their-parameters) |
+
+Only schedules placed on a sheet are read, and of those the kinds the print draws: sheet lists,
+revision schedules, and schedules of spaces, mechanical equipment and family instances.
 
 ## compare
 

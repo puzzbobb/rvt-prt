@@ -163,6 +163,12 @@ class RevitModel:
             self._params = {s.number: sheetparams.of(s, defs) for s in self.sheets}
         return self._params
 
+    def schedules(self) -> list[schedules.Table]:
+        """The schedules placed on the model's sheets, as data: [schedules.Table], each with the
+        sheets it is on, its column headings and its rows, the cells' text as printed."""
+        placed = schedules.on_sheets(self.rf, self.path, self.sheets, levels.read(self.rf, self.path))
+        return schedules.tables(placed, self.sheets)
+
     def select_sheets(self, where: Sequence[str]) -> list[layout.Sheet]:
         """The sheets whose parameters satisfy every filter in `where`: "NAME=VALUE" (* and ? as
         wildcards), "NAME!=VALUE" or "NAME~TEXT" (contains), names and values in any case. Raises

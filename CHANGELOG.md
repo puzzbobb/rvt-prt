@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt schedules MODEL`: the schedules placed on sheets as data, their cells as printed:
+  listed, written each to a CSV file (`-o FOLDER`), or as JSON (`--json`). `RevitModel.schedules()`
+  returns them as `schedules.Table`.
 - PDF prints link a plan's elevation arrows and section lines to the viewport that shows the
   elevation or section: on its sheet's page in one file, or in that sheet's own file when sheets
   are printed each to its own file. The links are invisible; the page prints as before.
