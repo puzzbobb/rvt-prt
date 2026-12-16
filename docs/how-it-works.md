@@ -240,6 +240,7 @@ again.
 | `geometry/sections.py` | Sections and elevations: cut at the view plane, hidden lines removed |
 | `geometry/model2d.py` | The host model's MEP footprints |
 | `render/` | `primitives`, `text`, `linework`, `annotate`, `paper`, `tables`, `sheet` (one page), `pool` (parallel sheet workers), `links` (marks to their views' viewports), `state` (what a print shares across its sheets) |
+| `changes.py` | `rvt-prt diff`: two prints' sheets compared line by line and word by word, the changes clouded |
 | `formats/drawing.py` | Drawings as labelled primitives; PDF reader; line-by-line and family-block comparison |
 | `formats/dwfx.py` | DWFx reader and writer |
 | `formats/dxf.py` | DXF reader and writer (ezdxf) |

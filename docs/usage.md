@@ -1,12 +1,13 @@
 # Command line
 
-The `rvt-prt` command has six subcommands. `python -m rvt_prt` is the same command.
+The `rvt-prt` command has seven subcommands. `python -m rvt_prt` is the same command.
 
 | Command | What it does |
 |---|---|
 | [`rvt-prt list MODEL`](#list) | Lists the sheets and the views placed on each |
 | [`rvt-prt print MODEL`](#print) | Prints sheets to PDF or DWFx, or their plan views to DXF |
 | [`rvt-prt schedules MODEL`](#schedules) | Lists the schedules placed on sheets, or writes them out as CSV or JSON |
+| [`rvt-prt diff OLD NEW`](#diff) | Marks what changed between two versions of a model's sheets, in revision clouds |
 | [`rvt-prt compare REFERENCE OURS`](#compare) | Scores one drawing against another, line by line |
 | [`rvt-prt cache`](#cache) | Shows what the cache folder holds, or clears it |
 | [`rvt-prt ifc MODEL -o FILE`](#ifc) | Writes rvt-rs's IFC4 export of the model |
@@ -177,6 +178,35 @@ Blank rows are left out. CSV files are UTF-8, marked so that Excel reads them as
 
 Only schedules placed on a sheet are read, and of those the kinds the print draws: sheet lists,
 revision schedules, and schedules of spaces, mechanical equipment and family instances.
+
+## diff
+
+```bash
+rvt-prt diff model-v1.rvt model-v2.rvt -o changes.pdf
+rvt-prt diff issued/ out/sheets --ignore '\d+:\d+:\d+' --ignore '\d+/\d+/\d+'
+```
+
+Compares two versions of a model's sheets and writes a PDF of the sheets that changed, each with a
+red revision cloud around every area that differs, and of the sheets that are new. Its bookmarks
+say `<number> (<n> changes)` or `<number> (new)`. The summary on stdout names each changed, new and
+removed sheet. Nothing is written when nothing changed.
+
+Each version is a model, printed for the comparison, or a print of rvt-prt's: one PDF, or a folder
+of a PDF per sheet (what `print` writes by default). Sheets are matched by number. On a sheet in
+both, everything the pages draw is compared, line by line and word by word, to 0.1 pt: a moved,
+added, removed or restyled line is a change, and so is changed text. Changes near each other are
+one area.
+
+Two models are printed one after the other, each in a process of its own, with the same time in
+their Date/Time Stamps (`SOURCE_DATE_EPOCH`). Prints made at different times differ at their
+stamps; `--ignore` leaves those words out.
+
+| Option | Meaning |
+|---|---|
+| `-o`, `--output FILE` | The PDF of changed and new sheets. Default: `out/changes.pdf` |
+| `--sheet NUMBER` | Compare only this sheet. Repeat it for several |
+| `--ignore REGEX` | Leave out of the comparison the words this pattern matches whole. Repeatable |
+| `-j`, `--jobs N` | Sheets drawn at once in each print of a model |
 
 ## compare
 

@@ -5,7 +5,7 @@ permissive library (ReportLab to write, pypdfium2 to read) by reimplementing thi
 the names below and the methods rvt_prt calls on what they return:
 
 Writing (render/, formats/drawing.from_page, render/pool):
-- Document (new_document, open_document): new_page(width=, height=), insert_pdf(doc), len(),
+- Document (new_document, open_document, copy_page): new_page(width=, height=), insert_pdf(doc), len(),
   indexing and iteration over pages; Page.parent is its document.
 - Page: rect, mediabox, set_mediabox(Rect), new_shape(), insert_text(point, text, fontname=,
   fontsize=, color=, morph=(Point, Matrix)).
@@ -110,6 +110,16 @@ def page_links(page):
             # MuPDF reads the file's name back as a URI ("%20" for a space)
             out.append((Rect(lk["from"]), (unquote(lk.get("file") or ""), lk.get("page")), Point(lk.get("to") or (0, 0))))
     return out
+
+
+def copy_page(doc, src, index):
+    """Append page `index` of the document `src` to `doc`."""
+    doc.insert_pdf(src, from_page=index, to_page=index)
+
+
+def set_bookmarks(doc, bookmarks):
+    """The document's bookmarks: [(title, page number from 1)] at level 1."""
+    doc.set_toc([[1, title, page] for title, page in bookmarks])
 
 
 def toc(doc):

@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt diff OLD NEW`: what changed between two versions of a model's sheets, as a PDF of the
+  changed sheets with a revision cloud around each changed area, and the new sheets. Each version
+  is a model or a print (one PDF, or a folder of a PDF per sheet).
 - Prints stamp the time `SOURCE_DATE_EPOCH` gives, when it is set, in their Date/Time Stamps.
 - `rvt-prt schedules MODEL`: the schedules placed on sheets as data, their cells as printed:
   listed, written each to a CSV file (`-o FOLDER`), or as JSON (`--json`). `RevitModel.schedules()`

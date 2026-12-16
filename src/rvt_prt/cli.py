@@ -104,6 +104,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--memory-limit", type=float, default=None, metavar="GB",
                     help="the most address space this process and each of its workers may take; past it the print "
                          "stops with a message (for files that are not trusted; Linux and macOS)")
+    df = sub.add_parser("diff", help="mark what changed between two versions of a model's sheets, in revision clouds")
+    df.add_argument("old", help="the earlier version: a .rvt model, or a print of rvt-prt's (a PDF, or a folder of a PDF per sheet)")
+    df.add_argument("new", help="the later version, the same")
+    df.add_argument("-o", "--output", default="out/changes.pdf",
+                    help="the PDF of the changed sheets, clouded, and the new ones (default out/changes.pdf)")
+    df.add_argument("--sheet", action="append", dest="sheets", help="compare only this sheet number (repeatable)")
+    df.add_argument("-j", "--jobs", type=int, default=None, help="parallel render worker processes for each print")
+    df.add_argument("--ignore", action="append", default=[], metavar="REGEX",
+                    help="leave out words this pattern matches whole: prints made apart differ at their Date/Time "
+                         "Stamp (--ignore '\\d+:\\d+:\\d+' --ignore '\\d+/\\d+/\\d+'); repeatable")
     ic = sub.add_parser("ifc", help="export a model to IFC4 with rvt-rs (as its rvt-ifc tool does)")
     ic.add_argument("model", help="path to the input .rvt Revit model file")
     ic.add_argument("-o", "--output", required=True, help="the .ifc file to write")
@@ -205,6 +215,17 @@ def _run(args):
             return 0
         done = cachedir.clear(args.clear)
         print(f"removed {len(done)} entries, {sum(n for _p, n in done) / 2**20:.1f} MB")
+        return 0
+    if args.command == "diff":
+        from . import changes
+        found, written = changes.diff(args.old, args.new, args.output, args.sheets, args.jobs, args.ignore)
+        for c in found:
+            if c.status == "changed":
+                print(f"{c.number:12} changed: {len(c.areas)} area(s), {c.pieces} line pieces and words")
+            elif c.status != "same":
+                print(f"{c.number:12} {c.status}")
+        same = sum(c.status == "same" for c in found)
+        print(f"{same} of {len(found)} sheets unchanged" + (f"; wrote {args.output}" if written else "; nothing written"))
         return 0
     if args.command == "ifc":
         import pathlib
