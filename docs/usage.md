@@ -121,7 +121,7 @@ Existing files with the same names are overwritten. Nothing else in the folder i
 
 | Format | What is written |
 |---|---|
-| PDF | Vector pages at the sheet's paper size, with the model's line weights, colours and patterns, and fonts embedded as subsets |
+| PDF | Vector pages at the sheet's paper size, with the model's line weights, colours and patterns, and fonts embedded as subsets. Text can be searched and copied. A plan's elevation arrows and section lines link to the viewports that show those views: on their page in one PDF, or in that sheet's file when each sheet has its own |
 | DWFx | The same content as an XPS-based DWFx package, with the linework grouped by the element that drew it |
 | DXF | Each plan view in model feet, with family instances as blocks. Needs the `dxf` extra (`pip install -e ".[dxf]"`) |
 
