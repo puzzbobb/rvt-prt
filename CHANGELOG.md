@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Prints stamp the time `SOURCE_DATE_EPOCH` gives, when it is set, in their Date/Time Stamps.
 - `rvt-prt schedules MODEL`: the schedules placed on sheets as data, their cells as printed:
   listed, written each to a CSV file (`-o FOLDER`), or as JSON (`--json`). `RevitModel.schedules()`
   returns them as `schedules.Table`.

@@ -2,9 +2,21 @@
 model.py) before any sheet is drawn, read by the drawing modules as state.NAME. Forked workers
 inherit it."""
 import datetime
+import os
+
+
+def _print_time():
+    """The Date/Time Stamp label's value: now, or SOURCE_DATE_EPOCH's time (seconds since 1970,
+    the reproducible-builds convention), so that two prints stamp the same time
+    (rvt-prt diff prints both versions of a model so)."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH", "").strip()
+    if epoch.isdigit():
+        return datetime.datetime.fromtimestamp(int(epoch))
+    return datetime.datetime.now()
+
 
 STOREYS_FT = {}  # level elevations by name (levels.read), set by model.py
-PRINT_TIME = datetime.datetime.now()  # the Date/Time Stamp label's value
+PRINT_TIME = _print_time()  # the Date/Time Stamp label's value
 SHOW_CROP = False  # draw viewport crop frames (Revit does not print them), for checking
 NO_SECTION_LINES = False  # sections and elevations drawn without their model linework: a sheet too heavy with it (pool._parallel)
 

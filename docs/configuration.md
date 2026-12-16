@@ -14,6 +14,7 @@ linked models, and a cache folder. A few environment variables change where it l
 | `RVT_PRT_DEBUG` | Set to `1` to see a traceback where the command would print one line | off |
 | `RVT_PRT_MODELS_GB` | The memory the models of a print may take together. Over it, the sheets are drawn in groups, each with only the models its sheets show (see [Performance](performance.md#many-linked-models)) | half the free memory, less a reserve |
 | `RVT_PRT_VIEWS_MB` | The most disk, in MB, one model's kept view linework may take (below). Past it, what was used longest ago is removed. `0` keeps none | `1024` |
+| `SOURCE_DATE_EPOCH` | The time, in seconds since 1970, that prints stamp in their Date/Time Stamps (the reproducible-builds convention; `rvt-prt diff` sets it) | now |
 | `RVT_PRT_GEOMETRY_JOBS` | Models and links whose caches are built at once on a first print. `0` means as many as cores and free memory allow, `1` one at a time | `0` |
 
 Three more, `RVT_PRT_CORPUS`, `RVT_PRT_CMP` and `RVT_PRT_BENCH_RECORD`, are read only by the
