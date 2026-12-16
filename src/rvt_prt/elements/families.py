@@ -92,6 +92,7 @@ class Records(dict):
         self._graphs = {}
         self._classes = {}
         self._of = {}  # {(classes, id(ids)): (ids, result)}: of() once per document and classes
+        self.params = {}  # {element id: its own FamilyParams values} (_params)
 
     def cls(self, eid):
         c = self._classes.get(eid, False)
@@ -116,7 +117,7 @@ class Records(dict):
         """The ids (of `ids`, or every record) whose class is one of `classes`, ascending.
 
         Kept per `ids` object: each placed instance asks of its family document's members again
-        (5.9 million class lookups for a 39-sheet MEP model's first print)."""
+        (5.9 million class lookups for an MEP model's first print)."""
         key = (classes, id(ids))
         held = self._of.get(key)
         if held is not None and held[0] is ids:
@@ -236,7 +237,7 @@ def _fills(recs, d):
     [(region id, [ring], colour)]: the rings their boundaries close (the CurveElems whose
     SketchMembership.m_groupId is the region's m_sketchId), in family feet, an inner ring a hole.
     Revit fills them under the family's own lines, hiding what was drawn before it: a mask white
-    (a breaker symbol's cuts the cable it sits on at its contacts, in a 39-sheet MEP model's
+    (a breaker symbol's cuts the cable it sits on at its contacts, in an MEP model's
     schematics), a solid region in its type's colour (_region_colour), white too (that model's
     panel symbols: 770 regions of a type "White"; a distribution board's half filled black).
     A region of a type with a pattern of lines (one patterns.by_id reads) is not drawn yet; the
@@ -477,7 +478,13 @@ sheet_annotations = _disk("sheet_annotations", lambda path: _sheet_annotations(p
 
 def family_texts(path, family_id, standalone=True):
     """The TextNote / TagNote elements of a family document: m_orig, m_upVec, m_baseVec, the
-    RTF (RtfData), m_flags, and the note type's (m_attrId) m_textBoxVisibility and Color."""
+    RTF (RtfData), m_flags, and the note type's (m_attrId) m_textBoxVisibility and Color. Read
+    once per family (an MEP model's 5,312 annotation instances asked 1.4 s of it again)."""
+    return list(_family_texts(str(path), family_id, standalone))
+
+
+@memory.per_file
+def _family_texts(path, family_id, standalone):
     from . import titleblock
     d = documents(path, standalone=standalone).get(family_id)
     if d is None:
@@ -506,7 +513,7 @@ def family_texts(path, family_id, standalone=True):
 
 def _type_colour(path, recs, type_id):
     """A text or label type's colour (titleblock.type_colour), None for black: a project's type
-    (an instance's variant's labels take one: a 39-sheet MEP model's level heads) by the project's
+    (an instance's variant's labels take one: an MEP model's level heads) by the project's
     categories and styles, which the records leave out; a family document's by its own."""
     from . import titleblock
     if type_id in recs.project:
@@ -596,21 +603,34 @@ def instance_values(recs, iid, symbol=None):
         objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")),
         objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None]
     out = {}
-    for gg in [recs.graph(i) for i in chain if i is not None] + [g]:
-        for o in gg.objects if gg is not None else ():
-            if o.name != "FamilyParams":
+    for i in [i for i in chain if i is not None] + [iid]:
+        out.update(_params(recs, i))
+    return out
+
+
+def _params(recs, eid):
+    """{parameter name: value} an element's own FamilyParams set (instance_values), read once per
+    element: an MEP model's annotations read their types' 11,955 times (1.3 s)."""
+    held = recs.params.get(eid)
+    if held is not None:
+        return held
+    out = {}
+    g = recs.graph(eid)
+    for o in g.objects if g is not None else ():
+        if o.name != "FamilyParams":
+            continue
+        for e in o.fields.get("m_params", []):
+            name = _caption(recs, objgraph.ref(e.get("m_paramId")))
+            if name is None:
                 continue
-            for e in o.fields.get("m_params", []):
-                name = _caption(recs, objgraph.ref(e.get("m_paramId")))
-                if name is None:
-                    continue
-                ref = objgraph.ref(e.get("m_elemId"))
-                if ref is not None and recs.cls(ref) == "NestedFamSymRefElem":
-                    named = (recs.fields(ref).get("m_foreignElemRef") or {}).get("m_id64")
-                    if named:
-                        out[name] = TypeRef(named)
-                    continue
-                out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
+            ref = objgraph.ref(e.get("m_elemId"))
+            if ref is not None and recs.cls(ref) == "NestedFamSymRefElem":
+                named = (recs.fields(ref).get("m_foreignElemRef") or {}).get("m_id64")
+                if named:
+                    out[name] = TypeRef(named)
+                continue
+            out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
+    recs.params[eid] = out
     return out
 
 
@@ -649,7 +669,7 @@ def _saved(path):
 
 @memory.per_file
 def _own_curves(path, sym):
-    """savedgraphics.own_curves of a type variant, once: a 39-sheet MEP model's 5,161 annotation
+    """savedgraphics.own_curves of a type variant, once: an MEP model's 5,161 annotation
     instances name 1,238 variants, and its sheets' annotations took 17.9 s to work out with
     each instance's walked, 12.1 s with each variant's walked once."""
     from . import savedgraphics
@@ -666,18 +686,30 @@ def _saved_own(path, recs, iid):
     sym = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
     if sym is None:
         return None
-    own = _own_curves(str(path), sym)
-    if own is None:
-        return None
     # a mirrored variant's graphics are stored mirrored, and instance_transforms mirrors the
     # family's coordinates for it: mirrored here first, they are drawn as stored
     flip = -1.0 if recs.fields(sym).get("m_mirrored") else 1.0
+    own = _own_points(str(path), sym, flip)
+    if own is None:
+        return None
     out = []
-    for pts, style in own:
-        c = Styled((float(x), flip * float(y), float(z)) for x, y, z in pts)
-        c.style = style if style is not None and style >= 0 else None
+    for pts, style in own:  # each instance its own lists, of the variant's points
+        c = Styled(pts)
+        c.style = style
         out.append(c)
     return out
+
+
+@memory.per_file
+def _own_points(path, sym, flip):
+    """A type variant's own curves (_own_curves) as (points as float tuples, y times `flip`; line
+    style or None), once per variant: made for each of an MEP model's 5,161 annotation
+    instances, they were 0.67 s of its sheets' annotations for its 1,238 variants."""
+    own = _own_curves(path, sym)
+    if own is None:
+        return None
+    return [([(float(x), flip * float(y), float(z)) for x, y, z in pts], style if style is not None and style >= 0 else None)
+            for pts, style in own]
 
 
 def _sheet_annotations(path):
@@ -861,10 +893,18 @@ def _variant_texts(path, recs, iid):
     """The text notes of an instance's own type variant (InstanceInfo.m_symbolId: its
     TextNoteData and RtfData), which hold what an instance's parameters make of a family's text: a
     label whose text each instance sets. The family document has no element for them."""
-    from . import titleblock
     g = recs.graph(iid)
     info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
     sid = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+    return list(_symbol_texts(str(path), sid))
+
+
+@memory.per_file
+def _symbol_texts(path, sid):
+    """_variant_texts of a type variant, read once (an MEP model's 5,200 annotation
+    instances read their 1,238 variants' again: 1.0 s)."""
+    from . import titleblock
+    recs = records(path)
     sg = recs.graph(sid) if recs.cls(sid) == "FamilySymbol" else None
     if sg is None or not any(o.name == "TextNoteData" for o in sg.objects):
         return []
@@ -892,7 +932,7 @@ def view_title(path, symbol_id):
 def _view_titles(path):
     """{title family symbol: _view_title} of every viewport type's (ViewportAttributes
     m_familyTagId): read in each sheet's process, the family documents behind them were built
-    there again, 3.4 to 4.1 s in each of five of a 39-sheet MEP model's."""
+    there again, 3.4 to 4.1 s in each of five of an MEP model's."""
     out = {}
     for _eid, g in objgraph.elements(path, ("ViewportAttributes",)):
         sid = objgraph.ref(g.objects[0].fields.get("m_familyTagId"))
@@ -941,6 +981,16 @@ def _labelled(recs, t, values):
     return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])
 
 
+def _homogeneous(ps):
+    """Points (n, 3) with a column of ones, as np.c_[ps, ones] makes them, without its indexing
+    machinery (half of placing an MEP model's 16,866 nested annotation curves)."""
+    import numpy as np
+    a = np.array(ps)
+    if a.ndim != 2 or a.shape[1] != 3:
+        return np.c_[a, np.ones(len(ps))]
+    return np.hstack((a, np.ones((len(a), 1))))
+
+
 def _line_based(recs, i):
     """Whether a family instance is placed along a line (CurveBasedFamInstCurveDriver)."""
     g = recs.graph(i)
@@ -960,7 +1010,6 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     run drawn 3.94 ft long across its sheet). Its host's own regenerated curves draw it; a type
     variant's graphics hold no nested symbols (none of 2,352 nested instances in two MEP models'
     annotation families), so the other nested families are drawn from their documents still."""
-    import numpy as np
     d = docs[fam]
     out = []
     for rid, rings, colour in d.fills:  # under the family's own lines
@@ -985,7 +1034,7 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
         if nested not in vis_of:
             vis_of[nested] = visibility(recs, docs[nested])
         own = evaluated(recs, docs[nested], own)
-        place = lambda ps: [tuple(p[:3]) for p in np.c_[np.array(ps), np.ones(len(ps))] @ tr[i].T]
+        place = lambda ps, t=tr[i]: list(map(tuple, (_homogeneous(ps) @ t.T)[:, :3]))
         for pts in _visible_curves(path, docs, recs, nested, vis_of[nested], own, vis_of, depth + 1):
             w = Styled(place(pts))
             w.style = getattr(pts, "style", None)

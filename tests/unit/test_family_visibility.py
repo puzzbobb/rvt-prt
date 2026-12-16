@@ -13,6 +13,7 @@ class Recs:
 
     def __init__(self, records):
         self.records = records  # {id: (class, [(object name, fields)])}
+        self.params = {}  # families._params' (Records.params)
 
     def cls(self, i):
         return self.records.get(i, (None,))[0]
