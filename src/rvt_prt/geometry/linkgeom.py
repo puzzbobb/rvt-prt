@@ -379,7 +379,10 @@ def start_meshing(link):
         # no threads (the browser's): meshed here and now, before the model's own caches fill the
         # tab's 4 GB. Meshed where it is read instead, after them, rvt-rs could not allocate the
         # 891 MB its inflated Partitions/0 takes (a 156 MB MEP model: "memory allocation of
-        # 891462600 bytes failed"); its meshes, held until then, were 4 MB
+        # 891462600 bytes failed"); its meshes, held until then, were 4 MB. Said as its own step:
+        # unsaid, its time was shown as the phases_elements cache's, built just before it
+        from ..core import progress
+        progress.step(f"  rvt-rs meshing {src.name}")
         run()
 
 
