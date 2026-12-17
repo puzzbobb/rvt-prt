@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt run JOBFILE`: the print jobs of a JSON job file (models, sets or sheets, formats, outputs
+  and settings), each model in a process of its own, for unattended issues.
 - `rvt-prt print --pdfa`, `--pdf-info` and `--pdf-author NAME` (`render_to_pdf(pdfa=True, ...)`): PDF/A-2b
   files for archiving, and the PDF's title, subject, keywords and author filled.
 - `rvt-prt print -f png|jpg|tif --dpi N` (`render_formats(["png"], ..., image_dpi=N)`): each sheet and view

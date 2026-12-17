@@ -1,11 +1,12 @@
 # Command line
 
-The `rvt-prt` command has seven subcommands. `python -m rvt_prt` is the same command.
+The `rvt-prt` command has eight subcommands. `python -m rvt_prt` is the same command.
 
 | Command | What it does |
 |---|---|
 | [`rvt-prt list MODEL`](#list) | Lists the sheets and the views placed on each |
-| [`rvt-prt print MODEL`](#print) | Prints sheets to PDF or DWFx, or their plan views to DXF |
+| [`rvt-prt print MODEL`](#print) | Prints sheets and views to PDF, DWFx or images, or their plan views to DXF |
+| [`rvt-prt run JOBFILE`](#run) | Prints the jobs of a job file, each model in a process of its own |
 | [`rvt-prt schedules MODEL`](#schedules) | Lists the schedules placed on sheets, or writes them out as CSV or JSON |
 | [`rvt-prt diff OLD NEW`](#diff) | Marks what changed between two versions of a model's sheets, in revision clouds |
 | [`rvt-prt compare REFERENCE OURS`](#compare) | Scores one drawing against another, line by line |
@@ -512,6 +513,43 @@ by file name: beside the model, in a `links/` folder beside it, then in the fold
 `RVT_PRT_LINKS` names. A link that is not found is left out of the print, with a warning that
 names the file and the folders searched. See
 [Fonts, linked models and caches](configuration.md#linked-models).
+
+## run
+
+```bash
+rvt-prt run issue.json [--only NAME] [--dry-run] [-q]
+```
+
+Prints the jobs of a job file one after another, each in a process of its own, so that no two
+models are in memory together: an issue of several models in one command, unattended. A job that
+fails is said, and the rest go on; the exit status is then 1. Every job is checked before the first
+prints (a missing model, a key no job has, a setting that cannot be: exit status 2).
+
+```json
+{"rvt-prt jobs": 1,
+ "settings": "issue-settings.json",
+ "jobs": [
+  {"name": "HVAC", "model": "models/hvac.rvt", "set": "HVAC Sheets", "formats": ["pdf", "dwfx"],
+   "output": "issue/<pn>/<d>/HVAC", "settings": {"stamp": "<f> <s> <d> <t>"}},
+  {"name": "Architecture", "model": "models/arch.rvt", "where": ["Sheet Group=A*"], "output": "issue/arch.pdf",
+   "jobs": 2}
+ ]}
+```
+
+| Key | Meaning |
+|---|---|
+| `settings` | The print settings every job starts from: a settings file (`print --save-settings` writes one) or the settings by name, as [Saved settings](#saved-settings) lists them |
+| `name` | What `--only` and the summary call the job. Default `job 1`, `job 2`, ... |
+| `model` | The model to print |
+| `set`, `sheets`, `views`, `where` | What to print, as `print --set`, `--sheet`, `--view`, `--where` take it: a text or a list |
+| `formats` | The formats, as `print -f` takes them. Default `["pdf"]` |
+| `output` | As `print -o` takes it, fields and all |
+| `settings` | The job's own: by name, over the file's; a settings file's path, in their place |
+| `jobs` | Worker processes, as `print -j` |
+
+Paths are from the job file's folder. `--dry-run` says each job's `rvt-prt print` command and prints
+nothing. Snowdon's "HVAC Sheets" set's M10x sheets and test02 as PDF and PNG, from one job file:
+21.8 s.
 
 ## schedules
 

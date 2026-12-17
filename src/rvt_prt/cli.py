@@ -184,6 +184,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     df.add_argument("--ignore", action="append", default=[], metavar="REGEX",
                     help="leave out words this pattern matches whole: prints made apart differ at their Date/Time "
                          "Stamp (--ignore '\\d+:\\d+:\\d+' --ignore '\\d+/\\d+/\\d+'); repeatable")
+    rn = sub.add_parser("run", help="print the jobs of a job file, each model in its own process: unattended issues")
+    rn.add_argument("jobfile", help="the job file (JSON): models, sets or sheets, formats, outputs and settings")
+    rn.add_argument("--only", action="append", metavar="NAME", help="only the job of this name (repeatable)")
+    rn.add_argument("--dry-run", action="store_true", help="say each job's print command, print nothing")
+    rn.add_argument("-q", "--quiet", action="store_true", help="no progress from the prints: only warnings and summaries")
     ic = sub.add_parser("ifc", help="export a model to IFC4 with rvt-rs (as its rvt-ifc tool does)")
     ic.add_argument("model", help="path to the input .rvt Revit model file")
     ic.add_argument("-o", "--output", required=True, help="the .ifc file to write")
@@ -286,6 +291,18 @@ def _run(args):
         done = cachedir.clear(args.clear)
         print(f"removed {len(done)} entries, {sum(n for _p, n in done) / 2**20:.1f} MB")
         return 0
+    if args.command == "run":
+        from . import batch
+        try:
+            done = batch.run(args.jobfile, args.only, args.dry_run, args.quiet)
+        except (ValueError, OSError) as e:
+            print(f"rvt-prt: {e}", file=sys.stderr)
+            return 2
+        failed = [n for n, status, _s in done if status]
+        if done:
+            print(f"{len(done) - len(failed)} of {len(done)} jobs printed in {sum(s for *_x, s in done):.1f} s"
+                  + (f"; failed: {', '.join(failed)}" if failed else ""))
+        return 1 if failed else 0
     if args.command == "diff":
         from . import changes
         found, written = changes.diff(args.old, args.new, args.output, args.sheets, args.jobs, args.ignore)
