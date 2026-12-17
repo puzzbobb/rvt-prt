@@ -110,7 +110,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--geometry-jobs N` | Models and links whose caches are built at once on a first print. Default: `RVT_PRT_GEOMETRY_JOBS`, else `0`, which means as many as the cores and free memory allow. `1` builds them one after another in the printing process |
 | `--sheet-timeout SECONDS` | Stop a sheet that takes longer than this to draw. It is drawn again without its sections' model linework, and failing that left blank with a note. Default: `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
-| `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
+| `--clean-lines`, `--no-clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
 | `--paper SIZE` | Put each sheet on this paper: `A0` to `A4`, `Letter`, `Tabloid`, `ANSI-D`, `ARCH-D`, ... or `841x594mm`. See [Paper](#paper). Default: each page is the sheet |
 | `--orientation {auto,portrait,landscape}` | The paper's orientation. Default `auto`: the sheet's |
@@ -120,10 +120,12 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--hide-unreferenced-tags` | Leave out elevation marks and section lines of views that are on no sheet. See [Revit's view options](#revits-view-options) |
 | `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
 | `--links-blue` | Print the linked models' lines in blue. See [Revit's view options](#revits-view-options) |
-| `--layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
+| `--layers`, `--no-layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
 | `--date-format FORMAT` | How `<d>` writes the date in `--name` and the output's path: `yy-MM-dd`, `dd.MM.yyyy`. See [File names](#file-names). Default `yyyy-MM-dd` |
 | `--invalid-char CHAR` | What replaces the characters a file name cannot hold. Default `_`; `""` leaves them out |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
+| `--settings FILE` | The print settings saved in FILE. Options given as well override them. See [Saved settings](#saved-settings) |
+| `--save-settings FILE` | Save this print's settings to FILE, and print |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
 ### Where the output goes
@@ -325,6 +327,22 @@ element by element, so where lines of two categories overlap, the order they sta
 a little from Revit's. In one PDF of many sheets, a layer is shared by every page that uses it.
 Only PDF has layers; DWFx groups the linework by element already, and DXF has its own layers. In
 the browser version, tick **Layers** beside the Print button.
+
+### Saved settings
+
+`--save-settings office.json` saves the print's settings (every option on this page that changes
+what is printed or how files are named) to a JSON file, as Revit saves a print setup by name.
+`--settings office.json` prints with them. Options given as well override the file's, and the
+on and off options have `--no-` forms for that: `--no-layers`, `--no-clean-lines`.
+
+```bash
+rvt-prt print model.rvt -o issue --colour black --paper A3 --name "<pn>-<s>_<r>" --save-settings office.json
+rvt-prt print other.rvt -o issue --settings office.json
+rvt-prt print other.rvt -o check.pdf --settings office.json --no-layers --zoom 50
+```
+
+A file's settings stand in for the environment variables'. A setting the file does not name
+takes its default.
 
 ### What you see while it prints
 

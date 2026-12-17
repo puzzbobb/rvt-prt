@@ -104,22 +104,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--memory-limit", type=float, default=None, metavar="GB",
                     help="the most address space this process and each of its workers may take; past it the print "
                          "stops with a message (for files that are not trusted; Linux and macOS)")
-    pr.add_argument("--clean-lines", action="store_true",
+    pr.add_argument("--clean-lines", action=argparse.BooleanOptionalAction, default=None,
                     help="draw lines that meet as one line with sharp corners, and line patterns running on around "
                          "corners, as CAD plots do (default: as Revit prints them; or RVT_PRT_CLEAN_LINES=1)")
     pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
                     help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
                          "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
+    pr.add_argument("--settings", default=None, metavar="FILE",
+                    help="the print settings saved in FILE (by --save-settings); options given as well override them")
+    pr.add_argument("--save-settings", default=None, metavar="FILE",
+                    help="save this print's settings (the options given, over --settings' file's) to FILE, and print")
     pr.add_argument("--date-format", default=None, metavar="FORMAT",
                     help="how <d> writes the date in --name and the output's path: yyyy, yy, MMMM, MMM, MM, M, dd, d "
                          "and anything else as written, as \"yy-MM-dd\" (default yyyy-MM-dd)")
     pr.add_argument("--invalid-char", default=None, metavar="CHAR",
                     help="what replaces the characters a file name cannot hold (default _; \"\" leaves them out)")
-    pr.add_argument("--hide-unreferenced-tags", action="store_true",
+    pr.add_argument("--hide-unreferenced-tags", action=argparse.BooleanOptionalAction, default=None,
                     help="as Revit's Print Setup option: no elevation mark or section line of a view that is on no sheet")
-    pr.add_argument("--halftone-thin-lines", action="store_true",
+    pr.add_argument("--halftone-thin-lines", action=argparse.BooleanOptionalAction, default=None,
                     help="as Revit's Replace halftone with thin lines: a halftone linked model's lines black and thin, not grey")
-    pr.add_argument("--links-blue", action="store_true",
+    pr.add_argument("--links-blue", action=argparse.BooleanOptionalAction, default=None,
                     help="as Revit's View links in blue: the linked models' lines in blue")
     pr.add_argument("--paper", default=None, metavar="SIZE",
                     help="put each sheet on this paper, as Revit's Paper size: A0 to A4, Letter, Tabloid, ANSI-D, ARCH-D, "
@@ -133,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--raster-quality", choices=("low", "medium", "high", "presentation"), default=None,
                     help="as Revit's Raster quality: images scaled down to 72, 150, 300 or 600 pixels an inch as "
                          "placed (default RVT_PRT_RASTER_QUALITY, else as the model holds them)")
-    pr.add_argument("--layers", action="store_true",
+    pr.add_argument("--layers", action=argparse.BooleanOptionalAction, default=None,
                     help="PDF layers a reader turns on and off: the model's lines by category, and the title block, "
                          "grids, details, text, tags, ... (default: none, as Revit's PDFs; or RVT_PRT_LAYERS=1)")
     pr.add_argument("--name", default=None, metavar="TEMPLATE",
@@ -278,15 +282,21 @@ def _run(args):
 
 
 def _print_settings(args):
-    """The print's settings (settings.PrintSettings): the options given, else the environment's,
-    else the defaults."""
+    """The print's settings (settings.PrintSettings): the options given, else --settings' file's,
+    else the environment's, else the defaults; saved to --save-settings' file where given."""
     from .settings import PrintSettings
-    return PrintSettings.of(
-        clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour, layers=args.layers or None,
-        hide_unreferenced_tags=args.hide_unreferenced_tags or None, halftone_thin_lines=args.halftone_thin_lines or None,
-        links_blue=args.links_blue or None, raster_quality=args.raster_quality, paper=args.paper,
+    base = PrintSettings.load(args.settings) if args.settings else None
+    settings = PrintSettings.of(
+        base,
+        clean_lines=args.clean_lines, file_name=args.name, colour=args.colour, layers=args.layers,
+        hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
+        links_blue=args.links_blue, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
         invalid_char=args.invalid_char)
+    if args.save_settings:
+        settings.save(args.save_settings)
+        print(f"saved the print settings to {args.save_settings}", file=sys.stderr)
+    return settings
 
 
 def _model_command(args):
@@ -297,7 +307,7 @@ def _model_command(args):
     if args.command == "print":
         try:  # a setting that cannot be is said before the model is read
             settings = _print_settings(args)
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             print(f"rvt-prt: {e}", file=sys.stderr)
             return 2
         progress.enable(not args.quiet)

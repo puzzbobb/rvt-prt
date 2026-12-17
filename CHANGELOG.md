@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --save-settings FILE` and `--settings FILE` (`PrintSettings.save`, `.load`):
+  a print's settings saved to a JSON file and printed with again, options given overriding the
+  file's; `--no-clean-lines`, `--no-layers` and the like turn a file's setting off.
 - Names from the project: `<pn>` (project number), `<Project Name>`, `<Client Name>` and
   `<Project Issue Date>` in `print --name`, and fields in the output's path
   (`-o "issue/<pn>/<d>"`); `--date-format yy-MM-dd` for `<d>`; `--invalid-char` for what replaces

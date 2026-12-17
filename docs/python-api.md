@@ -108,7 +108,7 @@ Prints sheets to vector PDF.
 | `paper`, `orientation`, `zoom`, `placement` | Each sheet put on paper, as `print --paper`, `--orientation`, `--zoom`, `--placement` take them (`paper="A3"`, `zoom="50"`, `placement="10mm,10mm"`; see [Paper](usage.md#paper)). `None`: each page is the sheet |
 | `date_format`, `invalid_char` | How `<d>` writes the date in `file_name` and fields in `output_path` (`"yy-MM-dd"`), and what replaces the characters a file name cannot hold (`"_"`; `""` drops them); see [File names](usage.md#file-names) |
 | `raster_quality` | `"low"`, `"medium"`, `"high"` or `"presentation"`: images scaled down to 72, 150, 300 or 600 pixels an inch as placed (see [Raster quality](usage.md#raster-quality)). `None` reads `RVT_PRT_RASTER_QUALITY`, else images as held |
-| `settings` | All of the above as one `rvt_prt.settings.PrintSettings`, which the keyword arguments override. `PrintSettings.of(**options)` makes one, as the environment and the arguments give it |
+| `settings` | All of the above as one `rvt_prt.settings.PrintSettings`, which the keyword arguments override. `PrintSettings.of(**options)` makes one, as the environment and the arguments give it; `PrintSettings.load(path)` reads one that `.save(path)` (or `print --save-settings`) wrote |
 
 `output_path` may hold fields, `<d>`, `<pn>` and the project parameters (`"issue/<pn>/<d>"`), filled in as `print -o` fills them.
 

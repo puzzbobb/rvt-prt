@@ -73,3 +73,22 @@ def test_raster_quality_scales_images_down_never_up(monkeypatch):
     assert PrintSettings.of(raster_quality="presentation").raster_quality == "presentation"
     with pytest.raises(ValueError, match="raster quality"):
         PrintSettings.of(raster_quality="ultra")
+
+
+def test_settings_saved_and_loaded_and_overridden(tmp_path, monkeypatch):
+    monkeypatch.setenv("RVT_PRT_COLOUR", "grey")
+    f = tmp_path / "office.json"
+    PrintSettings.of(colour="black", paper="A3", layers=True, file_name="<pn>-<s>").save(f)
+    loaded = PrintSettings.load(f)
+    assert (loaded.colour, loaded.paper, loaded.layers, loaded.file_name) == ("black", "A3", True, "<pn>-<s>")
+    got = PrintSettings.of(loaded, layers=False, zoom="50")  # given over the file's, the file's over the environment's
+    assert (got.colour, got.layers, got.zoom) == ("black", False, "50")
+    f.write_text('{"rvt-prt print settings": 1, "colour": "sepia"}')
+    with pytest.raises(ValueError, match="sepia"):
+        PrintSettings.load(f)
+    f.write_text('{"rvt-prt print settings": 1, "papper": "A3"}')
+    with pytest.raises(ValueError, match="papper"):
+        PrintSettings.load(f)
+    f.write_text('{"colour": "black"}')
+    with pytest.raises(ValueError, match="not a settings file"):
+        PrintSettings.load(f)

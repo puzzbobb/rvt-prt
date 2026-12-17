@@ -4,11 +4,15 @@ layers, file names). RevitModel.render_to_pdf and render_to_dwfx take them as ke
 as one PrintSettings; `rvt-prt print` from its options.
 
 Each setting not given takes its environment variable's value where it has one (ENV), else its
-default, which prints as Revit does with its Print Setup's defaults.
+default, which prints as Revit does with its Print Setup's defaults. Settings save to a JSON file
+and load from one (`print --save-settings`, `--settings`), as Revit's print setups are saved by
+name: a loaded file's settings stand in for the environment's.
 """
 import dataclasses
 import os
+import pathlib
 
+FILE_VERSION = 1  # of the settings file's layout
 COLOURS = ("colour", "black", "grey")
 RASTER_QUALITIES = ("low", "medium", "high", "presentation")
 
@@ -59,6 +63,29 @@ class PrintSettings:
         placement.check(self.paper, self.orientation, self.zoom, self.placement)
         if self.raster_quality is not None and self.raster_quality not in RASTER_QUALITIES:
             raise ValueError(f"not a raster quality: {self.raster_quality!r} (one of {', '.join(RASTER_QUALITIES)})")
+
+    def save(self, path):
+        """Write the settings to a JSON file (`print --save-settings`), every setting by name."""
+        import json
+        data = {"rvt-prt print settings": FILE_VERSION, **dataclasses.asdict(self)}
+        pathlib.Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    @classmethod
+    def load(cls, path):
+        """Settings from a file `save` wrote (`print --settings`): those it names, the defaults for
+        the rest; ValueError for a file that is not one, or a setting it cannot take."""
+        import json
+        try:
+            data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise ValueError(f"{path} is not a settings file (not JSON: {e})") from None
+        if not isinstance(data, dict) or "rvt-prt print settings" not in data:
+            raise ValueError(f"{path} is not a settings file of rvt-prt's (rvt-prt print --save-settings writes one)")
+        data.pop("rvt-prt print settings")
+        try:
+            return cls.of(cls(), **data)
+        except TypeError as e:
+            raise ValueError(f"{path}: {e}") from None
 
     def apply(self, fmt):
         """Set the drawing modules' state (render/state.py) for a print in `fmt` ("pdf", "dwfx")."""
