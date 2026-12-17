@@ -112,6 +112,10 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
+| `--paper SIZE` | Put each sheet on this paper: `A0` to `A4`, `Letter`, `Tabloid`, `ANSI-D`, `ARCH-D`, ... or `841x594mm`. See [Paper](#paper). Default: each page is the sheet |
+| `--orientation {auto,portrait,landscape}` | The paper's orientation. Default `auto`: the sheet's |
+| `--zoom fit\|PERCENT` | `fit` to fill the paper (the default), or a percentage of the sheet's size |
+| `--placement center\|X,Y` | `center` (the default), or the sheet's lower left corner from the paper's: `10mm,10mm` |
 | `--raster-quality {low,medium,high,presentation}` | Scale images down to 72, 150, 300 or 600 pixels an inch as placed, as Revit's Raster quality. See [Raster quality](#raster-quality). Default: `RVT_PRT_RASTER_QUALITY`, else as the model holds them |
 | `--hide-unreferenced-tags` | Leave out elevation marks and section lines of views that are on no sheet. See [Revit's view options](#revits-view-options) |
 | `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
@@ -231,6 +235,29 @@ These do what the options of the same names in Revit's Print Setup do:
 
 Revit's Hide ref/work planes, Hide scope boxes and Hide crop boundaries need no option:
 rvt-prt never prints reference planes, work planes, scope boxes or crop boundaries.
+
+### Paper
+
+Without these options, each page is its sheet, as in Revit's own PDFs. These options do what
+Revit's Print Setup does with a paper size:
+
+| Option | Revit's setting | What it does |
+|---|---|---|
+| `--paper A3` | Paper size | Each sheet goes on paper of this size. A name (`A0` to `A4`; `Letter`, `Legal`, `Tabloid`; `ANSI-A` to `ANSI-E`; `ARCH-A` to `ARCH-E1`), or `WIDTHxHEIGHT` with `mm`, `in` or `pt` (`841x594mm`, `36x24in`; a size without a unit is in mm) |
+| `--orientation` | Orientation | `auto` (the default) turns the paper to the sheet's orientation; `portrait` or `landscape` sets it. The sheet itself is never turned |
+| `--zoom` | Zoom | `fit` (Fit to page, the default) scales the sheet to fill the paper, with no margin; a percentage (`100`, `50%`) prints it at that share of its size |
+| `--placement` | Paper placement | `center` (the default) centres the sheet; `X,Y` (`10mm,10mm`, `0.5in,0.5in`) puts its lower left corner that far from the paper's |
+
+```bash
+rvt-prt print model.rvt -o half-size.pdf --paper A3              # A1 sheets fitted to A3
+rvt-prt print model.rvt -o check.pdf --paper A1 --zoom 50 --placement 20mm,20mm
+```
+
+`--zoom` and `--placement` also work without `--paper`: the paper is then the sheet's own size.
+The sheet stays vector, its text searchable, and the links from elevation and section marks
+still go to their views. A link to another sheet's file opens that file at its first page's top,
+not at the view, as where the other file put its sheet on its paper is not known. Paper applies
+to PDF; DWFx pages are the sheets.
 
 ### Raster quality
 

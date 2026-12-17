@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --paper SIZE --orientation --zoom fit|PERCENT --placement center|X,Y`
+  (`render_to_pdf(paper="A3", ...)`): sheets put on paper as Revit's Print Setup puts them, by
+  paper size, orientation, Fit to page or a zoom, and centred or offset from the corner.
 - `rvt-prt print --raster-quality low|medium|high|presentation` (`RVT_PRT_RASTER_QUALITY`,
   `render_to_pdf(raster_quality=...)`): images scaled down to 72, 150, 300 or 600 pixels an inch
   as placed, as Revit's Raster quality.

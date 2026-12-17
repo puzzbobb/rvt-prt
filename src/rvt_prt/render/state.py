@@ -24,6 +24,7 @@ PLACED_VIEWS = None  # with Hide unreferenced view tags: the views on a sheet, w
 HALFTONE_THIN = False  # Replace halftone with thin lines: a halftone link's lines black, at the thinnest pen (linework.draw_links)
 LINKS_BLUE = False  # View links in blue: the linked models' lines blue (linework.draw_links)
 RASTER_DPI = None  # Raster quality: images scaled down to this many pixels an inch as placed (paper.raster_pixels); None as embedded
+PAPER = None  # (paper size, orientation, zoom, placement) a PDF's sheets are put on paper by (placement.place); None: each page the sheet
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
 FILE_NAMES = {}  # {sheet number: its own file's name, no extension} by print --name (sheetparams.file_names); none: "<number> - <name>"
 NO_SECTION_LINES = False  # sections and elevations drawn without their model linework: a sheet too heavy with it (pool._parallel)

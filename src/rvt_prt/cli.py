@@ -116,6 +116,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="as Revit's Replace halftone with thin lines: a halftone linked model's lines black and thin, not grey")
     pr.add_argument("--links-blue", action="store_true",
                     help="as Revit's View links in blue: the linked models' lines in blue")
+    pr.add_argument("--paper", default=None, metavar="SIZE",
+                    help="put each sheet on this paper, as Revit's Paper size: A0 to A4, Letter, Tabloid, ANSI-D, ARCH-D, "
+                         "... or WIDTHxHEIGHT (841x594mm, 36x24in); default: the sheet's own size")
+    pr.add_argument("--orientation", choices=("auto", "portrait", "landscape"), default=None,
+                    help="the paper's orientation (default auto: the sheet's)")
+    pr.add_argument("--zoom", default=None, metavar="fit|PERCENT",
+                    help="fit (Fit to page, the default) or a percentage of the sheet's size (100: actual size)")
+    pr.add_argument("--placement", default=None, metavar="center|X,Y",
+                    help="center (the default) or the sheet's lower left corner from the paper's: 10mm,10mm or 0.5in,0.5in")
     pr.add_argument("--raster-quality", choices=("low", "medium", "high", "presentation"), default=None,
                     help="as Revit's Raster quality: images scaled down to 72, 150, 300 or 600 pixels an inch as "
                          "placed (default RVT_PRT_RASTER_QUALITY, else as the model holds them)")
@@ -263,11 +272,28 @@ def _run(args):
     return _model_command(args)
 
 
+def _print_settings(args):
+    """The print's settings (settings.PrintSettings): the options given, else the environment's,
+    else the defaults."""
+    from .settings import PrintSettings
+    return PrintSettings.of(
+        clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour, layers=args.layers or None,
+        hide_unreferenced_tags=args.hide_unreferenced_tags or None, halftone_thin_lines=args.halftone_thin_lines or None,
+        links_blue=args.links_blue or None, raster_quality=args.raster_quality, paper=args.paper,
+        orientation=args.orientation, zoom=args.zoom, placement=args.placement)
+
+
 def _model_command(args):
     from .api import RevitModel
     from .core import progress
     from .render import scale_text
+    settings = None
     if args.command == "print":
+        try:  # a setting that cannot be is said before the model is read
+            settings = _print_settings(args)
+        except ValueError as e:
+            print(f"rvt-prt: {e}", file=sys.stderr)
+            return 2
         progress.enable(not args.quiet)
         progress.step(f"opening {args.model}")
     model = RevitModel(args.model)
@@ -324,18 +350,13 @@ def _model_command(args):
 
     fmt = args.format or (args.output.rsplit(".", 1)[-1].lower() if args.output and args.output.lower().endswith((".pdf", ".dwfx")) else "pdf")
     output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
-    # the print's settings as given (an option not given: None, the environment's or the default)
-    given = dict(clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour,
-                 hide_unreferenced_tags=args.hide_unreferenced_tags or None,
-                 halftone_thin_lines=args.halftone_thin_lines or None, links_blue=args.links_blue or None,
-                 raster_quality=args.raster_quality)
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     layers=args.layers or None, **given)
+                                     settings=settings)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, **given)
+                                       sheet_timeout=args.sheet_timeout, settings=settings)
     else:
         summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"

@@ -18,7 +18,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
-Links (render/links): add_links, page_links.
+Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper.
 
 Reading (metrics/, formats/drawing.read_pdf, tests): open_document, toc, page_text, page_words,
 page_drawings, page_text_dict, rasterise, write_png.
@@ -86,6 +86,36 @@ def joined_bytes(pages, bookmarks, links=None, layer_order=None):
     return doc.tobytes(garbage=1, deflate=True)
 
 
+_PLACED = "RvtPrtPlaced"  # a placed page's property list (resources): /M the matrix its drawing was placed by
+
+
+def place_on_paper(page, width, height, matrix):
+    """Put what the page draws on paper of `width` x `height` points: everything moved by
+    `matrix` (a, b, c, d, e, f: from its PDF space, y up, to the paper's), the page's boxes the
+    paper's. The matrix is kept with the page for add_links."""
+    page.wrap_contents()
+    doc = page.parent
+    cm = " ".join(f"{v:.6g}" for v in matrix)
+    pymupdf.TOOLS._insert_contents(page, f"q {cm} cm\n".encode(), False)  # before everything
+    pymupdf.TOOLS._insert_contents(page, b"\nQ\n", True)
+    page.set_mediabox(Rect(0, 0, width, height))
+    # in the page's resources, which joining documents (insert_pdf) copies, as its own keys not
+    xref = doc.get_new_xref()
+    doc.update_object(xref, f"<</M[{cm}]>>")
+    page._set_resource_property(_PLACED, xref)
+
+
+def _placed(page):
+    """The matrix place_on_paper placed the page's drawing by, as a Matrix, or None."""
+    doc = page.parent
+    for name, xref in page._get_resource_properties():
+        if name == _PLACED:
+            kind, value = doc.xref_get_key(xref, "M")
+            if kind == "array":
+                return Matrix(*map(float, value.strip("[]").split()))
+    return None
+
+
 def add_links(doc, links):
     """Links to pages, `links` {page index: [((x0, y0, x1, y1), target, (x, y) or None)]} in the
     pages' PDF space (y up), a target a page index of `doc` or another PDF file's name (its first
@@ -96,13 +126,20 @@ def add_links(doc, links):
     for i, items in (links or {}).items():
         page = doc[i]
         m = page.transformation_matrix
+        placed = _placed(page)
+        if placed is not None:  # drawn, then placed on paper (place_on_paper)
+            m = placed * m
         for box, to, at in items:
             if isinstance(to, str):
                 name = to.replace("(", "\\(").replace(")", "\\)")  # PyMuPDF writes it unescaped in a PDF string
+                # where on another file's page its drawing was placed is not known here: its top
+                at = None if placed is not None else at
                 page.insert_link({"kind": pymupdf.LINK_GOTOR, "from": Rect(box) * m, "file": name, "page": 0,
                                   "to": Point(at) if at is not None else Point(0, 0), "zoom": 0})
                 continue
-            dest = Point(at) * doc[to].transformation_matrix if at is not None else Point(0, 0)
+            to_placed = _placed(doc[to])
+            to_m = doc[to].transformation_matrix if to_placed is None else to_placed * doc[to].transformation_matrix
+            dest = Point(at) * to_m if at is not None else Point(0, 0)
             page.insert_link({"kind": pymupdf.LINK_GOTO, "from": Rect(box) * m, "page": to, "to": dest, "zoom": 0})
 
 

@@ -83,6 +83,9 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
         # an A3 cover's frame)
         r, x0, y0 = page.mediabox, sheet.left * PT, sheet.bottom * PT
         page.set_mediabox(pdf.Rect(r.x0 + x0 - PAGE_EXTRA_PT / 2, r.y0 + y0, r.x1 + x0 + PAGE_EXTRA_PT / 2, r.y1))
+    if fit:
+        from . import placement
+        placement.place(page)  # on the print's paper, where it sets one
     return page
 
 

@@ -1,5 +1,5 @@
 """A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
-tags, Replace halftone with thin lines, View links in blue, Raster quality) and rvt-prt's own (clean lines,
+tags, Replace halftone with thin lines, View links in blue, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
 layers, file names). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
 as one PrintSettings; `rvt-prt print` from its options.
 
@@ -22,6 +22,10 @@ class PrintSettings:
     hide_unreferenced_tags: bool = False  # the marks of views on no sheet not drawn (datums.plan_marks)
     halftone_thin_lines: bool = False  # a halftone link's lines black and thin, not grey
     links_blue: bool = False  # the linked models' lines blue
+    paper: str | None = None  # a paper size the sheets are put on ("A1", "841x594mm"): render/placement.py; None the sheet's
+    orientation: str | None = None  # "auto" (the sheet's), "portrait", "landscape"
+    zoom: str | None = None  # "fit" (Fit to page, the default with a paper) or a percentage ("50")
+    placement: str | None = None  # "center" (the default) or "X,Y" of the sheet's lower left corner on the paper ("10mm,10mm")
     raster_quality: str | None = None  # "low", "medium", "high", "presentation": images at 72 to 600 dpi; None as embedded
 
     @classmethod
@@ -47,6 +51,8 @@ class PrintSettings:
     def check(self):
         if self.colour not in COLOURS:
             raise ValueError(f"not a colour option: {self.colour!r} (one of {', '.join(COLOURS)})")
+        from .render import placement
+        placement.check(self.paper, self.orientation, self.zoom, self.placement)
         if self.raster_quality is not None and self.raster_quality not in RASTER_QUALITIES:
             raise ValueError(f"not a raster quality: {self.raster_quality!r} (one of {', '.join(RASTER_QUALITIES)})")
 
@@ -58,6 +64,8 @@ class PrintSettings:
         state.LAYERS = fmt == "pdf" and bool(self.layers)
         state.HALFTONE_THIN = bool(self.halftone_thin_lines)
         state.LINKS_BLUE = bool(self.links_blue)
+        placed = (self.paper, self.orientation, self.zoom, self.placement)
+        state.PAPER = placed if fmt == "pdf" and any(placed) else None
         from .render.paper import RASTER_DPI
         state.RASTER_DPI = RASTER_DPI[self.raster_quality] if self.raster_quality else None
 
