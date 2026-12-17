@@ -120,7 +120,11 @@ tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--soft); }
 
 .actions { display: flex; gap: .75rem; align-items: center; justify-content: flex-end; margin-top: .75rem; }
-.check { display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; }
+.check { display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; white-space: nowrap; }
+.actions { flex-wrap: wrap; }
+.actions button { white-space: nowrap; }
+.check:has(input:disabled) { opacity: .5; cursor: default; }
+#name { font-family: ui-monospace, monospace; }
 
 input, select, button { font: inherit; color: inherit; }
 input[type=search], select {

@@ -64,6 +64,19 @@
             <option value="dwfx">DWFx</option>
           </select>
         </label>
+        <label id="name-field" title="Each sheet's file name: &lt;s&gt; sheet number, &lt;sn&gt; sheet name, &lt;d&gt; date printed, &lt;r&gt; current revision, &lt;rd&gt; its date, &lt;Any Parameter&gt; any sheet parameter by name." hidden>File names
+          <input id="name" type="text" placeholder="<s> - <sn>" spellcheck="false" size="16">
+        </label>
+        <label title="As Revit's print colour options. Black lines: lines and text in black, fills and images in greys.">Colour
+          <select id="colour">
+            <option value="colour">Colour</option>
+            <option value="black">Black lines</option>
+            <option value="grey">Grayscale</option>
+          </select>
+        </label>
+        <label class="check" title="PDF layers your PDF reader can turn on and off: the model's lines by category, and the title block, grids, details, text and tags.">
+          <input id="layers" type="checkbox"> Layers
+        </label>
         <label class="check" title="Lines that meet drawn as one line with sharp corners, and line patterns running on around corners, as CAD plots draw them. Off: as Revit prints them.">
           <input id="clean" type="checkbox"> Clean lines
         </label>

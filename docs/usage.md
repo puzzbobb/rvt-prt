@@ -150,7 +150,8 @@ before it, so a sheet with no revision is `M101 Level 1 Ductwork.pdf` rather tha
 `M101_ Level 1 Ductwork.pdf`. Characters a file name cannot hold, such as `/` and `:`, become `_`.
 Two sheets that would get the same name are told apart by ` (2)`, ` (3)` and so on. A field that
 names no sheet parameter stops the print before it starts, with a list of the fields there are.
-The date is the one the Date/Time Stamp shows, so `SOURCE_DATE_EPOCH` sets it too.
+The date is the one the Date/Time Stamp shows, so `SOURCE_DATE_EPOCH` sets it too. In the browser
+version, choose **A PDF per sheet (zip)** and a **File names** box appears beside it.
 
 ### Formats
 
@@ -211,7 +212,8 @@ rvt-prt print model.rvt -o issue.pdf --colour black
 A colour's grey is its luma, 0.299 red + 0.587 green + 0.114 blue, for lines, fills, text and
 images alike. White stays white, so masking regions still hide what lies under them. A halftone
 linked model stays its grey in `black` too, so an architectural background stays in the background.
-DWFx prints take the same option.
+DWFx prints take the same option. In the browser version, choose it from **Colour** beside the
+Print button.
 
 ### Layers
 
@@ -241,7 +243,8 @@ that rvt-prt has no name for goes on **Other model lines**; the model does not s
 of Revit's built-in categories. With layers, each category's lines are drawn together rather than
 element by element, so where lines of two categories overlap, the order they stack in can differ
 a little from Revit's. In one PDF of many sheets, a layer is shared by every page that uses it.
-Only PDF has layers; DWFx groups the linework by element already, and DXF has its own layers.
+Only PDF has layers; DWFx groups the linework by element already, and DXF has its own layers. In
+the browser version, tick **Layers** beside the Print button.
 
 ### What you see while it prints
 

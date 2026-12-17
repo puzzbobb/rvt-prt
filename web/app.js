@@ -544,8 +544,37 @@ $("print").onclick = () => {
   sheetProgress();
   work(`Printing ${plural(sheets.length, "sheet")} of ${host.name}…`);
   worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value,
-                       clean: $("clean").checked });
+                       clean: $("clean").checked, colour: $("colour").value, layers: $("layers").checked,
+                       name: $("format").value === "pdf-each" ? $("name").value.trim() : "" });
 };
+
+// the print's options, as last chosen in this browser
+const OPTIONS_KEY = "rvt-prt.print";
+const OPTIONS = ["format", "colour", "layers", "clean", "name"];
+
+function optionsShown() {
+  const format = $("format").value;
+  $("name-field").hidden = format !== "pdf-each"; // file names: a file per sheet only
+  $("layers").disabled = format === "dwfx"; // PDF layers; DWFx groups lines by element already
+}
+
+function keepOptions() {
+  const kept = {};
+  for (const id of OPTIONS) kept[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value;
+  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(kept)); } catch { /* private browsing */ }
+  optionsShown();
+}
+
+try {
+  const kept = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}");
+  for (const id of OPTIONS) {
+    if (!(id in kept)) continue;
+    if ($(id).type === "checkbox") $(id).checked = Boolean(kept[id]);
+    else if ($(id).tagName !== "SELECT" || [...$(id).options].some((o) => o.value === kept[id])) $(id).value = kept[id];
+  }
+} catch { /* nothing kept */ }
+for (const id of OPTIONS) $(id).addEventListener("change", keepOptions);
+optionsShown();
 
 $("stop").onclick = () => {
   // Python cannot be interrupted mid-call: the worker is ended and started afresh (its caches go)

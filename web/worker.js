@@ -131,9 +131,10 @@ async function files({ models, fonts }) {
   }
 }
 
-async function print({ host, sheets, format, clean }) {
+async function print({ host, sheets, format, clean, colour, layers, name }) {
   const started = performance.now();
-  const result = JSON.parse(bridge.render(host, py.toPy(sheets), format, Boolean(clean)));
+  const result = JSON.parse(bridge.render(host, py.toPy(sheets), format, Boolean(clean), colour || "colour",
+                                          Boolean(layers), name || ""));
   const data = py.FS.readFile(result.path);
   post("result", { name: result.name, data, seconds: (performance.now() - started) / 1000 }, [data.buffer]);
 }

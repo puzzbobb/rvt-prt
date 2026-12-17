@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- The browser version's print options: Colour (Colour, Black lines, Grayscale), a Layers box,
+  and a File names template for a PDF per sheet, remembered by the browser with the format and
+  Clean lines.
 - `rvt-prt print --layers` (`RVT_PRT_LAYERS=1`, `render_to_pdf(layers=True)`): PDF layers a
   reader turns on and off, the model's lines by Revit category and the title block, grids,
   details, text, tags, schedules and images each on their own.
