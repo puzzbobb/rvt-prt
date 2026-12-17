@@ -104,6 +104,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--memory-limit", type=float, default=None, metavar="GB",
                     help="the most address space this process and each of its workers may take; past it the print "
                          "stops with a message (for files that are not trusted; Linux and macOS)")
+    pr.add_argument("--clean-lines", action="store_true",
+                    help="draw lines that meet as one line with sharp corners, and line patterns running on around "
+                         "corners, as CAD plots do (default: as Revit prints them; or RVT_PRT_CLEAN_LINES=1)")
     df = sub.add_parser("diff", help="mark what changed between two versions of a model's sheets, in revision clouds")
     df.add_argument("old", help="the earlier version: a .rvt model, or a print of rvt-prt's (a PDF, or a folder of a PDF per sheet)")
     df.add_argument("new", help="the later version, the same")
@@ -301,10 +304,11 @@ def _model_command(args):
     output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
-                                     geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout)
+                                     geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
+                                     clean_lines=args.clean_lines or None)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout)
+                                       sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None)
     else:
         summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"

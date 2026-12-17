@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from .. import pdf
+from . import state
 
 
 PT = 864.0
@@ -51,6 +52,8 @@ def stroke_ops(strokes):
     """The path operators of `strokes` [(x, y, colour, width, cap, dashes)], each as
     stroke_segments draws it, in order: all of them formatted at once (a plan's thousands of
     strokes, an element and pen each, cost more called one by one than their numbers)."""
+    if state.CLEAN_LINES:
+        return clean_ops(strokes)
     heads, counts, nums = [], [], []
     for x, y, colour, width, cap, dashes in strokes:
         if not len(x):
@@ -72,6 +75,148 @@ def stroke_ops(strokes):
     if native is not None:  # the same text (strokes.rs), several times faster
         return native(heads, np.array(counts, np.int64).tobytes(), nums.tobytes())
     return "".join(h.replace("%", "%%") + _SEGMENT * n + "S Q\n" for h, n in zip(heads, counts)) % tuple(nums.tolist())
+
+
+SNAP = 0.01  # points: line ends this close are one point when lines are chained (clean lines)
+MITER_LIMIT = 4  # corners sharper than about 29 degrees are cut square, not drawn to a long point
+
+
+def clean_ops(strokes) -> str:
+    """stroke_ops with clean lines (state.CLEAN_LINES): each stroke's segments chained into
+    polylines (chains), the same line drawn twice drawn once, and the corners mitred (0 j),
+    rather than every segment a path of its own whose round ends overlap at corners; a line
+    pattern runs on along a chain, around its corners, rather than starting again at every
+    segment. Strokes of one style (colour, width, ends, dashes) are drawn as one, where the first
+    of them was: a wall's layers and its cut and projected lines then meet at its corners too
+    (test02's plan: 5 heads of 12 strokes alike). What each covers is the same; only its corners
+    and dashes, and which of two lines of different styles drawn over one another is on top, differ."""
+    styles: dict = {}
+    for x, y, colour, width, cap, dashes in strokes:
+        if len(x):
+            key = (tuple(colour), width, cap, dashes)
+            styles.setdefault(key, []).append((np.asarray(x, float).reshape(-1, 2), np.asarray(y, float).reshape(-1, 2)))
+    out = []
+    for (colour, width, cap, dashes), parts in styles.items():
+        paths = chains(np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]))
+        if isinstance(dashes, tuple):  # a line pattern: explicit dashes, butt ends, as stroke_ops
+            paths = [d for path in paths for d in path_dashes(path, dashes)]
+            dashes, cap = None, 0
+            if not paths:
+                continue
+        dash_cmd = f"[{dashes}] 0 d" if dashes else "[] 0 d"
+        out.append(f"q {width:g} w {cap} J 0 j {MITER_LIMIT} M {colour[0]:.4g} {colour[1]:.4g} {colour[2]:.4g} RG {dash_cmd}\n")
+        for pts, closed in paths:
+            out.append(" ".join(f"{px:.3f} {py:.3f} {'m' if i == 0 else 'l'}" for i, (px, py) in enumerate(pts))
+                       + (" h\n" if closed else "\n"))
+        out.append("S Q\n")
+    return "".join(out)
+
+
+def chains(x, y, snap=SNAP) -> list:
+    """N segments ((N, 2) x, y) as polylines [([(x, y)], closed)]: segments that meet end to end
+    (within `snap`) followed on, at a point where more meet the straightest way on; a segment
+    drawn twice (either way round) kept once; points between two segments in line left out.
+    Segments of no length stay as they are (a round end draws them as dots)."""
+    keys = np.round(np.stack([x.ravel(), y.ravel()], 1) / snap).astype(np.int64)
+    _u, first, node = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    node = node.reshape(-1).tolist()
+    at = np.stack([x.ravel(), y.ravel()], 1)[first].tolist()  # each point where first met
+    ends, seen, dots = [], set(), []
+    for i in range(len(x)):
+        a, b = node[2 * i], node[2 * i + 1]
+        if a == b:
+            dots.append(([at[a], at[a]], False))
+        elif (min(a, b), max(a, b)) not in seen:
+            seen.add((min(a, b), max(a, b)))
+            ends.append((a, b))
+    meets: dict = {}
+    for e, (a, b) in enumerate(ends):
+        meets.setdefault(a, []).append(e)
+        meets.setdefault(b, []).append(e)
+    used = [False] * len(ends)
+
+    def onward(path, came):
+        """Follow on from path's last point, `came` the point before it."""
+        while True:
+            n = path[-1]
+            (cx, cy), (px, py) = at[came], at[n]
+            best, turn = None, -2.0
+            for e in meets[n]:
+                if used[e]:
+                    continue
+                m = ends[e][1] if ends[e][0] == n else ends[e][0]
+                (qx, qy) = at[m]
+                d0, d1 = math.hypot(px - cx, py - cy), math.hypot(qx - px, qy - py)
+                c = ((px - cx) * (qx - px) + (py - cy) * (qy - py)) / (d0 * d1)
+                if c > turn:
+                    best, turn = (e, m), c
+            if best is None:
+                return
+            used[best[0]] = True
+            came = n
+            path.append(best[1])
+
+    out = []
+    for e, (a, b) in enumerate(ends):
+        if used[e]:
+            continue
+        used[e] = True
+        path = [a, b]
+        onward(path, a)
+        if path[-1] != a:  # not closed: on from the other end too
+            back = [b, a]
+            onward(back, b)
+            path = back[:1:-1] + path
+        closed = len(path) > 3 and path[0] == path[-1]
+        out.append((_straightened([at[n] for n in path], closed), closed))
+    return out + dots
+
+
+def _straightened(pts, closed):
+    """`pts` without the points between two segments in line (one line drawn in pieces)."""
+    keep = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        (ax, ay), (bx, by), (cx, cy) = keep[-1], pts[i], pts[i + 1]
+        cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+        dot = (bx - ax) * (cx - bx) + (by - ay) * (cy - by)
+        if abs(cross) > 1e-6 * max(math.hypot(bx - ax, by - ay) * math.hypot(cx - bx, cy - by), 1e-12) or dot <= 0:
+            keep.append(pts[i])
+    keep.append(pts[-1])
+    return keep
+
+
+def path_dashes(path, pattern):
+    """The dashes [([(x, y)], False)] of a polyline (pts, closed) drawn in a line pattern (as
+    fitted_dashes: at its own size, started halfway through its first dash), the pattern running
+    on along the polyline; a dash over a corner bends around it."""
+    pts, _closed = path
+    pat = np.asarray(pattern, float)
+    period = float(pat.sum())
+    if period <= 0:
+        return [(pts, False)]
+    edges = np.concatenate([[0.0], np.cumsum(pat)]).tolist()
+    seg = [math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:])]
+    along = np.concatenate([[0.0], np.cumsum(seg)]).tolist()
+    total = along[-1]
+    if total < 1e-9:
+        return []
+
+    def point(s):
+        i = min(int(np.searchsorted(along, s, side="right")) - 1, len(seg) - 1)
+        t = (s - along[i]) / seg[i] if seg[i] else 0.0
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        return (x0 + t * (x1 - x0), y0 + t * (y1 - y0)), i
+
+    out = []
+    t = -float(pat[0]) / 2
+    while t < total:
+        for i in range(0, len(pat), 2):
+            a, b = max(t + edges[i], 0.0), min(t + edges[i + 1], total)
+            if b > a:
+                (pa, ia), (pb, ib) = point(a), point(b)
+                out.append(([pa] + [tuple(p) for p in pts[ia + 1:ib + 1]] + [pb], False))
+        t += period
+    return out
 
 
 def _native_text():

@@ -107,6 +107,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--geometry-jobs N` | Models and links whose caches are built at once on a first print. Default: `RVT_PRT_GEOMETRY_JOBS`, else `0`, which means as many as the cores and free memory allow. `1` builds them one after another in the printing process |
 | `--sheet-timeout SECONDS` | Stop a sheet that takes longer than this to draw. It is drawn again without its sections' model linework, and failing that left blank with a note. Default: `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
+| `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
 ### Where the output goes
@@ -129,6 +130,36 @@ Existing files with the same names are overwritten. Nothing else in the folder i
 
 DWFx and DXF exist mainly so that a print can be compared with Revit's own exports, element by
 element (see [compare](#compare)).
+
+### Clean lines
+
+By default a print draws its lines as Revit prints them. Each piece of a line is a stroke of its
+own with round ends. Where two lines meet at a corner, their round ends overlap, so heavy pens
+print rounded, slightly blobby corners. A line pattern also starts again on every piece. A
+dashed arc is drawn in many short pieces, so it can print almost solid.
+
+`--clean-lines` draws them as AutoCAD and MicroStation plots do:
+
+- Pieces of one pen that meet end to end, within 0.01 pt, are drawn as one line. This includes
+  pieces from different elements, such as a wall's layers or its cut and projected lines. Where
+  more than two meet, the line goes on the straightest way. A shape that closes is drawn closed.
+- Corners are mitred: square and sharp. A corner sharper than about 29 degrees is cut off
+  square, so it does not end in a long spike.
+- A line pattern runs on along the whole line and around its corners. A dash can bend around
+  a corner.
+- A line drawn twice in the same place is drawn once. This often happens where two elements
+  share an edge, and it makes the file smaller.
+
+What is drawn and where stays the same; only the corners, the dashes and the file size change.
+One thing can differ: where lines of two different pens overlap, a different one may end up on
+top. That is because all the strokes of one pen are drawn together.
+
+On Snowdon HVAC's M101, the PDF draws 5,742 inches of line instead of 9,406, and M101 and M201 together are 42% smaller (1.2 MB rather than 2.0 MB).
+Revit's own print draws 4,941 inches. The line match scores against Revit's print are
+unchanged. The cost is a fraction of a second per sheet.
+
+It applies to PDF and DWFx. Set `RVT_PRT_CLEAN_LINES=1` to make it the default; in Python, use
+`render_to_pdf(..., clean_lines=True)`.
 
 ### What you see while it prints
 

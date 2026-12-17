@@ -187,6 +187,7 @@ class RevitModel:
         benchmark: bool = False,
         geometry_jobs: int | None = None,
         sheet_timeout: float | None = None,
+        clean_lines: bool | None = None,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
 
@@ -202,18 +203,25 @@ class RevitModel:
             sheet_timeout: Seconds a sheet may take to draw before it is stopped (drawn again
                 without its sections' model linework, else left blank with a note). Default
                 RVT_PRT_SHEET_TIMEOUT, else no limit. For files that are not trusted.
+            clean_lines: Draw lines that meet as one line with sharp corners, and run line
+                patterns on around corners, as CAD plots do, rather than as Revit prints them
+                (each piece of a line on its own, its ends round). Default RVT_PRT_CLEAN_LINES=1,
+                else off.
 
         Returns:
             Dict containing render metadata and stage timings.
         """
-        return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout)
+        return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
+                            clean_lines)
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
-                       sheet_timeout=None) -> dict:
+                       sheet_timeout=None, clean_lines=None) -> dict:
         """Render sheets to a DWFx (XPS) package: the PDF's content, with the linked models'
         linework grouped by the element that drew it (see dwfx.py). A directory `output_path` (no
-        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx"."""
-        return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout)
+        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `clean_lines`:
+        as render_to_pdf."""
+        return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
+                            clean_lines)
 
     def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
@@ -490,10 +498,14 @@ class RevitModel:
             pen_path=self.path,
         )
 
-    def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None):
+    def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
+                clean_lines=None):
         import os
 
-        from .render import pool
+        from .render import pool, state
+        if clean_lines is None:
+            clean_lines = os.environ.get("RVT_PRT_CLEAN_LINES") == "1"
+        state.CLEAN_LINES = bool(clean_lines)
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None

@@ -11,6 +11,7 @@ linked models, and a cache folder. A few environment variables change where it l
 | `RVT_PRT_LINKS` | One folder in which linked models are looked for | none |
 | `RVT_PRT_CACHE` | The cache folder | `out/` in a clone, else the user's cache folder (below) |
 | `RVT_PRT_SHEET_TIMEOUT` | Seconds a sheet may take to draw before it is stopped (`--sheet-timeout`) | no limit |
+| `RVT_PRT_CLEAN_LINES` | Set to `1` to draw clean lines (`--clean-lines`): lines that meet as one with sharp corners, line patterns running on around corners (see [Clean lines](usage.md#clean-lines)) | off: lines as Revit prints them |
 | `RVT_PRT_DEBUG` | Set to `1` to see a traceback where the command would print one line | off |
 | `RVT_PRT_MODELS_GB` | The memory the models of a print may take together. Over it, the sheets are drawn in groups, each with only the models its sheets show (see [Performance](performance.md#many-linked-models)) | half the free memory, less a reserve |
 | `RVT_PRT_VIEWS_MB` | The most disk, in MB, one model's kept view linework may take (below). Past it, what was used longest ago is removed. `0` keeps none | `1024` |
