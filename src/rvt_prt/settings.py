@@ -19,6 +19,8 @@ class PrintSettings:
     clean_lines: bool = False  # lines chained, corners mitred, patterns run on (render/primitives.clean_ops)
     layers: bool = False  # PDF layers by what is drawn (render/layers.py)
     file_name: str | None = None  # a sheet's own file's name from its fields (sheetparams.file_name)
+    date_format: str | None = None  # <d>'s format in names, .NET tokens ("yy-MM-dd"): sheetparams.date_text; None yyyy-MM-dd
+    invalid_char: str | None = None  # what replaces the characters a file name cannot hold; None "_"
     hide_unreferenced_tags: bool = False  # the marks of views on no sheet not drawn (datums.plan_marks)
     halftone_thin_lines: bool = False  # a halftone link's lines black and thin, not grey
     links_blue: bool = False  # the linked models' lines blue
@@ -51,6 +53,8 @@ class PrintSettings:
     def check(self):
         if self.colour not in COLOURS:
             raise ValueError(f"not a colour option: {self.colour!r} (one of {', '.join(COLOURS)})")
+        if self.invalid_char and (len(self.invalid_char) > 1 or not (self.invalid_char.isalnum() or self.invalid_char in " -_.()")):
+            raise ValueError(f"not a character a file name can hold: {self.invalid_char!r} (a letter, digit, space, - _ . ( or ), or none)")
         from .render import placement
         placement.check(self.paper, self.orientation, self.zoom, self.placement)
         if self.raster_quality is not None and self.raster_quality not in RASTER_QUALITIES:

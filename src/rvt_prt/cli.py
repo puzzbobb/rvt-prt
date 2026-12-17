@@ -110,6 +110,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
                     help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
                          "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
+    pr.add_argument("--date-format", default=None, metavar="FORMAT",
+                    help="how <d> writes the date in --name and the output's path: yyyy, yy, MMMM, MMM, MM, M, dd, d "
+                         "and anything else as written, as \"yy-MM-dd\" (default yyyy-MM-dd)")
+    pr.add_argument("--invalid-char", default=None, metavar="CHAR",
+                    help="what replaces the characters a file name cannot hold (default _; \"\" leaves them out)")
     pr.add_argument("--hide-unreferenced-tags", action="store_true",
                     help="as Revit's Print Setup option: no elevation mark or section line of a view that is on no sheet")
     pr.add_argument("--halftone-thin-lines", action="store_true",
@@ -133,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                          "grids, details, text, tags, ... (default: none, as Revit's PDFs; or RVT_PRT_LAYERS=1)")
     pr.add_argument("--name", default=None, metavar="TEMPLATE",
                     help="each sheet's file name, where the output is a folder: <s> sheet number, <sn> sheet name, "
-                         "<d> date printed, <r> current revision, <rd> its date, <NAME> any sheet parameter "
+                         "<d> date printed, <r> current revision, <rd> its date, <pn> project number, <NAME> any sheet or project parameter "
                          "(default \"<s> - <sn>\")")
     df = sub.add_parser("diff", help="mark what changed between two versions of a model's sheets, in revision clouds")
     df.add_argument("old", help="the earlier version: a .rvt model, or a print of rvt-prt's (a PDF, or a folder of a PDF per sheet)")
@@ -280,7 +285,8 @@ def _print_settings(args):
         clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour, layers=args.layers or None,
         hide_unreferenced_tags=args.hide_unreferenced_tags or None, halftone_thin_lines=args.halftone_thin_lines or None,
         links_blue=args.links_blue or None, raster_quality=args.raster_quality, paper=args.paper,
-        orientation=args.orientation, zoom=args.zoom, placement=args.placement)
+        orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
+        invalid_char=args.invalid_char)
 
 
 def _model_command(args):
@@ -301,7 +307,10 @@ def _model_command(args):
         chosen = model.select_sheets(args.where)
         if args.command == "print" and args.name:  # a misspelt field said before the print, not after
             from .model import sheetparams
-            sheetparams.file_names(args.name, chosen, model.sheet_parameters, "")
+            sheetparams.file_names(args.name, chosen, model.sheet_parameters, "", model.project_parameters)
+        if args.command == "print" and args.output and "<" in args.output:
+            from .model import sheetparams
+            sheetparams.folder_name(args.output, model.project_parameters, "")
     except LookupError as e:  # a parameter name no sheet has
         print(f"rvt-prt: {e}", file=sys.stderr)
         return 1

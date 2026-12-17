@@ -126,3 +126,18 @@ def test_a_field_with_no_value_leaves_no_dangling_dash_and_names_stay_apart():
     assert sheetparams.file_names("<s> - <sn>", sheets, params, "") == {"A101": "A101", "A102": "A102 - Plan"}
     assert sheetparams.file_names("<s>_<r> <sn>", sheets, params, "") == {"A101": "A101", "A102": "A102 Plan"}
     assert sheetparams.file_names("<r> issue", sheets, params, "") == {"A101": "issue", "A102": "issue (2)"}
+
+
+def test_dates_folders_and_invalid_characters_in_names():
+    import datetime
+    when = datetime.datetime(2026, 3, 7, 9, 5, 2)
+    assert sheetparams.date_text(when) == "2026-03-07"
+    assert sheetparams.date_text(when, "yy-MM-dd") == "26-03-07"
+    assert sheetparams.date_text(when, "d MMM yyyy HH.mm") == "7 Mar 2026 09.05"
+    project = {"Project Number": "P/12", "Project Name": "Tower", "Client Name": "", "Project Issue Date": ""}
+    params = {"Sheet Number": "M101", "Sheet Name": "Plan: L1", "Current Revision": ""}
+    assert sheetparams.file_name("<pn>-<s> <sn>", {**project, **params}, "26-03-07") == "P_12-M101 Plan_ L1"
+    assert sheetparams.file_name("<pn>-<s> <sn>", {**project, **params}, "", invalid="") == "P12-M101 Plan L1"
+    assert sheetparams.folder_name("out/<pn>/<Project Name> <d>", project, "26-03-07") == "out/P_12/Tower 26-03-07"
+    with pytest.raises(LookupError, match="Project Colour"):
+        sheetparams.folder_name("out/<Project Colour>", project, "")

@@ -120,6 +120,7 @@ class RevitModel:
         self._sheets: list[layout.Sheet] | None = None
         self._params: dict[str, dict[str, str]] | None = None
         self._revisions: dict[str, list[tuple[str, str, str, str, str]]] | None = None
+        self._project: dict[str, str] | None = None
 
     def fonts(self) -> list[tuple[str, str | None, str | None]]:
         """The font families the model's texts name, each with the font file it is drawn with, or,
@@ -166,6 +167,17 @@ class RevitModel:
             revs = self.sheet_revisions
             self._params = {s.number: sheetparams.of(s, defs, revs[s.number]) for s in self.sheets}
         return self._params
+
+    @property
+    def project_parameters(self) -> dict[str, str]:
+        """{name: value} of the project's information (ProjectInfo): Project Number, Project Name,
+        Client Name and Project Issue Date, "" where unset."""
+        if self._project is None:
+            from .model import sheetparams
+            values = titleblock.project_params(self.rf, self.path)
+            ids = (titleblock.PROJECT_NUMBER, titleblock.PROJECT_NAME, titleblock.CLIENT_NAME, titleblock.PROJECT_ISSUE_DATE)
+            self._project = {name: str(values.get(i, "")) for name, i in zip(sheetparams.PROJECT, ids)}
+        return self._project
 
     @property
     def sheet_revisions(self) -> dict[str, list[tuple[str, str, str, str, str]]]:
@@ -539,6 +551,11 @@ class RevitModel:
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None
+        from .model import sheetparams
+        date = sheetparams.date_text(state.PRINT_TIME, settings.date_format)
+        invalid = "_" if settings.invalid_char is None else settings.invalid_char
+        if "<" in str(output_path):  # fields in the output's path: "issue/<pn>/PDF"
+            output_path = sheetparams.folder_name(output_path, self.project_parameters, date, invalid)
         output_path = pathlib.Path(output_path)
         # a file per sheet unless the output names one file (dxf: a file per view, always)
         separate = fmt != "dxf" and output_path.suffix.lower() != "." + fmt
@@ -554,10 +571,9 @@ class RevitModel:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
         state.FILE_NAMES = {}
-        if settings.file_name and separate:
-            from .model import sheetparams
-            state.FILE_NAMES = sheetparams.file_names(settings.file_name, target_sheets, self.sheet_parameters,
-                                                      state.PRINT_TIME.strftime("%Y-%m-%d"))
+        if separate and (settings.file_name or settings.invalid_char is not None):
+            state.FILE_NAMES = sheetparams.file_names(settings.file_name or sheetparams.DEFAULT_NAME, target_sheets,
+                                                      self.sheet_parameters, date, self.project_parameters, invalid)
         # the views on any of the model's sheets, whose marks alone Hide unreferenced view tags draws
         state.PLACED_VIEWS = frozenset(v.view_id for s in self.sheets for v in s.viewports) \
             if settings.hide_unreferenced_tags else None

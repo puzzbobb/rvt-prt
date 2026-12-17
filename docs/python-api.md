@@ -67,6 +67,11 @@ lists in its Revisions on Sheet, in the project's order, so the current revision
 numbered as that sheet numbers it, which differs from the project's number when revisions are
 numbered per sheet. Read once and kept.
 
+### `model.project_parameters`
+
+`{name: value}` of the project's information: `Project Number`, `Project Name`, `Client Name` and
+`Project Issue Date`, `""` where unset. Read once and kept.
+
 ### `model.select_sheets(where)`
 
 The sheets (`Sheet` objects) whose parameters satisfy every filter in `where`, a list of strings
@@ -101,8 +106,11 @@ Prints sheets to vector PDF.
 | `halftone_thin_lines` | `True` prints a halftone linked model's lines black and thin rather than grey, as Revit's Replace halftone with thin lines |
 | `links_blue` | `True` prints the linked models' lines in blue, as Revit's View links in blue |
 | `paper`, `orientation`, `zoom`, `placement` | Each sheet put on paper, as `print --paper`, `--orientation`, `--zoom`, `--placement` take them (`paper="A3"`, `zoom="50"`, `placement="10mm,10mm"`; see [Paper](usage.md#paper)). `None`: each page is the sheet |
+| `date_format`, `invalid_char` | How `<d>` writes the date in `file_name` and fields in `output_path` (`"yy-MM-dd"`), and what replaces the characters a file name cannot hold (`"_"`; `""` drops them); see [File names](usage.md#file-names) |
 | `raster_quality` | `"low"`, `"medium"`, `"high"` or `"presentation"`: images scaled down to 72, 150, 300 or 600 pixels an inch as placed (see [Raster quality](usage.md#raster-quality)). `None` reads `RVT_PRT_RASTER_QUALITY`, else images as held |
 | `settings` | All of the above as one `rvt_prt.settings.PrintSettings`, which the keyword arguments override. `PrintSettings.of(**options)` makes one, as the environment and the arguments give it |
+
+`output_path` may hold fields, `<d>`, `<pn>` and the project parameters (`"issue/<pn>/<d>"`), filled in as `print -o` fills them.
 
 Returns a [summary](#the-summary). Raises `NoSheets` when no sheet matches.
 

@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Names from the project: `<pn>` (project number), `<Project Name>`, `<Client Name>` and
+  `<Project Issue Date>` in `print --name`, and fields in the output's path
+  (`-o "issue/<pn>/<d>"`); `--date-format yy-MM-dd` for `<d>`; `--invalid-char` for what replaces
+  the characters a file name cannot hold. `RevitModel.project_parameters` gives the project's.
 - `rvt-prt print --paper SIZE --orientation --zoom fit|PERCENT --placement center|X,Y`
   (`render_to_pdf(paper="A3", ...)`): sheets put on paper as Revit's Print Setup puts them, by
   paper size, orientation, Fit to page or a zoom, and centred or offset from the corner.

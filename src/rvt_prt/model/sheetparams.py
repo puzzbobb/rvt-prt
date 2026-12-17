@@ -129,42 +129,85 @@ def select(sheets, params, filters, known=()):
 
 # --- file names (`print --name`) ---------------------------------------------------------------
 
-NAME_FIELDS = {"s": "Sheet Number", "sn": "Sheet Name", "r": "Current Revision", "rd": "Current Revision Date"}
+NAME_FIELDS = {"s": "Sheet Number", "sn": "Sheet Name", "r": "Current Revision", "rd": "Current Revision Date",
+               "pn": "Project Number"}
+PROJECT = ("Project Number", "Project Name", "Client Name", "Project Issue Date")  # names' project fields
 DEFAULT_NAME = "<s> - <sn>"  # as Revit names separate files
+DEFAULT_DATE_FORMAT = "yyyy-MM-dd"
 _FIELD = re.compile(r"<([^<>]+)>")
+_DATE_TOKEN = re.compile(r"yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|mm|ss")
+_KEPT = " -_.()"  # what a name keeps besides letters and digits
 
 
-def file_name(template, params, date):
+def date_text(when, fmt=None):
+    """A datetime as `fmt` writes it, in the tokens .NET and Revit's add-ins take: yyyy, yy, MMMM
+    (December), MMM (Dec), MM, M, dd, d, HH, H, mm (minutes), ss; anything else as it is
+    ("yy-MM-dd": "26-12-17"). Default DEFAULT_DATE_FORMAT."""
+    tokens = {"yyyy": f"{when.year:04d}", "yy": f"{when.year % 100:02d}", "MMMM": when.strftime("%B"),
+              "MMM": when.strftime("%b"), "MM": f"{when.month:02d}", "M": str(when.month), "dd": f"{when.day:02d}",
+              "d": str(when.day), "HH": f"{when.hour:02d}", "H": str(when.hour), "mm": f"{when.minute:02d}",
+              "ss": f"{when.second:02d}"}
+    return _DATE_TOKEN.sub(lambda m: tokens[m.group(0)], fmt or DEFAULT_DATE_FORMAT)
+
+
+def _safe(text, invalid="_"):
+    """`text` with each character a file name cannot hold (all but letters, digits and _KEPT)
+    replaced by `invalid` ("" drops them)."""
+    return "".join(c if c.isalnum() or c in _KEPT else invalid for c in text)
+
+
+def file_name(template, params, date, invalid="_"):
     """A file name (no extension) from `template`: <s> the sheet number, <sn> its name, <d> `date`
-    (the print's, YYYY-MM-DD), <r> its current revision, <rd> that revision's date, and <NAME> any
-    sheet parameter (`params`, {name: value}) by name, in any case. Characters a file name cannot
-    hold become "_"; a field with no value is left out with the separator before it (" - ", "_"),
-    or after it at the start. A field naming no parameter is a LookupError."""
+    (the print's, as date_text writes it), <r> its current revision, <rd> that revision's date, <pn>
+    the project number, and <NAME> any sheet or project parameter (`params`, {name: value}) by
+    name, in any case. Characters a file name cannot hold become `invalid`; a field with no value
+    is left out with the separator before it (" - ", "_"), or after it at the start. A field
+    naming no parameter is a LookupError."""
     lowered = {k.lower(): v for k, v in params.items()}
 
     def field(m):
         key = m.group(1).strip()
         if key.lower() == "d":
-            return date
+            return date or "\0"
         name = NAME_FIELDS.get(key.lower(), key)
         if name.lower() not in lowered:
-            raise LookupError(f"no sheet parameter named {key!r} in the file name {template!r}: use <s> (sheet "
-                              "number), <sn> (sheet name), <d> (date), <r> (current revision), <rd> (its date) "
-                              "or a parameter's name, as `rvt-prt list --params` shows them")
+            raise LookupError(f"no sheet or project parameter named {key!r} in the name {template!r}: use <s> (sheet "
+                              "number), <sn> (sheet name), <d> (date), <r> (current revision), <rd> (its date), "
+                              "<pn> (project number) or a parameter's name, as `rvt-prt list --params` shows them")
         return str(lowered[name.lower()] or "") or "\0"
 
     name = _FIELD.sub(field, template)
     name = re.sub(r"^\0[ _-]*|[ _-]*\0", "", name)  # an empty field and the separator before it: "<s>_<r> <sn>"
-    name = "".join(c if c.isalnum() or c in " -_.()" else "_" for c in name)
-    return name.strip(" .-_") or str(params.get("Sheet Number", "sheet"))
+    return _safe(name, invalid).strip(" .-_") or _safe(str(params.get("Sheet Number", "sheet")), invalid)
 
 
-def file_names(template, sheets, params, date):
-    """{sheet number: file name} of `sheets` by `template` (file_name); a name two sheets would
-    share is told apart by " (2)", " (3)", ... after the first."""
+def file_names(template, sheets, params, date, project=None, invalid="_"):
+    """{sheet number: file name} of `sheets` by `template` (file_name), the sheet's parameters
+    over the `project`'s ({name: value}); a name two sheets would share is told apart by " (2)",
+    " (3)", ... after the first."""
     out, seen = {}, {}
     for s in sheets:
-        name = file_name(template, params.get(s.number, {"Sheet Number": s.number, "Sheet Name": s.name}), date)
+        own = params.get(s.number, {"Sheet Number": s.number, "Sheet Name": s.name})
+        name = file_name(template, {**(project or {}), **own}, date, invalid)
         n = seen[name.lower()] = seen.get(name.lower(), 0) + 1
         out[s.number] = name if n == 1 else f"{name} ({n})"
     return out
+
+
+def folder_name(template, project, date, invalid="_"):
+    """An output path with its fields filled in: <d> `date`, <pn> and the project's parameters
+    (`project`, {name: value}) by name; each value's characters a file name cannot hold made
+    `invalid`, the rest of the path as written ("issue/<pn>/PDF"). LookupError as file_name."""
+    lowered = {k.lower(): v for k, v in project.items()}
+
+    def field(m):
+        key = m.group(1).strip()
+        if key.lower() == "d":
+            return _safe(date, invalid)
+        name = NAME_FIELDS.get(key.lower(), key)
+        if name.lower() not in lowered:
+            raise LookupError(f"no project parameter named {key!r} in the output {template!r}: use <d> (date), <pn> "
+                              f"(project number) or one of {', '.join(PROJECT)}")
+        return _safe(str(lowered[name.lower()] or ""), invalid)
+
+    return _FIELD.sub(field, str(template))

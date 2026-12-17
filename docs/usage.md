@@ -121,6 +121,8 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
 | `--links-blue` | Print the linked models' lines in blue. See [Revit's view options](#revits-view-options) |
 | `--layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
+| `--date-format FORMAT` | How `<d>` writes the date in `--name` and the output's path: `yy-MM-dd`, `dd.MM.yyyy`. See [File names](#file-names). Default `yyyy-MM-dd` |
+| `--invalid-char CHAR` | What replaces the characters a file name cannot hold. Default `_`; `""` leaves them out |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
@@ -146,7 +148,8 @@ angle brackets is replaced by the sheet's value:
 | `<d>` | The date printed, as `2026-12-17` |
 | `<r>` | Current revision |
 | `<rd>` | Current revision date |
-| `<NAME>` | Any other sheet parameter, by the name `rvt-prt list --params` shows: `<Drawn By>`, `<Sheet Group>` |
+| `<pn>` | Project number |
+| `<NAME>` | Any other sheet parameter, by the name `rvt-prt list --params` shows (`<Drawn By>`, `<Sheet Group>`), or a project one: `<Project Name>`, `<Client Name>`, `<Project Issue Date>` |
 
 ```bash
 rvt-prt print model.rvt -o issue --name "<s>_<r> <sn>"     # M101_C2 Level 1 Ductwork.pdf
@@ -158,7 +161,22 @@ before it, so a sheet with no revision is `M101 Level 1 Ductwork.pdf` rather tha
 `M101_ Level 1 Ductwork.pdf`. Characters a file name cannot hold, such as `/` and `:`, become `_`.
 Two sheets that would get the same name are told apart by ` (2)`, ` (3)` and so on. A field that
 names no sheet parameter stops the print before it starts, with a list of the fields there are.
-The date is the one the Date/Time Stamp shows, so `SOURCE_DATE_EPOCH` sets it too. In the browser
+The date is the one the Date/Time Stamp shows, so `SOURCE_DATE_EPOCH` sets it too.
+
+`--date-format` writes `<d>` in the tokens Revit's add-ins use: `yyyy` (2026), `yy` (26), `MMMM`
+(December), `MMM` (Dec), `MM` (12), `M`, `dd` (07), `d`, `HH`, `mm` (minutes) and `ss`; anything
+else is written as it is, so the separator is yours: `yy-MM-dd`, `dd.MM.yyyy`, `yyyyMMdd`.
+`--invalid-char` sets what replaces `/`, `:` and the other characters a file name cannot hold
+(`_` by default; `""` leaves them out).
+
+The output's path takes fields too: `<d>`, `<pn>` and the project parameters, so a print can go
+to a folder per project and day. Each field's value has its invalid characters replaced; the
+rest of the path is as written:
+
+```bash
+rvt-prt print model.rvt -o "issue/<pn>/<d>" --name "<pn>-<s>_<r>" --date-format yyMMdd
+# Snowdon: issue/7765328-33-M/261217/7765328-33-M-M001_1.pdf
+``` In the browser
 version, choose **A PDF per sheet (zip)** and a **File names** box appears beside it.
 
 ### Formats
