@@ -54,9 +54,18 @@ The sheet with that number (for example `"M101"`), or `None`.
 
 `{sheet number: {parameter name: value}}`: each sheet's parameters as Revit shows them, all as
 strings. The built-in ones come first (`Sheet Number`, `Sheet Name`, `Appears In Sheet List`,
-`Sheet Issue Date`, `Drawn By`, `Checked By`, `Designed By`, `Approved By`), then the model's
-project and shared parameters that hold text, whole numbers or Yes/No, by name. A Yes/No parameter
-is `"Yes"` or `"No"`; one with no value is `""`. Read once and kept.
+`Sheet Issue Date`, `Drawn By`, `Checked By`, `Designed By`, `Approved By`, `Current Revision`,
+`Current Revision Date`, `Current Revision Description`, `Current Revision Issued To`,
+`Current Revision Issued By`), then the model's project and shared parameters that hold text,
+whole numbers or Yes/No, by name. A Yes/No parameter is `"Yes"` or `"No"`; one with no value is
+`""`. Read once and kept.
+
+### `model.sheet_revisions`
+
+`{sheet number: [(number, date, description, issued to, issued by)]}`: the revisions each sheet
+lists in its Revisions on Sheet, in the project's order, so the current revision is last. Each is
+numbered as that sheet numbers it, which differs from the project's number when revisions are
+numbered per sheet. Read once and kept.
 
 ### `model.select_sheets(where)`
 

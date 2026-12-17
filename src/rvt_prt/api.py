@@ -118,6 +118,7 @@ class RevitModel:
         self.rf = _open(self.path)
         self._sheets: list[layout.Sheet] | None = None
         self._params: dict[str, dict[str, str]] | None = None
+        self._revisions: dict[str, list[tuple[str, str, str, str, str]]] | None = None
 
     def fonts(self) -> list[tuple[str, str | None, str | None]]:
         """The font families the model's texts name, each with the font file it is drawn with, or,
@@ -156,12 +157,23 @@ class RevitModel:
     @property
     def sheet_parameters(self) -> dict[str, dict[str, str]]:
         """{sheet number: {parameter name: value}}: each sheet's built-in parameters (Sheet Number,
-        Appears In Sheet List, Drawn By, ...), then its project and shared ones, as Revit shows them."""
+        Appears In Sheet List, Drawn By, ..., Current Revision, Current Revision Date, ...), then its
+        project and shared ones, as Revit shows them."""
         if self._params is None:
             from .model import sheetparams
             defs = sheetparams.definitions(self.path)
-            self._params = {s.number: sheetparams.of(s, defs) for s in self.sheets}
+            revs = self.sheet_revisions
+            self._params = {s.number: sheetparams.of(s, defs, revs[s.number]) for s in self.sheets}
         return self._params
+
+    @property
+    def sheet_revisions(self) -> dict[str, list[tuple[str, str, str, str, str]]]:
+        """{sheet number: [(number, date, description, issued to, issued by)]}: the revisions each
+        sheet lists, in the project's order (its current revision last), numbered as on the sheet."""
+        if self._revisions is None:
+            from .model import sheetparams
+            self._revisions = sheetparams.revisions(self.rf, self.path, self.sheets)
+        return self._revisions
 
     def schedules(self) -> list[schedules.Table]:
         """The schedules placed on the model's sheets, as data: [schedules.Table], each with the

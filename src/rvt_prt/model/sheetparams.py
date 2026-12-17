@@ -2,7 +2,9 @@
 by them (`rvt-prt list` and `print`, RevitModel.select_sheets).
 
 The built-in ones are the sheet view's own fields (views.py: m_sheetNumber, m_bScheduled,
-m_issueDate, m_drawnBy, ...). A project or shared parameter's value is keyed by its parameter
+m_issueDate, m_drawnBy, ...), and its current revision's: the latest (by ProjectRevision
+m_sequenceNumber) of the revisions the sheet lists (m_explicitlyPresentRevisionIds, as its title
+block's revision label: schedules.sheet_revision_numbers numbers it as the sheet does). A project or shared parameter's value is keyed by its parameter
 element's id (views.View.params), and the element (ParamElemProject, ParamElemExternal for a shared
 parameter) holds its definition: a ParamDef* object whose m_caption is the name Revit shows
 (Snowdon's "Sheet Group", ParamDefString) and whose class is its kind (ParamDefYesNo stored as 0 or
@@ -15,8 +17,10 @@ sheet has no value for is "". Several filters must all hold.
 import fnmatch
 import functools
 
+REVISION = ("Current Revision", "Current Revision Date", "Current Revision Description",
+            "Current Revision Issued To", "Current Revision Issued By")
 BUILT_IN = ("Sheet Number", "Sheet Name", "Appears In Sheet List", "Sheet Issue Date",
-            "Drawn By", "Checked By", "Designed By", "Approved By")
+            "Drawn By", "Checked By", "Designed By", "Approved By") + REVISION
 _FIELDS = {"Sheet Issue Date": "issue_date", "Drawn By": "drawn_by", "Checked By": "checked_by",
            "Designed By": "designed_by", "Approved By": "approved_by"}  # views.SHEET_FIELDS
 _OPERATORS = ("!=", "~", "=")  # in the order a filter is split at: "!=" before its "="
@@ -47,13 +51,29 @@ def _shown(value, kind):
     return str(value)
 
 
-def of(sheet, defs):
-    """{name: value as Revit shows it} of a layout.Sheet: the built-in parameters, then its project
+def revisions(rf, path, sheets):
+    """{sheet number: [(number, date, description, issued to, issued by)]} of the revisions each
+    sheet lists, in the project's order (m_sequenceNumber), numbered as on that sheet."""
+    from ..elements import schedules
+    project = schedules.revisions(rf, path)
+    order = schedules._numbering(str(path))[1]
+    out = {}
+    for s in sheets:
+        numbers = schedules.sheet_revision_numbers(path, [r for r in s.revisions if r in project])
+        out[s.number] = [(numbers[r], project[r][2], project[r][1], project[r][3], project[r][4])
+                         for r in sorted(numbers, key=lambda r: order[r][0])]
+    return out
+
+
+def of(sheet, defs, revs=()):
+    """{name: value as Revit shows it} of a layout.Sheet: the built-in parameters (the current
+    revision's from `revs`, the sheet's revisions as `revisions` gives them), then its project
     and shared ones in name order. A name a built-in parameter has is not taken by another."""
     out = {"Sheet Number": sheet.number, "Sheet Name": sheet.name,
            "Appears In Sheet List": "Yes" if sheet.scheduled else "No"}
     for name, key in _FIELDS.items():
         out[name] = sheet.fields.get(key) or ""
+    out.update(zip(REVISION, revs[-1] if revs else ("",) * len(REVISION)))
     custom = {}
     for pid, value in sheet.custom.items():
         if pid in defs:

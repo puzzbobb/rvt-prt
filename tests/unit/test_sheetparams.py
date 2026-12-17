@@ -24,6 +24,13 @@ def test_built_in_parameters_first_then_project_ones_by_name():
     assert "no definition" not in p.values()
 
 
+def test_the_current_revision_is_the_sheets_latest():
+    revs = [("A", "01/02/24", "Tender", "Client", "APF"), ("B", "03/04/24", "Construction", "", "EO")]
+    p = sheetparams.of(_sheet("A1", "x"), DEFS, revs)
+    assert [p[n] for n in sheetparams.REVISION] == ["B", "03/04/24", "Construction", "", "EO"]
+    assert all(sheetparams.of(_sheet("A2", "y"), DEFS)[n] == "" for n in sheetparams.REVISION)
+
+
 def test_a_project_parameter_does_not_take_a_built_in_name():
     p = sheetparams.of(_sheet("A1", "x", drawn_by="APF", custom={104: "someone else"}), DEFS)
     assert p["Drawn By"] == "APF"

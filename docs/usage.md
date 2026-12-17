@@ -71,7 +71,10 @@ A101   First Floor Plan                 42.0 x 30.0 in  viewports: 1 L1 (1/8" = 
 
 - **Names** are the parameters' names as Revit shows them. The built-in ones are `Sheet Number`,
   `Sheet Name`, `Appears In Sheet List`, `Sheet Issue Date`, `Drawn By`, `Checked By`,
-  `Designed By` and `Approved By`. After them come the model's project and shared parameters
+  `Designed By`, `Approved By`, and the current revision's: `Current Revision`,
+  `Current Revision Date`, `Current Revision Description`, `Current Revision Issued To` and
+  `Current Revision Issued By`. The current revision is the latest of the revisions the sheet
+  lists in its Revisions on Sheet, numbered as the sheet numbers it. After them come the model's project and shared parameters
   that hold text, whole numbers or Yes/No (`Sheet Group`, say). `list --params` shows a model's.
   Parameters that are numbers with units, such as lengths, are not read yet.
 - **Names and values** are compared in any case. A Yes/No parameter is `Yes` or `No`, and

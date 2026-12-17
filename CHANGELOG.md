@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Sheet parameters for the current revision: `Current Revision`, `Current Revision Date`,
+  `Current Revision Description`, `Current Revision Issued To` and `Current Revision Issued By`,
+  in `list --params`, `list --csv` and `--json`, and `--where` filters
+  (`"Current Revision Date=*2024"`). `RevitModel.sheet_revisions` gives every revision a sheet
+  lists.
 - `rvt-prt print --clean-lines` (`RVT_PRT_CLEAN_LINES=1`, `render_to_pdf(clean_lines=True)`):
   lines drawn as CAD plots draw them. Pieces that meet become one line with mitred corners, line
   patterns run on around corners, and a line drawn twice is drawn once. The default stays as
