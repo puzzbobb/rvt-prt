@@ -180,8 +180,8 @@ rvt-prt print model.rvt -o "issue/<pn>/<d>" --name "<pn>-<s>_<r>" --date-format 
 # Snowdon: issue/7765328-33-M/261217/7765328-33-M-M001_1.pdf
 ```
 
-In the browser version, choose **A PDF per sheet (zip)** and a **File names** box appears beside
-it.
+In the browser version, set them under **Print settings**, File names, and choose **A PDF per
+sheet (zip)**.
 
 ### Formats
 
@@ -222,8 +222,8 @@ Revit's own print draws 4,941 inches. The line match scores against Revit's prin
 unchanged. The cost is a fraction of a second per sheet.
 
 It applies to PDF and DWFx. Set `RVT_PRT_CLEAN_LINES=1` to make it the default; in Python, use
-`render_to_pdf(..., clean_lines=True)`. In the browser version, tick **Clean lines** beside the
-format.
+`render_to_pdf(..., clean_lines=True)`. In the browser version, tick **Clean lines** under
+**Print settings**.
 
 ### Colour
 
@@ -242,8 +242,8 @@ rvt-prt print model.rvt -o issue.pdf --colour black
 A colour's grey is its luma, 0.299 red + 0.587 green + 0.114 blue, for lines, fills, text and
 images alike. White stays white, so masking regions still hide what lies under them. A halftone
 linked model stays its grey in `black` too, so an architectural background stays in the background.
-DWFx prints take the same option. In the browser version, choose it from **Colour** beside the
-Print button.
+DWFx prints take the same option. In the browser version, choose it from **Colours** under
+**Print settings**.
 
 ### Revit's view options
 
@@ -328,7 +328,7 @@ of Revit's built-in categories. With layers, each category's lines are drawn tog
 element by element, so where lines of two categories overlap, the order they stack in can differ
 a little from Revit's. In one PDF of many sheets, a layer is shared by every page that uses it.
 Only PDF has layers; DWFx groups the linework by element already, and DXF has its own layers. In
-the browser version, tick **Layers** beside the Print button.
+the browser version, tick **PDF layers** under **Print settings**.
 
 ### Saved settings
 
@@ -344,7 +344,8 @@ rvt-prt print other.rvt -o check.pdf --settings office.json --no-layers --zoom 5
 ```
 
 A file's settings stand in for the environment variables'. A setting the file does not name
-takes its default.
+takes its default. In the browser version, **Save…** and **Load…** under **Print settings** write and
+read the same files, so a file saved on the command line loads there, and the other way round.
 
 ### What you see while it prints
 

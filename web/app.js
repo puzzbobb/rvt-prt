@@ -543,38 +543,101 @@ $("print").onclick = () => {
   state.sheets = { total: sheets.length, done: 0, drawing: false };
   sheetProgress();
   work(`Printing ${plural(sheets.length, "sheet")} of ${host.name}…`);
-  worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value,
-                       clean: $("clean").checked, colour: $("colour").value, layers: $("layers").checked,
-                       name: $("format").value === "pdf-each" ? $("name").value.trim() : "" });
+  worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value, settings: printSettings() });
 };
 
-// the print's options, as last chosen in this browser
+// The print settings: rvt_prt.settings.PrintSettings by name, as `rvt-prt print --save-settings`
+// writes them, so a file saved here or there loads in either. Kept in this browser with the format.
 const OPTIONS_KEY = "rvt-prt.print";
-const OPTIONS = ["format", "colour", "layers", "clean", "name"];
+const SETTINGS_FILE = "rvt-prt print settings";
+const BOXES = ["hide_unreferenced_tags", "halftone_thin_lines", "links_blue", "clean_lines", "layers"];
+const CHOICES = ["raster_quality", "colour", "orientation"];
+const TEXTS = ["file_name", "date_format", "invalid_char"];
+const NAMED_PAPERS = () => [...$("s-paper").options].map((o) => o.value).filter((v) => v && v !== "custom");
+const checkedValue = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 
-function optionsShown() {
-  const format = $("format").value;
-  $("name-field").hidden = format !== "pdf-each"; // file names: a file per sheet only
-  $("layers").disabled = format === "dwfx"; // PDF layers; DWFx groups lines by element already
+function printSettings() {
+  const out = {};
+  for (const k of BOXES) out[k] = $(`s-${k}`).checked;
+  for (const k of CHOICES) out[k] = $(`s-${k}`).value || null;
+  out.colour = out.colour || "colour";
+  for (const k of TEXTS) out[k] = $(`s-${k}`).value.trim() || null;
+  const invalid = $("s-invalid_char").value; // "" leaves the characters out
+  out.invalid_char = invalid === "_" ? null : invalid; // "_" is the default: names as without it
+  const paper = $("s-paper").value;
+  out.paper = paper === "custom" ? $("paper-custom").value.trim() || null : paper || null;
+  out.zoom = checkedValue("zoom") === "fit" ? null : String($("zoom-percent").value || 100);
+  out.placement = checkedValue("placement") === "center" ? null : `${$("offset-x").value || 0}mm,${$("offset-y").value || 0}mm`;
+  return out;
 }
 
-function keepOptions() {
-  const kept = {};
-  for (const id of OPTIONS) kept[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value;
-  try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(kept)); } catch { /* private browsing */ }
-  optionsShown();
+function showSettings(set) {
+  for (const k of BOXES) $(`s-${k}`).checked = Boolean(set[k]);
+  for (const k of CHOICES) $(`s-${k}`).value = set[k] || (k === "colour" ? "colour" : "");
+  for (const k of TEXTS) $(`s-${k}`).value = set[k] ?? (k === "invalid_char" ? "_" : "");
+  const paper = set.paper || "";
+  const named = NAMED_PAPERS().find((n) => n.toLowerCase() === paper.toLowerCase());
+  $("s-paper").value = !paper ? "" : named || "custom";
+  $("paper-custom").value = paper && !named ? paper : "";
+  const zoom = set.zoom && set.zoom !== "fit" ? set.zoom : null;
+  document.querySelector(`input[name=zoom][value=${zoom ? "percent" : "fit"}]`).checked = true;
+  if (zoom) $("zoom-percent").value = parseFloat(zoom);
+  const at = set.placement && !/^cent(er|re)$/i.test(set.placement) ? set.placement.split(",") : null;
+  document.querySelector(`input[name=placement][value=${at ? "offset" : "center"}]`).checked = true;
+  // a saved offset in mm (as this page writes it), or as a number of mm
+  if (at) [$("offset-x").value, $("offset-y").value] = at.map((v) => parseFloat(v) || 0);
+  settingsShown();
+}
+
+function settingsShown() {
+  const format = $("format").value;
+  $("s-layers").disabled = format === "dwfx"; // PDF layers; DWFx groups lines by element already
+  $("paper-custom-field").hidden = $("s-paper").value !== "custom";
+}
+
+function keepSettings() {
+  try {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify({ format: $("format").value, settings: printSettings() }));
+  } catch { /* private browsing */ }
+  settingsShown();
 }
 
 try {
   const kept = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}");
-  for (const id of OPTIONS) {
-    if (!(id in kept)) continue;
-    if ($(id).type === "checkbox") $(id).checked = Boolean(kept[id]);
-    else if ($(id).tagName !== "SELECT" || [...$(id).options].some((o) => o.value === kept[id])) $(id).value = kept[id];
+  if ([...$("format").options].some((o) => o.value === kept.format)) $("format").value = kept.format;
+  // kept before the settings were one: {clean, colour, layers, name}
+  showSettings(kept.settings || { clean_lines: kept.clean, colour: kept.colour, layers: kept.layers, file_name: kept.name });
+} catch { showSettings({}); }
+for (const el of document.querySelectorAll("#settings input, #settings select, #format")) {
+  if (el.id !== "settings-file") el.addEventListener("change", keepSettings);
+}
+$("settings-toggle").onclick = () => {
+  const open = $("settings").hidden;
+  $("settings").hidden = !open;
+  $("settings-toggle").setAttribute("aria-expanded", String(open));
+};
+$("settings-reset").onclick = () => { showSettings({}); keepSettings(); };
+$("settings-save").onclick = () => {
+  const data = JSON.stringify({ [SETTINGS_FILE]: 1, ...printSettings() }, null, 2) + "\n";
+  const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  Object.assign(document.createElement("a"), { href: url, download: "print-settings.json" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+$("settings-load").onclick = () => $("settings-file").click();
+$("settings-file").onchange = async () => {
+  const file = $("settings-file").files[0];
+  $("settings-file").value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!(SETTINGS_FILE in data)) throw new Error("not a settings file of rvt-prt's");
+    showSettings(data);
+    keepSettings();
+    log(`Loaded the print settings in ${file.name}.`);
+  } catch (e) {
+    log(`Could not load ${file.name}: ${e.message}`);
   }
-} catch { /* nothing kept */ }
-for (const id of OPTIONS) $(id).addEventListener("change", keepOptions);
-optionsShown();
+};
 
 $("stop").onclick = () => {
   // Python cannot be interrupted mid-call: the worker is ended and started afresh (its caches go)

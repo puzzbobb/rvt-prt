@@ -124,7 +124,6 @@ tbody tr:hover { background: var(--soft); }
 .actions { flex-wrap: wrap; }
 .actions button { white-space: nowrap; }
 .check:has(input:disabled) { opacity: .5; cursor: default; }
-#name { font-family: ui-monospace, monospace; }
 
 input, select, button { font: inherit; color: inherit; }
 input[type=search], select {
@@ -172,3 +171,19 @@ footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--lin
 .font-list .found .mark { color: var(--accent); }
 .font-list .missing .mark, .font-list .missing .why { color: var(--error); }
 .font-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: 0; }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: .75rem; margin-top: .75rem; }
+.settings [hidden] { display: none !important; }
+.settings .check { white-space: normal; align-items: baseline; flex-wrap: wrap; }
+.settings fieldset > .check { display: grid; grid-template-columns: auto 1fr; column-gap: .4rem; }
+.settings fieldset { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; margin: 0;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 6px; padding: .5rem .75rem .75rem; }
+.settings legend { font-weight: 600; padding: 0 .25rem; }
+.settings label:not(.check) { display: flex; flex-direction: column; gap: .2rem; }
+.settings .choice { display: flex; flex-direction: column; gap: .25rem; }
+.settings input[type=text], .settings input[type=number] { padding: .25rem .4rem; }
+.settings input[type=number] { width: 4rem; }
+.settings #s-invalid_char { width: 2rem; text-align: center; }
+.settings[hidden] { display: none; }
+.settings-buttons { grid-column: 1 / -1; display: flex; gap: .5rem; justify-content: flex-end; }
+#s-file_name, #paper-custom { font-family: ui-monospace, monospace; }
+

@@ -64,24 +64,88 @@
             <option value="dwfx">DWFx</option>
           </select>
         </label>
-        <label id="name-field" title="Each sheet's file name: &lt;s&gt; sheet number, &lt;sn&gt; sheet name, &lt;d&gt; date printed, &lt;r&gt; current revision, &lt;rd&gt; its date, &lt;Any Parameter&gt; any sheet parameter by name." hidden>File names
-          <input id="name" type="text" placeholder="<s> - <sn>" spellcheck="false" size="16">
-        </label>
-        <label title="As Revit's print colour options. Black lines: lines and text in black, fills and images in greys.">Colour
-          <select id="colour">
-            <option value="colour">Colour</option>
-            <option value="black">Black lines</option>
-            <option value="grey">Grayscale</option>
-          </select>
-        </label>
-        <label class="check" title="PDF layers your PDF reader can turn on and off: the model's lines by category, and the title block, grids, details, text and tags.">
-          <input id="layers" type="checkbox"> Layers
-        </label>
-        <label class="check" title="Lines that meet drawn as one line with sharp corners, and line patterns running on around corners, as CAD plots draw them. Off: as Revit prints them.">
-          <input id="clean" type="checkbox"> Clean lines
-        </label>
+        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings">Print settings</button>
         <button id="print" type="button" class="primary" disabled>Print</button>
         <button id="stop" type="button" hidden>Stop</button>
+      </div>
+      <div id="settings" class="settings" hidden>
+        <fieldset>
+          <legend>Options</legend>
+          <label class="check" title="Elevation marks and section lines of views that are on no sheet are left out."><input id="s-hide_unreferenced_tags" type="checkbox"> Hide unreferenced view tags</label>
+          <label class="check" title="A halftone linked model's lines print black and thin, not grey."><input id="s-halftone_thin_lines" type="checkbox"> Replace halftone with thin lines</label>
+          <label class="check" title="The linked models' lines print blue."><input id="s-links_blue" type="checkbox"> View links in blue</label>
+          <label class="check" title="Lines that meet drawn as one line with sharp corners, and line patterns running on around corners, as CAD plots draw them. Off: as Revit prints them."><input id="s-clean_lines" type="checkbox"> Clean lines</label>
+          <label class="check" title="PDF layers your PDF reader can turn on and off: the model's lines by category, and the title block, grids, details, text and tags. Not for DWFx."><input id="s-layers" type="checkbox"> PDF layers</label>
+        </fieldset>
+        <fieldset>
+          <legend>Appearance</legend>
+          <label title="Images scaled down to 72, 150, 300 or 600 pixels an inch as placed.">Raster quality
+            <select id="s-raster_quality">
+              <option value="">As in the model</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="presentation">Presentation</option>
+            </select>
+          </label>
+          <label title="As Revit's print colour options. Black lines: lines and text in black, fills and images in greys.">Colours
+            <select id="s-colour">
+              <option value="colour">Colour</option>
+              <option value="black">Black lines</option>
+              <option value="grey">Grayscale</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Paper</legend>
+          <label>Paper size
+            <select id="s-paper">
+              <option value="">The sheet's</option>
+              <option>A0</option><option>A1</option><option>A2</option><option>A3</option><option>A4</option>
+              <option>Letter</option><option>Tabloid</option><option>ANSI-C</option><option>ANSI-D</option><option>ANSI-E</option>
+              <option>ARCH-C</option><option>ARCH-D</option><option>ARCH-E</option><option>ARCH-E1</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </label>
+          <label id="paper-custom-field" hidden>Width x height
+            <input id="paper-custom" type="text" placeholder="841x594mm" spellcheck="false" size="10">
+          </label>
+          <label>Orientation
+            <select id="s-orientation">
+              <option value="">As the sheet</option>
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </label>
+          <span class="choice">Zoom
+            <label class="check"><input type="radio" name="zoom" value="fit" checked> Fit to page</label>
+            <label class="check"><input type="radio" name="zoom" value="percent"> <input id="zoom-percent" type="number" min="1" max="1000" value="100" size="4"> %</label>
+          </span>
+          <span class="choice">Placement
+            <label class="check"><input type="radio" name="placement" value="center" checked> Center</label>
+            <label class="check"><input type="radio" name="placement" value="offset"> Offset from corner
+              <input id="offset-x" type="number" min="0" step="any" value="0" size="4"> x
+              <input id="offset-y" type="number" min="0" step="any" value="0" size="4"> mm</label>
+          </span>
+        </fieldset>
+        <fieldset>
+          <legend>File names</legend>
+          <label title="Each sheet's file name, for A PDF per sheet: &lt;s&gt; sheet number, &lt;sn&gt; sheet name, &lt;d&gt; date printed, &lt;r&gt; current revision, &lt;rd&gt; its date, &lt;pn&gt; project number, &lt;Any Parameter&gt; any sheet or project parameter by name.">File naming format
+            <input id="s-file_name" type="text" placeholder="<s> - <sn>" spellcheck="false" size="18">
+          </label>
+          <label title="How &lt;d&gt; writes the date: yyyy, yy, MMMM, MMM, MM, M, dd, d, and anything else as written.">Date format
+            <input id="s-date_format" type="text" placeholder="yyyy-MM-dd" spellcheck="false" size="10">
+          </label>
+          <label title="What replaces the characters a file name cannot hold; empty leaves them out.">Replace invalid characters with
+            <input id="s-invalid_char" type="text" value="_" maxlength="1" size="1" spellcheck="false">
+          </label>
+        </fieldset>
+        <div class="settings-buttons">
+          <button id="settings-save" type="button" class="quiet" title="Download these settings as a file, which rvt-prt print --settings also takes.">Save…</button>
+          <button id="settings-load" type="button" class="quiet" title="Load settings saved here or by rvt-prt print --save-settings.">Load…</button>
+          <input id="settings-file" type="file" accept=".json,application/json" hidden>
+          <button id="settings-reset" type="button" class="quiet">Reset</button>
+        </div>
       </div>
     </section>
 

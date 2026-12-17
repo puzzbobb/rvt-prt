@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- The browser version's Print settings: Options (Hide unreferenced view tags, Replace halftone
+  with thin lines, View links in blue, Clean lines, PDF layers), Appearance (Raster quality,
+  Colours), Paper (size, orientation, zoom, placement) and File names (format, date format,
+  invalid characters), saved and loaded as the command line's settings files.
 - `rvt-prt print --save-settings FILE` and `--settings FILE` (`PrintSettings.save`, `.load`):
   a print's settings saved to a JSON file and printed with again, options given overriding the
   file's; `--no-clean-lines`, `--no-layers` and the like turn a file's setting off.
