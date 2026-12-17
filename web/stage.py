@@ -62,10 +62,16 @@ def main(argv=None):
 
 
 # MuPDF's built-in fonts a print never draws with: its Noto fonts for the scripts other than CJK
-# (and their symbols, maths and emoji) and Charis SIL, for documents that name a font they do not
-# embed. rvt-prt draws text in the fonts it is given, MuPDF's base-14 fonts (CFF, not sfnt: kept)
-# and its Droid Sans Fallback for CJK (fonts.BUILTIN_CJK: kept).
+# (and their emoji) and Charis SIL, for documents that name a font they do not embed. rvt-prt
+# draws text in the fonts it is given, MuPDF's base-14 fonts (CFF, not sfnt: kept) and its Droid
+# Sans Fallback for CJK (fonts.BUILTIN_CJK: kept).
 SPARE_FONTS = ("Noto ", "Charis SIL")
+# Of those, the ones MuPDF measures a character with that the font it is asked about lacks
+# (fonts.text_length): symbols and maths (U+2300, the diameter sign of pipe and duct sizes, is
+# Noto Sans Symbols'; U+2205 Noto Sans Math's) and Noto Serif (U+2103), and Noto Music, which
+# MuPDF looks in before the symbols. Blanked, a model's note with U+2300 stopped the print
+# ("FT_New_Memory_Face((null)): unknown file format"). About 1.1 MB.
+KEPT_FONTS = ("Noto Sans Symbols", "Noto Sans Math", "Noto Music", "Noto Serif Regular")
 
 
 def _sfnt_name(data, at, tables):
@@ -83,7 +89,7 @@ def _sfnt_name(data, at, tables):
     return found.get(4) or found.get(1) or ""
 
 
-def blank_fonts(data, spare=SPARE_FONTS):
+def blank_fonts(data, spare=SPARE_FONTS, kept=KEPT_FONTS):
     """`data` (a library) with each sfnt font in it whose name begins with one of `spare` set to
     zeros, in place: the library's offsets and sizes stay as they were, and the zeros compress
     to nothing. (bytes, [(name, size)] blanked). A font is found by its header (sfnt version,
@@ -107,7 +113,7 @@ def blank_fonts(data, spare=SPARE_FONTS):
             name = _sfnt_name(data, at, tables)
         except (struct.error, ValueError):
             continue
-        if name.startswith(spare):
+        if name.startswith(spare) and not name.startswith(kept):
             end = at + max(offset + length for offset, length in tables.values())
             out[at:end] = bytes(end - at)
             blanked.append((name, end - at))
