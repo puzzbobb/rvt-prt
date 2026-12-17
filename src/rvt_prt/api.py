@@ -12,6 +12,20 @@ from .geometry import linkgeom, links, model2d
 from . import render
 from .settings import PrintSettings
 
+FORMATS = ("pdf", "dwfx", "dxf")
+
+
+def format_output(path, fmt, fmts):
+    """(where the format `fmt` of a print in the formats `fmts` is written, whether a file per
+    sheet): `path` names one file when its extension is one of the formats' (sheets.pdf), and the
+    others go beside it under its name (sheets.dwfx; dxf, a file per view, in the folder
+    "sheets"); else `path` is a folder they all go to, a file per sheet (dxf: per view)."""
+    path = pathlib.Path(path)
+    named = path.suffix.lower().lstrip(".")
+    if named in fmts and named != "dxf":
+        return (path.with_suffix("") if fmt == "dxf" else path.with_suffix("." + fmt)), False
+    return path, fmt != "dxf"
+
 
 def _model_caches(source, host_path):
     """Build the disk caches _prepare reads of one model (the host, or a link): a prefetch worker's
@@ -265,6 +279,15 @@ class RevitModel:
         return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
                             PrintSettings.of(settings, **options))
 
+    def render_formats(self, formats, output_path, sheet_numbers=None, workers=None, benchmark=False,
+                       geometry_jobs=None, sheet_timeout=None, settings=None, **options) -> dict:
+        """Print the sheets to several formats at once ("pdf", "dwfx", "dxf"), the model read and
+        decoded once for them all. `output_path`: a folder they all go to, or a file named for one
+        of them ("issue/sheets.pdf"), the others beside it ("issue/sheets.dwfx"; DXF's views in
+        "issue/sheets"). The rest as render_to_pdf; the result's "files" are every format's."""
+        return self._output(tuple(formats), output_path, sheet_numbers, workers, benchmark, geometry_jobs,
+                            sheet_timeout, PrintSettings.of(settings, **options))
+
     def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
         instances as blocks (see export.py), for comparison with Revit's DXF export of the view."""
@@ -354,6 +377,40 @@ class RevitModel:
             else:
                 dwfx.write([drawings[s.number] for s in target_sheets], output_path)
                 written.append(output_path)
+        return written
+
+    def _write(self, fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer, batched):
+        """The sheets drawn and written in one format, from _prepare's `args`: the files written."""
+        written = []
+        if batched:
+            written += self._batched(fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer)
+        elif fmt == "pdf" and separate:
+            written += render.write(target_sheets, str(output_path), workers=workers, separate=True, **args)
+        elif fmt == "pdf":
+            render.write(target_sheets, str(output_path), workers=workers, **args)
+            written.append(output_path)
+        elif fmt == "dwfx":
+            from .formats import dwfx
+            from .render.pool import sheet_file
+            drawings = render.write(target_sheets, None, workers=workers, fmt="drawings", **args)
+            if separate:
+                for s, d in zip(target_sheets, drawings):
+                    written.append(output_path / sheet_file(s, "dwfx"))
+                    dwfx.write([d], written[-1])
+            else:
+                dwfx.write(drawings, output_path)
+                written.append(output_path)
+        else:
+            from .formats import dxf
+            seen = set()
+            for drawings in self._view_drawings(target_sheets, args).values():
+                for d in drawings:
+                    if d.name in seen:
+                        continue
+                    seen.add(d.name)
+                    f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
+                    dxf.write(d, f)
+                    written.append(f)
         return written
 
     @staticmethod
@@ -541,13 +598,19 @@ class RevitModel:
             pen_path=self.path,
         )
 
-    def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
+    def _output(self, fmts, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
                 settings=None):
+        """Print the sheets to the format `fmts` names ("pdf", "dwfx", "dxf"), or to each of a list
+        of them, the model decoded once for them all (format_output: where each goes)."""
         import os
 
         from .render import pool, state
+        fmts = (fmts,) if isinstance(fmts, str) else tuple(dict.fromkeys(fmts))
+        unknown = [f for f in fmts if f not in FORMATS]
+        if unknown or not fmts:
+            raise ValueError(f"no such format: {', '.join(unknown) or 'none given'} (one or more of {', '.join(FORMATS)})")
         settings = settings or PrintSettings.of()
-        settings.apply(fmt)
+        settings.apply(fmts[0])
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None
@@ -557,9 +620,9 @@ class RevitModel:
         if "<" in str(output_path):  # fields in the output's path: "issue/<pn>/PDF"
             output_path = sheetparams.folder_name(output_path, self.project_parameters, date, invalid)
         output_path = pathlib.Path(output_path)
-        # a file per sheet unless the output names one file (dxf: a file per view, always)
-        separate = fmt != "dxf" and output_path.suffix.lower() != "." + fmt
-        (output_path if fmt == "dxf" or separate else output_path.parent).mkdir(parents=True, exist_ok=True)
+        outputs = {fmt: format_output(output_path, fmt, fmts) for fmt in fmts}
+        for fmt, (out, separate) in outputs.items():
+            (out if fmt == "dxf" or separate else out.parent).mkdir(parents=True, exist_ok=True)
 
         t0 = time.perf_counter()
         progress.step("reading the sheets and their viewports")
@@ -570,10 +633,10 @@ class RevitModel:
         if not target_sheets:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
-        state.FILE_NAMES = {}
-        if separate and (settings.file_name or settings.invalid_char is not None):
-            state.FILE_NAMES = sheetparams.file_names(settings.file_name or sheetparams.DEFAULT_NAME, target_sheets,
-                                                      self.sheet_parameters, date, self.project_parameters, invalid)
+        names = {}
+        if any(sep for _o, sep in outputs.values()) and (settings.file_name or settings.invalid_char is not None):
+            names = sheetparams.file_names(settings.file_name or sheetparams.DEFAULT_NAME, target_sheets,
+                                           self.sheet_parameters, date, self.project_parameters, invalid)
         # the views on any of the model's sheets, whose marks alone Hide unreferenced view tags draws
         state.PLACED_VIEWS = frozenset(v.view_id for s in self.sheets for v in s.viewports) \
             if settings.hide_unreferenced_tags else None
@@ -618,48 +681,28 @@ class RevitModel:
 
         written = []
         with timer.stage("render", say=False):
-            if batched:
-                written += self._batched(fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer)
-            elif fmt == "pdf" and separate:
-                written += render.write(target_sheets, str(output_path), workers=workers, separate=True, **args)
-            elif fmt == "pdf":
-                render.write(target_sheets, str(output_path), workers=workers, **args)
-                written.append(output_path)
-            elif fmt == "dwfx":
-                from .formats import dwfx
-                from .render.pool import sheet_file
-                drawings = render.write(target_sheets, None, workers=workers, fmt="drawings", **args)
-                if separate:
-                    for s, d in zip(target_sheets, drawings):
-                        written.append(output_path / sheet_file(s, "dwfx"))
-                        dwfx.write([d], written[-1])
-                else:
-                    dwfx.write(drawings, output_path)
-                    written.append(output_path)
-            else:
-                from .formats import dxf
-                seen = set()
-                for drawings in self._view_drawings(target_sheets, args).values():
-                    for d in drawings:
-                        if d.name in seen:
-                            continue
-                        seen.add(d.name)
-                        f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
-                        dxf.write(d, f)
-                        written.append(f)
+            for fmt in fmts:  # each format from the one decoding
+                out, separate = outputs[fmt]
+                settings.apply(fmt)
+                state.FILE_NAMES = names if separate else {}
+                if len(fmts) > 1:
+                    progress.step(f"writing {fmt.upper()} to {out}")
+                written += self._write(fmt, out, separate, target_sheets, sources, args, need, limit, workers, timer,
+                                       batched)
 
-        if fmt == "pdf":  # bench/prints*.jsonl track print times
+        if fmts == ("pdf",):  # bench/prints*.jsonl track print times
             rec, prev = timer.record()
         else:
             rec, prev = {"total": round(time.perf_counter() - t0, 2), "peak_mb": None, "stages": dict(timer.stages)}, None
         summary = {
             "sheets_count": len(target_sheets),
             "output": str(output_path),
+            "formats": list(fmts),
             "files": [str(f) for f in written],
             "elapsed_s": rec["total"],
             "peak_rss_mb": rec["peak_mb"],
             "stages": rec["stages"],
         }
-        if benchmark and fmt == "pdf":
+        if benchmark and fmts == ("pdf",):
             print(bench.describe(rec, prev))
         return summary

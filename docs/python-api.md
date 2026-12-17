@@ -126,6 +126,14 @@ package per sheet. Returns a summary.
 Writes each plan view placed on the sheets as `<view name>.dxf` in `output_dir`, in model feet,
 with family instances as blocks. Needs the `dxf` extra (ezdxf). Returns a summary.
 
+### `model.render_formats(formats, output_path, sheet_numbers=None, workers=None, ...)`
+
+Prints sheets to several formats at once (`("pdf", "dwfx", "dxf")`), the model decoded once for
+them all; each format's output is as its own method writes it. `output_path` is a folder they all
+go to, or a file named for one of the formats (`"issue/set.pdf"`), the others then beside it
+(`issue/set.dwfx`, DXF's views in `issue/set/`). Takes `settings` and the print options as
+`render_to_pdf` does. Returns a summary whose `files` are every format's and `formats` lists them.
+
 ### `model.view_drawings(sheet_numbers=None)`
 
 The same plan views as `export_dxf` writes, kept in memory: a dict from sheet number to a list of

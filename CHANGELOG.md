@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print -f pdf,dwfx,dxf` (`RevitModel.render_formats`): several formats from one reading
+  of the model, into one folder or beside one named file.
 - `rvt-prt print --raster` (`render_to_pdf(raster=True)`): each PDF page printed as one image at
   the raster quality (300 dpi without one), as Revit's Raster processing; links kept.
 - The browser version's Print settings: Options (Hide unreferenced view tags, Replace halftone

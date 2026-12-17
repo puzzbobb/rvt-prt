@@ -89,8 +89,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="output directory, each sheet to its own file '<number> - <name>.<format>' "
                          "(default out/sheets; dxf: each view, default out/dxf), or a .pdf / .dwfx file "
                          "holding every sheet")
-    pr.add_argument("-f", "--format", choices=["pdf", "dwfx", "dxf"], default=None,
-                    help="output format (default: from the output's extension, else pdf)")
+    pr.add_argument("-f", "--format", default=None, metavar="pdf|dwfx|dxf[,...]",
+                    help="output format, or several, comma-separated, written from one reading of the model "
+                         "(-f pdf,dwfx,dxf); default: from the output's extension, else pdf")
     pr.add_argument("--sheet", action="append", dest="sheets", help="sheet number to print (repeatable, e.g. --sheet M101)")
     _where(pr)
     pr.add_argument("-j", "--jobs", type=int, default=None, help="parallel render worker processes (default cpu_count)")
@@ -302,13 +303,29 @@ def _print_settings(args):
     return settings
 
 
+def _formats(args):
+    """The formats `print` writes: -f's list, else the output's extension's, else pdf."""
+    from .api import FORMATS
+    if not args.format:
+        named = args.output.rsplit(".", 1)[-1].lower() if args.output and "." in args.output else ""
+        return [named if named in ("pdf", "dwfx") else "pdf"]
+    fmts = list(dict.fromkeys(f.strip().lower() for f in args.format.split(",") if f.strip()))
+    unknown = [f for f in fmts if f not in FORMATS]
+    if unknown or not fmts:
+        raise ValueError(f"no such format: {', '.join(unknown) or args.format} (-f takes {', '.join(FORMATS)}, "
+                         "or several, comma-separated)")
+    return fmts
+
+
 def _model_command(args):
     from .api import RevitModel
     from .core import progress
     from .render import scale_text
     settings = None
+    fmts: list[str] = []
     if args.command == "print":
         try:  # a setting that cannot be is said before the model is read
+            fmts = _formats(args)
             settings = _print_settings(args)
         except (ValueError, OSError) as e:
             print(f"rvt-prt: {e}", file=sys.stderr)
@@ -370,7 +387,14 @@ def _model_command(args):
                   + " and ".join(f'"{w}"' for w in args.where), file=sys.stderr)
             return 1
 
-    fmt = args.format or (args.output.rsplit(".", 1)[-1].lower() if args.output and args.output.lower().endswith((".pdf", ".dwfx")) else "pdf")
+    if len(fmts) > 1:
+        output = args.output or "out/sheets"
+        summary = model.render_formats(fmts, output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
+                                       sheet_timeout=args.sheet_timeout, settings=settings)
+        print(f"wrote {summary['sheets_count']} sheets as {', '.join(f.upper() for f in fmts)} to {summary['output']}"
+              f" ({len(summary['files'])} files) in {summary['elapsed_s']:.1f} s")
+        return 0
+    fmt, = fmts
     output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,

@@ -103,7 +103,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | Option | Meaning |
 |---|---|
 | `-o`, `--output PATH` | A folder, or a `.pdf` or `.dwfx` file. Default: `out/sheets` (`out/dxf` for DXF) |
-| `-f`, `--format {pdf,dwfx,dxf}` | The output format. Default: from the output's extension, else `pdf` |
+| `-f`, `--format pdf\|dwfx\|dxf[,...]` | The output format, or several, comma-separated (`-f pdf,dwfx,dxf`), written from one reading of the model. See [Several formats at once](#several-formats-at-once). Default: from the output's extension, else `pdf` |
 | `--sheet NUMBER` | Print only this sheet. Repeat it for several |
 | `--where FILTER` | Print only the sheets whose parameters match: `"Appears In Sheet List=Yes"`. Repeatable. See [Choosing sheets by their parameters](#choosing-sheets-by-their-parameters) |
 | `-j`, `--jobs N` | Sheets drawn at once, each in a process of its own. Default: the number of CPU cores |
@@ -194,6 +194,22 @@ sheet (zip)**.
 
 DWFx and DXF exist mainly so that a print can be compared with Revit's own exports, element by
 element (see [compare](#compare)).
+
+### Several formats at once
+
+`-f` takes several formats, comma-separated, as the export plug-ins' format boxes do. The model
+is read and decoded once, then each format is written from it, so this is quicker than a print
+per format: Snowdon's M101, M001 and M201 as PDF and DWFx took 11.6 s, against 5.5 s and 9.9 s
+printed apart. Each format's output is the same as it would be on its own.
+
+```bash
+rvt-prt print model.rvt -f pdf,dwfx,dxf -o issue            # issue/A101 - Plans.pdf, .dwfx, Level 1.dxf
+rvt-prt print model.rvt -f pdf,dwfx,dxf -o issue/set.pdf    # issue/set.pdf, issue/set.dwfx, issue/set/*.dxf
+```
+
+A folder takes every format, under the same file names (`--name`). A file named for one of the
+formats (`set.pdf`) puts each of the others beside it under its name, and DXF's views in a folder
+of that name. Without `-o`, they go to `out/sheets`.
 
 ### Clean lines
 
