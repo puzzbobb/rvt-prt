@@ -13,6 +13,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Shape: draw_line(p, q), draw_polyline([Point]), draw_rect(Rect), draw_circle(Point, r),
   finish(color=, fill=, width=, closePath=, lineCap=, dashes=, even_odd=), commit().
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).
+- Colours: grey_colours(page, stroke, fill, text), grey_image(bytes).
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
@@ -188,6 +189,58 @@ def _wrap_once(self):
 pymupdf.Page.wrap_contents = _wrap_once  # type: ignore[method-assign]
 
 
+_NUMBER = rb"[-+]?(?:\d+\.?\d*|\.\d+)"
+# a colour operator and its operands: RG / rg (RGB), G / g (grey), K / k (CMYK), as PyMuPDF and
+# render write them (no colour spaces, patterns or shadings)
+_COLOUR_OP = re.compile(rb"(?<![^\s\[\]()<>{}/%])((?:" + _NUMBER + rb"\s+){1,4})(RG|rg|G|g|K|k)(?![^\s\[\]()<>{}/%])")
+_TEXT_OBJECT = re.compile(rb"(?<![^\s])(BT|ET)(?![^\s])")
+
+
+def _rgb(values):
+    if len(values) == 1:
+        return (values[0],) * 3
+    if len(values) == 4:
+        c, m, y, k = values
+        return (1 - min(1.0, c + k), 1 - min(1.0, m + k), 1 - min(1.0, y + k))
+    return tuple(values)
+
+
+def grey_colours(page, stroke, fill, text):
+    """Every colour the page's content sets made a grey: `stroke`, `fill` and `text` (the fill of
+    text, set between BT and ET) each take an (r, g, b) in 0..1 and give a grey level in 0..1.
+    The page's text is written in hex strings (insert_text, PyMuPDF's), so no operator is looked
+    for inside a string."""
+    doc = page.parent
+    want = {b"RG": 3, b"rg": 3, b"G": 1, b"g": 1, b"K": 4, b"k": 4}
+
+    def recoloured(chunk, in_text):
+        def one(m):
+            values = [float(v) for v in m.group(1).split()]
+            op = m.group(2)
+            if len(values) != want[op]:
+                return m.group(0)
+            to = stroke if op.isupper() else text if in_text else fill
+            return b"%s %s" % (_format_g(to(_rgb(values))).encode(), b"G" if op.isupper() else b"g")
+        return _COLOUR_OP.sub(one, chunk)
+
+    for xref in page.get_contents():
+        data = doc.xref_stream(xref)
+        if not data:
+            continue
+        parts, in_text, out = _TEXT_OBJECT.split(data), False, []
+        for part in parts:
+            if part in (b"BT", b"ET"):
+                in_text = part == b"BT"
+                out.append(part)
+            else:
+                out.append(recoloured(part, in_text))
+        doc.update_stream(xref, b"".join(out))
+
+
+def _format_g(v):
+    return f"{max(0.0, min(1.0, v)):.4g}"
+
+
 def drawn_boxes(page):
     """[Rect] of everything drawn on the page so far."""
     return [Rect(r) for _kind, r in page.get_bboxlog()]
@@ -359,6 +412,21 @@ def image_stream(data):
     """An image's bytes (TIFF, BMP, ...) as PNG when it has alpha, else JPEG (quality 85)."""
     pix = pymupdf.Pixmap(data)
     return pix.tobytes("png") if pix.alpha else pix.tobytes("jpeg", jpg_quality=85)
+
+
+def grey_image(data, weights=(0.299, 0.587, 0.114)):
+    """An image's bytes as a greyscale image's, each pixel the sum of its r, g, b by `weights`
+    (MuPDF's own conversion is its colour management's, red 200, 30, 30 grey 104 against 81 so): PNG
+    when it has alpha, else JPEG (quality 85)."""
+    pix = pymupdf.Pixmap(data)
+    if pix.colorspace is None or pix.colorspace.n != 3:
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+    px = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n).astype(np.float32)
+    grey = np.clip(np.rint(px[..., :3] @ np.asarray(weights, np.float32)), 0, 255).astype(np.uint8)
+    if pix.alpha:
+        grey = np.dstack([grey, px[..., 3].astype(np.uint8)])
+    out = pymupdf.Pixmap(pymupdf.csGRAY, pix.width, pix.height, np.ascontiguousarray(grey).tobytes(), bool(pix.alpha))
+    return out.tobytes("png") if pix.alpha else out.tobytes("jpeg", jpg_quality=85)
 
 
 def insert_image(page, rect, stream=None, xref=None):

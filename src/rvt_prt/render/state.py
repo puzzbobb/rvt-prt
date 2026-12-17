@@ -18,6 +18,7 @@ def _print_time():
 STOREYS_FT = {}  # level elevations by name (levels.read), set by model.py
 PRINT_TIME = _print_time()  # the Date/Time Stamp label's value
 SHOW_CROP = False  # draw viewport crop frames (Revit does not print them), for checking
+COLOUR = "colour"  # "black" (Revit's Black Lines) or "grey" (Grayscale): the page's colours made grey once drawn (colours.py)
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
 FILE_NAMES = {}  # {sheet number: its own file's name, no extension} by print --name (sheetparams.file_names); none: "<number> - <name>"
 NO_SECTION_LINES = False  # sections and elevations drawn without their model linework: a sheet too heavy with it (pool._parallel)

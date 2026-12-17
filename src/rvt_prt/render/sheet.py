@@ -2,7 +2,7 @@
 
 from .. import pdf
 from ..model import pens
-from . import state
+from . import colours, state
 from .primitives import PT
 from .text import put_text, scale_text, text_len
 from .linework import draw_links, draw_model, draw_model_3d, draw_section
@@ -108,6 +108,7 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
         put_text(page, (P(lx - r, ly).x - w / 2, P(lx, ly).y + 0.054 * 72), v.detail, fontsize=12.5, fontname="helv")
         put_text(page, P(lx + 0.079 / 12, ly + 0.034 / 12), v.view_name, fontsize=12.5, fontname="helv")
         put_text(page, P(lx + 0.079 / 12, ly - 0.167 / 12), scale_text(v.scale), fontsize=12.5, fontname="helv")
+    colours.apply(page)
     if titleblock is None and fit:
         fit_to_content(page)  # a printed page; a sheet_drawing keeps sheet coordinates
     elif fit:

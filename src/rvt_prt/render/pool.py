@@ -318,7 +318,8 @@ def sheet_drawing(s, footprints, notes, tags, axes, curves, tb, project, images,
     try:
         page = draw_sheet(pdf.new_document(), s, footprints, notes, tags, axes, curves, tb, project, images, schedules, fit=False)
         d = drawing.from_page(page, s.number)
-        d.prims = state.RECORD + d.prims
+        from . import colours
+        d.prims = [colours.prim(p) for p in state.RECORD] + d.prims  # the page's own made grey with it
         if s.left or s.bottom:  # the paper's lower left the origin, as a sheet Drawing's is (Golden Nugget's sheets)
             d.prims = [drawing.transformed(p, (1.0, 0.0, 0.0, 1.0, -s.left * 12, -s.bottom * 12)) for p in d.prims]
         d.meta = dict(state.RECORD_META)

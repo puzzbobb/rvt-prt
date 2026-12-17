@@ -111,6 +111,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--sheet-timeout SECONDS` | Stop a sheet that takes longer than this to draw. It is drawn again without its sections' model linework, and failing that left blank with a note. Default: `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
+| `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
@@ -191,6 +192,25 @@ unchanged. The cost is a fraction of a second per sheet.
 It applies to PDF and DWFx. Set `RVT_PRT_CLEAN_LINES=1` to make it the default; in Python, use
 `render_to_pdf(..., clean_lines=True)`. In the browser version, tick **Clean lines** beside the
 format.
+
+### Colour
+
+`--colour` does what Revit's Print Setup colour options do:
+
+| Option | What prints |
+|---|---|
+| `colour` | The model's colours, as Revit prints them in Color (the default) |
+| `black` | Black Lines: every line, pattern line and text that is not white in black. Solid fills and images in greys |
+| `grey` | Grayscale: everything in greys, each colour as light as it looked |
+
+```bash
+rvt-prt print model.rvt -o issue.pdf --colour black
+```
+
+A colour's grey is its luma, 0.299 red + 0.587 green + 0.114 blue, for lines, fills, text and
+images alike. White stays white, so masking regions still hide what lies under them. A halftone
+linked model stays its grey in `black` too, so an architectural background stays in the background.
+DWFx prints take the same option.
 
 ### What you see while it prints
 

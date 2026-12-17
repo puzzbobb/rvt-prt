@@ -201,6 +201,7 @@ class RevitModel:
         sheet_timeout: float | None = None,
         clean_lines: bool | None = None,
         file_name: str | None = None,
+        colour: str | None = None,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
 
@@ -224,21 +225,24 @@ class RevitModel:
                 number, <sn> its name, <d> the print's date, <r> its current revision, <rd> that
                 revision's date, <NAME> any sheet parameter (sheetparams.file_name). Default
                 "<s> - <sn>".
+            colour: As Revit's print colour options: "colour" as the model draws it, "black"
+                (Black Lines: lines and text not white in black, fills and images in greys) or
+                "grey" (Grayscale). Default RVT_PRT_COLOUR, else "colour".
 
         Returns:
             Dict containing render metadata and stage timings.
         """
         return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines, file_name)
+                            clean_lines, file_name, colour)
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
-                       sheet_timeout=None, clean_lines=None, file_name=None) -> dict:
+                       sheet_timeout=None, clean_lines=None, file_name=None, colour=None) -> dict:
         """Render sheets to a DWFx (XPS) package: the PDF's content, with the linked models'
         linework grouped by the element that drew it (see dwfx.py). A directory `output_path` (no
         .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `clean_lines`,
-        `file_name`: as render_to_pdf."""
+        `file_name`, `colour`: as render_to_pdf."""
         return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines, file_name)
+                            clean_lines, file_name, colour)
 
     def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
@@ -516,13 +520,18 @@ class RevitModel:
         )
 
     def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
-                clean_lines=None, file_name=None):
+                clean_lines=None, file_name=None, colour=None):
         import os
 
         from .render import pool, state
         if clean_lines is None:
             clean_lines = os.environ.get("RVT_PRT_CLEAN_LINES") == "1"
         state.CLEAN_LINES = bool(clean_lines)
+        from .render import colours
+        colour = colour or os.environ.get("RVT_PRT_COLOUR") or "colour"
+        if colour not in colours.MODES:
+            raise ValueError(f"not a colour option: {colour!r} (one of {', '.join(colours.MODES)})")
+        state.COLOUR = colour
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None

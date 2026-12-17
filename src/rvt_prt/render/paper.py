@@ -52,7 +52,7 @@ def draw_titleblock(page, tb, sheet, project):
                             base=l.base, nominal=l.nominal_pt, width_factor=l.width_factor, box_height=l.height * PT, label=True)
 
 
-_IMAGE_CACHE = {}  # id(bytes) -> (compact bytes); xrefs per document in _XREFS
+_IMAGE_CACHE = {}  # (id(bytes), state.COLOUR) -> (compact bytes); xrefs per document in _XREFS
 
 
 _XREFS = {}
@@ -60,10 +60,13 @@ _XREFS = {}
 
 def compact_image(data):
     """A compact stream for embedding: TIFF and BMP are decoded and stored as JPEG (photos, no
-    alpha) or PNG; JPEG and PNG pass through."""
-    key = id(data)
+    alpha) or PNG; JPEG and PNG pass through; in greys for a print in black or grey."""
+    key = (id(data), state.COLOUR)
     if key not in _IMAGE_CACHE:
-        if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n":
+        if state.COLOUR != "colour":  # Black Lines and Grayscale print images in greys (colours.py)
+            from .colours import WEIGHTS
+            _IMAGE_CACHE[key] = pdf.grey_image(data, WEIGHTS)
+        elif data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n":
             _IMAGE_CACHE[key] = data
         else:
             _IMAGE_CACHE[key] = pdf.image_stream(data)
@@ -93,7 +96,7 @@ def _deflated(page, xref, data):
     xrefs = pdf.raw_image_xrefs(page, xref)
     if not xrefs or state.PEN_PATH is None:
         return
-    key = hashlib.sha1(data).hexdigest()[:16]
+    key = hashlib.sha1(data).hexdigest()[:16] + ("" if state.COLOUR == "colour" else "_grey")
     packed = diskcache.cached(state.PEN_PATH, f"image_{key}", ("paper", "pdf"),
                               lambda: [zlib.compress(pdf.image_stream_bytes(page, x)) for x in xrefs])
     if len(packed) == len(xrefs):

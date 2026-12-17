@@ -107,6 +107,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--clean-lines", action="store_true",
                     help="draw lines that meet as one line with sharp corners, and line patterns running on around "
                          "corners, as CAD plots do (default: as Revit prints them; or RVT_PRT_CLEAN_LINES=1)")
+    pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
+                    help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
+                         "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
     pr.add_argument("--name", default=None, metavar="TEMPLATE",
                     help="each sheet's file name, where the output is a folder: <s> sheet number, <sn> sheet name, "
                          "<d> date printed, <r> current revision, <rd> its date, <NAME> any sheet parameter "
@@ -312,11 +315,12 @@ def _model_command(args):
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     clean_lines=args.clean_lines or None, file_name=args.name)
+                                     clean_lines=args.clean_lines or None, file_name=args.name,
+                                     colour=args.colour)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
                                        sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None,
-                                       file_name=args.name)
+                                       file_name=args.name, colour=args.colour)
     else:
         summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"

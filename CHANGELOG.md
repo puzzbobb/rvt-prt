@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --colour black|grey` (`RVT_PRT_COLOUR`, `render_to_pdf(colour=...)`): Revit's
+  Black Lines and Grayscale print options. Lines and text in black with fills and images in
+  greys, or everything in greys; white and halftone kept.
 - `rvt-prt print --name TEMPLATE` (`render_to_pdf(file_name=...)`): each sheet's file named from
   its fields, `<s>` number, `<sn>` name, `<d>` date printed, `<r>` current revision, `<rd>` its
   date, or any sheet parameter by name (`"<s>_<r> <sn>"`).
