@@ -72,6 +72,17 @@ numbered per sheet. Read once and kept.
 `{name: value}` of the project's information: `Project Number`, `Project Name`, `Client Name` and
 `Project Issue Date`, `""` where unset. Read once and kept.
 
+### `model.views`
+
+The views that print on their own (floor and ceiling plans, sections, elevations, 3D and drafting
+views), each as a `Sheet` numbered `"<kind> - <name>"` with an empty name and the view as its one
+viewport.
+
+### `model.select_views(names)`
+
+The views whose name or `"<kind> - <name>"` matches one of `names`, in any case, `*` and `?` as
+wildcards. Raises `LookupError` naming those no view has.
+
 ### `model.select_sheets(where)`
 
 The sheets (`Sheet` objects) whose parameters satisfy every filter in `where`, a list of strings
@@ -93,7 +104,8 @@ Prints sheets to vector PDF.
 | Argument | Meaning |
 |---|---|
 | `output_path` | A path ending in `.pdf`: every sheet in that one file, a page and a bookmark each. Any other path is a folder: each sheet goes to its own file in it, `<number> - <name>.pdf` |
-| `sheet_numbers` | The sheets to print, by number. `None` prints all |
+| `sheet_numbers` | The sheets to print, by number. `None` prints all, but where only `views` are given |
+| `views` | Views to print, each on a page of its own as Revit prints a view: names, or `"<kind> - <name>"` (`"Floor Plan - L2"`), `*` and `?` as wildcards (see [Views](usage.md#views)). With `views` and no `sheet_numbers`, only the views. All the output methods take it |
 | `workers` | Sheets drawn at once, each in its own process. `None` uses the CPU count |
 | `benchmark` | `True` also prints the stage times to stdout |
 | `geometry_jobs` | Models and links whose caches are built at once on a first print. `None` reads `RVT_PRT_GEOMETRY_JOBS`, else `0`: as many as cores and free memory allow. `1` builds them one by one in this process |
@@ -146,6 +158,7 @@ The three output methods return a dict:
 | Key | Value |
 |---|---|
 | `sheets_count` | How many sheets were printed |
+| `views_count` | How many views were printed (`views`) |
 | `output` | The output path, as given |
 | `files` | The files written, as a list of paths |
 | `elapsed_s` | Seconds the print took |

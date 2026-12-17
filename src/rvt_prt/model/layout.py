@@ -113,3 +113,53 @@ def sheets(rf, path):
     for s in sheets_:
         s.left, s.bottom, s.size = _paper(tbs.get(s.number))
     return sheets_
+
+
+# the views that print on their own, by their record's class, as Revit's exports name their kinds;
+# a DBViewSection's viewer, Section or InteriorElevArrow, tells a section from an elevation
+VIEW_KINDS = {"DBViewPlan": "Floor Plan", "DBViewSection": "Section", "DBView3d": "3D View",
+              "DBViewAnonDrafting": "Drafting View"}
+
+
+def view_kind(kind, reflected=False, viewer_class=None):
+    """The kind of view Revit names in its exports: "Floor Plan", "Ceiling Plan", "Section",
+    "Elevation", "3D View", "Drafting View"; None for one that does not print on its own."""
+    if kind == "DBViewPlan" and reflected:
+        return "Ceiling Plan"
+    if kind == "DBViewSection" and viewer_class == "InteriorElevArrow":
+        return "Elevation"
+    return VIEW_KINDS.get(kind)
+
+
+def view_sheets(rf, path):
+    """Each view that prints on its own (plans, ceiling plans, sections, elevations, 3D views and
+    drafting views; not templates) as a Sheet of its own, as Revit prints a view: no title block
+    and no view title, the view at its scale, its page what it draws (render.fit_to_content), cut
+    by its crop region where that is on. Numbered "<kind> - <name>" (view_kind), as Revit names a
+    view's exported file, since a floor plan and a ceiling plan share their level's name (test02's
+    "Level 1"); a second of the same kind and name gets " (2)"."""
+    from ..core import objgraph
+    all_views = views.read(rf, path)
+    frames = viewports.viewer_frames(path, {v.element_id for v in all_views if v.kind in VIEW_KINDS})
+    bodies = objgraph.channel_bodies(path, 102)
+    classes = {e: c for c, es in objgraph._class_index(path).items() for e in es}
+    out, seen = [], {}
+    for v in all_views:
+        if v.sheet or v.is_template or v.kind not in VIEW_KINDS or v.element_id not in frames or not v.scale:
+            continue
+        origin, basis, crop, depth, reflected = frames[v.element_id]
+        viewer = objgraph.ref((objgraph.root(path, bodies[v.element_id]) or {}).get("m_viewerId")) \
+            if v.element_id in bodies else None
+        label = f"{view_kind(v.kind, reflected, classes.get(viewer))} - {v.name}"
+        seen[label] = seen.get(label, 0) + 1
+        if seen[label] > 1:
+            label += f" ({seen[label]})"
+        s = v.scale
+        x0, y0, x1, y1 = crop
+        offset = (-x0 * s, -y0 * s)  # the crop's lower left at the sheet's origin
+        frame = (0.0, 0.0, (x1 - x0) * s, (y1 - y0) * s)
+        placed = Placed("", v.name, s, frame, (0.0, 0.0), 0.0, offset, crop, origin, basis, v.element_id, v.view_range,
+                        v.camera, False, v.template_id, reflected, depth=depth, title=v.description or v.name,
+                        params=v.params, drafting=v.kind == "DBViewAnonDrafting")
+        out.append(Sheet(label, "", {}, frame[2:], [placed], None, None, False, v.params))
+    return out

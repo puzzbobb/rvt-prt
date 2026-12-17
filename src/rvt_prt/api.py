@@ -135,6 +135,7 @@ class RevitModel:
         self._params: dict[str, dict[str, str]] | None = None
         self._revisions: dict[str, list[tuple[str, str, str, str, str]]] | None = None
         self._project: dict[str, str] | None = None
+        self._views: list[layout.Sheet] | None = None
 
     def fonts(self) -> list[tuple[str, str | None, str | None]]:
         """The font families the model's texts name, each with the font file it is drawn with, or,
@@ -208,6 +209,33 @@ class RevitModel:
         placed = schedules.on_sheets(self.rf, self.path, self.sheets, levels.read(self.rf, self.path))
         return schedules.tables(placed, self.sheets)
 
+    @property
+    def views(self) -> list[layout.Sheet]:
+        """The views that print on their own (plans, ceiling plans, sections, elevations, 3D and
+        drafting views), each as a Sheet of its own numbered "<kind> - <name>" ("Floor Plan -
+        Level 1") with the view its one viewport (layout.view_sheets)."""
+        if self._views is None:
+            self._views = layout.view_sheets(self.rf, self.path)
+        return self._views
+
+    def select_views(self, names: Sequence[str]) -> list[layout.Sheet]:
+        """The views (as `views` gives them) whose name, or "<kind> - <name>", matches one of
+        `names`, in any case, * and ? as wildcards. Raises LookupError for a name no view has."""
+        import fnmatch
+        out, unmatched = [], []
+        for name in names:
+            pattern = name.casefold()
+            found = [v for v in self.views
+                     if fnmatch.fnmatchcase(v.number.casefold(), pattern)
+                     or fnmatch.fnmatchcase(v.viewports[0].view_name.casefold(), pattern)]
+            if not found:
+                unmatched.append(name)
+            out += [v for v in found if v not in out]
+        if unmatched:
+            raise LookupError(f"no view of {pathlib.Path(self.path).name} is named "
+                              + ", ".join(f'"{n}"' for n in unmatched) + " (rvt-prt list --views lists them)")
+        return out
+
     def select_sheets(self, where: Sequence[str]) -> list[layout.Sheet]:
         """The sheets whose parameters satisfy every filter in `where`: "NAME=VALUE" (* and ? as
         wildcards), "NAME!=VALUE" or "NAME~TEXT" (contains), names and values in any case. Raises
@@ -227,6 +255,7 @@ class RevitModel:
         geometry_jobs: int | None = None,
         sheet_timeout: float | None = None,
         settings: PrintSettings | None = None,
+        views: Sequence[str] | None = None,
         **options,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
@@ -244,6 +273,9 @@ class RevitModel:
                 without its sections' model linework, else left blank with a note). Default
                 RVT_PRT_SHEET_TIMEOUT, else no limit. For files that are not trusted.
             settings: The print's settings (settings.PrintSettings); default from the environment.
+            views: Views to print each on a page of its own, as Revit prints a view (select_views:
+                names, "<kind> - <name>", * and ? as wildcards). With views and no sheet_numbers,
+                only the views are printed.
             **options: Settings by name, over `settings`'s:
                 clean_lines: Draw lines that meet as one line with sharp corners, and run line
                     patterns on around corners, as CAD plots do, rather than as Revit prints them.
@@ -268,30 +300,30 @@ class RevitModel:
             Dict containing render metadata and stage timings.
         """
         return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            PrintSettings.of(settings, **options))
+                            PrintSettings.of(settings, **options), views)
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
-                       sheet_timeout=None, settings=None, **options) -> dict:
+                       sheet_timeout=None, settings=None, views=None, **options) -> dict:
         """Render sheets to a DWFx (XPS) package: the PDF's content, with the linked models'
         linework grouped by the element that drew it (see dwfx.py). A directory `output_path` (no
         .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `settings`,
-        `**options`: as render_to_pdf (no layers)."""
+        `views`, `**options`: as render_to_pdf (no layers)."""
         return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            PrintSettings.of(settings, **options))
+                            PrintSettings.of(settings, **options), views)
 
     def render_formats(self, formats, output_path, sheet_numbers=None, workers=None, benchmark=False,
-                       geometry_jobs=None, sheet_timeout=None, settings=None, **options) -> dict:
+                       geometry_jobs=None, sheet_timeout=None, settings=None, views=None, **options) -> dict:
         """Print the sheets to several formats at once ("pdf", "dwfx", "dxf"), the model read and
         decoded once for them all. `output_path`: a folder they all go to, or a file named for one
         of them ("issue/sheets.pdf"), the others beside it ("issue/sheets.dwfx"; DXF's views in
         "issue/sheets"). The rest as render_to_pdf; the result's "files" are every format's."""
         return self._output(tuple(formats), output_path, sheet_numbers, workers, benchmark, geometry_jobs,
-                            sheet_timeout, PrintSettings.of(settings, **options))
+                            sheet_timeout, PrintSettings.of(settings, **options), views)
 
-    def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
+    def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None, views=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
         instances as blocks (see export.py), for comparison with Revit's DXF export of the view."""
-        return self._output("dxf", output_dir, sheet_numbers, None, benchmark, geometry_jobs)
+        return self._output("dxf", output_dir, sheet_numbers, None, benchmark, geometry_jobs, views=views)
 
     def view_drawings(self, sheet_numbers=None) -> dict:
         """{sheet number: [Drawing]}: each sheet's plan views as export_dxf writes them (model
@@ -599,7 +631,7 @@ class RevitModel:
         )
 
     def _output(self, fmts, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
-                settings=None):
+                settings=None, views=None):
         """Print the sheets to the format `fmts` names ("pdf", "dwfx", "dxf"), or to each of a list
         of them, the model decoded once for them all (format_output: where each goes)."""
         import os
@@ -626,10 +658,11 @@ class RevitModel:
 
         t0 = time.perf_counter()
         progress.step("reading the sheets and their viewports")
-        target_sheets = [
-            s for s in self.sheets
-            if not sheet_numbers or s.number in sheet_numbers
-        ]
+        # the sheets (all of them, but where only views are asked for), then the views
+        target_sheets = [s for s in self.sheets if not sheet_numbers or s.number in sheet_numbers] \
+            if sheet_numbers or not views else []
+        chosen_views = self.select_views(views) if views else []
+        target_sheets += chosen_views
         if not target_sheets:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
@@ -695,7 +728,8 @@ class RevitModel:
         else:
             rec, prev = {"total": round(time.perf_counter() - t0, 2), "peak_mb": None, "stages": dict(timer.stages)}, None
         summary = {
-            "sheets_count": len(target_sheets),
+            "sheets_count": len(target_sheets) - len(chosen_views),
+            "views_count": len(chosen_views),
             "output": str(output_path),
             "formats": list(fmts),
             "files": [str(f) for f in written],

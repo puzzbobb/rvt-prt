@@ -72,6 +72,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ls.add_argument("model", help="path to the input .rvt Revit model file")
     _where(ls)
     ls.add_argument("--params", action="store_true", help="each sheet's parameters under it, those with a value")
+    ls.add_argument("--views", action="store_true",
+                    help="the views that print on their own (print --view), with their scales and the sheets they are on")
     lf = ls.add_mutually_exclusive_group()
     lf.add_argument("--csv", action="store_true", help="every sheet's parameters as CSV, a column per parameter")
     lf.add_argument("--json", action="store_true", help="every sheet, its viewports and its parameters as JSON")
@@ -93,6 +95,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="output format, or several, comma-separated, written from one reading of the model "
                          "(-f pdf,dwfx,dxf); default: from the output's extension, else pdf")
     pr.add_argument("--sheet", action="append", dest="sheets", help="sheet number to print (repeatable, e.g. --sheet M101)")
+    pr.add_argument("--view", action="append", dest="views", metavar="NAME",
+                    help="a view to print on a page of its own, as Revit prints a view: its name or \"<kind> - <name>\" "
+                         "(\"Floor Plan - L2\"), * and ? as wildcards (repeatable; list --views lists them). Without "
+                         "--sheet or --where, only the views are printed")
     _where(pr)
     pr.add_argument("-j", "--jobs", type=int, default=None, help="parallel render worker processes (default cpu_count)")
     pr.add_argument("-q", "--quiet", action="store_true", help="no progress: only warnings and the summary")
@@ -349,6 +355,9 @@ def _model_command(args):
               file=sys.stderr)
         return 1
 
+    if args.command == "list" and args.views:
+        return _list_views(args, model)
+
     if args.command == "list":
         if not model.sheets:
             print(f"rvt-prt: {args.model} has no sheets", file=sys.stderr)
@@ -379,6 +388,13 @@ def _model_command(args):
     if args.command == "schedules":
         return _schedules(args, model, {s.number for s in chosen})
 
+    if args.views:  # a misspelt view said before the print
+        try:
+            model.select_views(args.views)
+        except LookupError as e:
+            print(f"rvt-prt: {e}", file=sys.stderr)
+            return 1
+
     if args.where:  # the sheets the filters chose, of those --sheet names
         named = args.sheets
         args.sheets = [s.number for s in chosen if not named or s.number in named]
@@ -390,8 +406,8 @@ def _model_command(args):
     if len(fmts) > 1:
         output = args.output or "out/sheets"
         summary = model.render_formats(fmts, output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, settings=settings)
-        print(f"wrote {summary['sheets_count']} sheets as {', '.join(f.upper() for f in fmts)} to {summary['output']}"
+                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
+        print(f"wrote {_printed(summary)} as {', '.join(f.upper() for f in fmts)} to {summary['output']}"
               f" ({len(summary['files'])} files) in {summary['elapsed_s']:.1f} s")
         return 0
     fmt, = fmts
@@ -399,15 +415,43 @@ def _model_command(args):
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     settings=settings)
+                                     settings=settings, views=args.views)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, settings=settings)
+                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
     else:
-        summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
-    print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"
+        summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs, views=args.views)
+    print(f"wrote {_printed(summary)} to {summary['output']}"
           + (f" ({len(summary['files'])} files)" if len(summary["files"]) > 1 or fmt == "dxf" else "")
           + f" in {summary['elapsed_s']:.1f} s")
+    return 0
+
+
+def _printed(summary):
+    """"3 sheets", "2 views", "3 sheets and 2 views": what a print's summary says it printed."""
+    sheets, views = summary["sheets_count"], summary.get("views_count", 0)
+    parts = ([f"{sheets} sheet{'s' if sheets != 1 else ''}"] if sheets or not views else []) \
+        + ([f"{views} view{'s' if views != 1 else ''}"] if views else [])
+    return " and ".join(parts)
+
+
+def _list_views(args, model):
+    """`list --views`: each view that prints on its own, its scale, and the sheets it is placed on."""
+    from .render import scale_text
+    on = {}
+    for s in model.sheets:
+        for v in s.viewports:
+            on.setdefault(v.view_id, []).append(s.number)
+    rows = [(v.number, v.viewports[0].view_name, scale_text(v.viewports[0].scale), on.get(v.viewports[0].view_id, []))
+            for v in model.views]
+    if args.json:
+        print(json.dumps([{"view": label, "name": name, "scale": scale, "sheets": sheets} for label, name, scale, sheets in rows],
+                         indent=2, ensure_ascii=False))
+        return 0
+    if not rows:
+        print(f"rvt-prt: {args.model} has no views that print on their own", file=sys.stderr)
+    for label, _name, scale, sheets in rows:
+        print(f"{label:44} {scale:14} " + (f"on {', '.join(sheets)}" if sheets else "on no sheet"))
     return 0
 
 

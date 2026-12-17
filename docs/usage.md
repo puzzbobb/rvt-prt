@@ -44,6 +44,7 @@ A model with no sheets prints nothing on stdout and says so on stderr.
 | `--params` | Each sheet's parameters that have a value, a line each under the sheet |
 | `--csv` | Every sheet's parameters as CSV on stdout: a row per sheet, a column per parameter |
 | `--json` | Every sheet as JSON: its number, name, paper size in inches, viewports and parameters |
+| `--views` | The views that print on their own (`print --view`) instead: each as `<kind> - <name>`, its scale, and the sheets it is on. With `--json`, as JSON |
 
 ```bash
 rvt-prt list model.rvt --params
@@ -105,6 +106,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `-o`, `--output PATH` | A folder, or a `.pdf` or `.dwfx` file. Default: `out/sheets` (`out/dxf` for DXF) |
 | `-f`, `--format pdf\|dwfx\|dxf[,...]` | The output format, or several, comma-separated (`-f pdf,dwfx,dxf`), written from one reading of the model. See [Several formats at once](#several-formats-at-once). Default: from the output's extension, else `pdf` |
 | `--sheet NUMBER` | Print only this sheet. Repeat it for several |
+| `--view NAME` | Print this view on a page of its own, as Revit prints a view: its name or `"<kind> - <name>"`, `*` and `?` as wildcards. Repeatable. Without `--sheet` or `--where`, only the views are printed. See [Views](#views) |
 | `--where FILTER` | Print only the sheets whose parameters match: `"Appears In Sheet List=Yes"`. Repeatable. See [Choosing sheets by their parameters](#choosing-sheets-by-their-parameters) |
 | `-j`, `--jobs N` | Sheets drawn at once, each in a process of its own. Default: the number of CPU cores |
 | `--geometry-jobs N` | Models and links whose caches are built at once on a first print. Default: `RVT_PRT_GEOMETRY_JOBS`, else `0`, which means as many as the cores and free memory allow. `1` builds them one after another in the printing process |
@@ -194,6 +196,33 @@ sheet (zip)**.
 
 DWFx and DXF exist mainly so that a print can be compared with Revit's own exports, element by
 element (see [compare](#compare)).
+
+### Views
+
+`--view` prints a view by itself, as Revit prints a view rather than a sheet: no title block and no
+view title, the view at its scale, the page what it draws and an 18 pt margin, cut by its crop
+region where that is on. Floor plans, ceiling plans, sections, elevations, 3D views and drafting
+views print, whether or not they are on a sheet; templates and schedules do not.
+
+A view is named by its kind and name, as Revit names a view's exported file, since a floor plan
+and a ceiling plan often share their level's name. `--view` takes either that or the name alone,
+which picks every view so named:
+
+```bash
+rvt-prt list model.rvt --views
+rvt-prt print model.rvt --view "Floor Plan - L2" --view "Elevation - *" -o views
+rvt-prt print model.rvt --sheet A101 --view "{3D}" -o issue.pdf   # sheets, then views
+```
+
+```text
+Floor Plan - L2                              1/8" = 1'-0"   on M102
+Elevation - North - Mech                     1/8" = 1'-0"   on no sheet
+```
+
+Each view is a page bookmarked with its `<kind> - <name>`, or its own file of that name. A view on a
+sheet prints as its viewport does there: test02's seven cropped sections and elevations each draw
+every line their viewport draws on A101 (`tests/integration/test_views.py`). Links to views go to a
+view's page as to a viewport's. `-f dxf` writes the plan views among them.
 
 ### Several formats at once
 
