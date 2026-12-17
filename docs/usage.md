@@ -112,6 +112,9 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
+| `--hide-unreferenced-tags` | Leave out elevation marks and section lines of views that are on no sheet. See [Revit's view options](#revits-view-options) |
+| `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
+| `--links-blue` | Print the linked models' lines in blue. See [Revit's view options](#revits-view-options) |
 | `--layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
@@ -214,6 +217,19 @@ images alike. White stays white, so masking regions still hide what lies under t
 linked model stays its grey in `black` too, so an architectural background stays in the background.
 DWFx prints take the same option. In the browser version, choose it from **Colour** beside the
 Print button.
+
+### Revit's view options
+
+These do what the options of the same names in Revit's Print Setup do:
+
+| Option | Revit's option | What it does |
+|---|---|---|
+| `--hide-unreferenced-tags` | Hide unreferenced view tags | Elevation marks and section lines whose views are on no sheet of the model are left out. An elevation marker none of whose arrows is left goes too |
+| `--halftone-thin-lines` | Replace halftone with thin lines | A halftone linked model's lines print black, at the model's thinnest pen (pen 1 at the view's scale), rather than grey |
+| `--links-blue` | View links in blue | The linked models' lines print blue; the host model's keep their colours |
+
+Revit's Hide ref/work planes, Hide scope boxes and Hide crop boundaries need no option:
+rvt-prt never prints reference planes, work planes, scope boxes or crop boundaries.
 
 ### Layers
 

@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Revit's Print Setup view options: `rvt-prt print --hide-unreferenced-tags`,
+  `--halftone-thin-lines` and `--links-blue` (`render_to_pdf(hide_unreferenced_tags=True, ...)`).
+  The print settings are also one `rvt_prt.settings.PrintSettings`, which `render_to_pdf` and
+  `render_to_dwfx` take as `settings=`.
 - The browser version's print options: Colour (Colour, Black lines, Grayscale), a Layers box,
   and a File names template for a PDF per sheet, remembered by the browser with the format and
   Clean lines.

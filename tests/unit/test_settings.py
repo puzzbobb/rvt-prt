@@ -1,0 +1,55 @@
+"""Unit tests for a print's settings (settings.PrintSettings) and Revit's view print options."""
+import pytest
+
+from rvt_prt.render import linework, state
+from rvt_prt.settings import PrintSettings
+
+
+def test_settings_given_over_a_base_over_the_environment(monkeypatch):
+    monkeypatch.setenv("RVT_PRT_COLOUR", "grey")
+    monkeypatch.setenv("RVT_PRT_CLEAN_LINES", "1")
+    env = PrintSettings.of()
+    assert env.colour == "grey" and env.clean_lines and not env.layers
+    base = PrintSettings(colour="black", links_blue=True)
+    got = PrintSettings.of(base, colour=None, layers=True)
+    assert (got.colour, got.links_blue, got.layers, got.clean_lines) == ("black", True, True, False)  # the base's, not the environment's
+    assert base.layers is False  # not changed
+
+
+def test_a_setting_misnamed_or_out_of_range_is_said():
+    with pytest.raises(TypeError, match="colur"):
+        PrintSettings.of(colur="black")
+    with pytest.raises(ValueError, match="sepia"):
+        PrintSettings.of(colour="sepia")
+
+
+def test_halftone_thin_lines_and_links_in_blue(monkeypatch):
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    grey = linework.LINK_GREY
+    monkeypatch.setattr(state, "HALFTONE_THIN", False)
+    monkeypatch.setattr(state, "LINKS_BLUE", False)
+    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == (grey, 0.58)
+    monkeypatch.setattr(state, "HALFTONE_THIN", True)
+    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == ((0.0, 0.0, 0.0), 0.18)
+    assert linework._print_look(0, (0.0, 0.0, 0.0), 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # not halftone: as drawn
+    monkeypatch.setattr(state, "LINKS_BLUE", True)
+    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == (linework.LINK_BLUE, 0.18)
+    assert linework._print_look(0, (0.0, 0.0, 0.0), 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # the host's not blue
+
+
+def test_hidden_unreferenced_view_tags(monkeypatch):
+    import types
+    from rvt_prt.elements import datums
+    always = (-1e9, 1e9, 0.0)  # an extent seen at any cut and scale
+    markers = [((0.0, 0.0), 0.1, [((1.0, 0.0), always, 11), ((0.0, 1.0), always, 12)]),  # 11 placed, 12 not
+               ((5.0, 0.0), 0.1, [((1.0, 0.0), always, 13)])]  # its one view on no sheet
+    sections = [(((0.0, 2.0), (4.0, 2.0)), always, {}, 14)]
+    monkeypatch.setattr(datums, "read", lambda path: (markers, sections, []))
+    v = types.SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=None,
+                              offset=(0.0, 0.0), scale=0.01, view_range=None)
+    every = datums.plan_marks(v, "model.rvt")
+    assert [(k, vid) for k, _d, vid in every] == [("circle", None), ("line", 11), ("line", 12), ("circle", None),
+                                                  ("line", 13), ("line", 14)]
+    placed = {11, 14}
+    some = datums.plan_marks(v, "model.rvt", shows_view=lambda vid: vid in placed)
+    assert [(k, vid) for k, _d, vid in some] == [("circle", None), ("line", 11), ("line", 14)]  # the second marker gone whole

@@ -57,7 +57,8 @@ def datum_marks(v):
         else:
             shut = [f for f in state.HIDDEN_FILTERS.get(v.view_id, ()) if SECTIONS in f.categories]
             hides = lambda params, shut=shut: any(f.matches(SECTIONS, None, params) for f in shut)  # noqa: E731
-        return datums.plan_marks(v, state.PEN_PATH, hides)
+        placed = state.PLACED_VIEWS
+        return datums.plan_marks(v, state.PEN_PATH, hides, (lambda vid: vid in placed) if placed is not None else lambda vid: True)
     except (KeyError, ValueError, IndexError, TypeError):
         return []
 

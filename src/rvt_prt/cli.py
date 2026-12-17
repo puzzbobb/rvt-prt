@@ -110,6 +110,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
                     help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
                          "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
+    pr.add_argument("--hide-unreferenced-tags", action="store_true",
+                    help="as Revit's Print Setup option: no elevation mark or section line of a view that is on no sheet")
+    pr.add_argument("--halftone-thin-lines", action="store_true",
+                    help="as Revit's Replace halftone with thin lines: a halftone linked model's lines black and thin, not grey")
+    pr.add_argument("--links-blue", action="store_true",
+                    help="as Revit's View links in blue: the linked models' lines in blue")
     pr.add_argument("--layers", action="store_true",
                     help="PDF layers a reader turns on and off: the model's lines by category, and the title block, "
                          "grids, details, text, tags, ... (default: none, as Revit's PDFs; or RVT_PRT_LAYERS=1)")
@@ -315,15 +321,17 @@ def _model_command(args):
 
     fmt = args.format or (args.output.rsplit(".", 1)[-1].lower() if args.output and args.output.lower().endswith((".pdf", ".dwfx")) else "pdf")
     output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
+    # the print's settings as given (an option not given: None, the environment's or the default)
+    given = dict(clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour,
+                 hide_unreferenced_tags=args.hide_unreferenced_tags or None,
+                 halftone_thin_lines=args.halftone_thin_lines or None, links_blue=args.links_blue or None)
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     clean_lines=args.clean_lines or None, file_name=args.name,
-                                     colour=args.colour, layers=args.layers or None)
+                                     layers=args.layers or None, **given)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None,
-                                       file_name=args.name, colour=args.colour)
+                                       sheet_timeout=args.sheet_timeout, **given)
     else:
         summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"

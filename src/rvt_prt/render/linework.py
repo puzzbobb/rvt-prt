@@ -232,6 +232,7 @@ def draw_links(page, v, link_items):
         cuts, proj, regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)
+        look = _print_look(k, grey, v.scale)
         lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
         lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
         if dashed:
@@ -239,6 +240,7 @@ def draw_links(page, v, link_items):
         lines += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
         for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
             n += int(keep.sum())
+            colour, width = look(colour, width)
             if state.RECORD is not None:
                 record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                                 suffix, colour, width)
@@ -264,14 +266,37 @@ def draw_links(page, v, link_items):
             for p in dots:
                 hx.append((p[0], p[0] + 0.1 / PT))
                 hy.append((p[1], p[1]))
+        hatch_colour, hatch_width = look(grey, HATCH_PT)
         if hx and state.RECORD is not None:
             from ..formats.drawing import Prim
-            state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "", grey, HATCH_PT))
+            state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "",
+                                     hatch_colour, hatch_width))
         elif hx:
-            ops.append((np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT, 1, None))
+            ops.append((np.array(hx) * PT, np.array(hy) * PT, hatch_colour, hatch_width, 1, None))
             names.append(layers.HATCHING)
     layers.stroke(page, ops, names)
     return n
+
+
+LINK_BLUE = (0.0, 0.0, 1.0)
+
+
+def _print_look(k, grey, scale):
+    """(colour, width) -> (colour, width) of the `k`th source's lines (0 the host, then the links)
+    as the print's options draw them: View links in blue (state.LINKS_BLUE) a link's in blue;
+    Replace halftone with thin lines (state.HALFTONE_THIN) a halftone link's in black at the
+    model's thinnest pen (pen 1) at the view's scale, not grey."""
+    thin = state.HALFTONE_THIN and grey == LINK_GREY
+    blue = state.LINKS_BLUE and k > 0
+    if not (thin or blue):
+        return lambda colour, width: (colour, width)
+    thin_pt = (pens.model_width_pt(state.PEN_PATH, 1, scale) if state.PEN_PATH else None) or 0.18
+
+    def look(colour, width):
+        if thin:
+            colour, width = (0.0, 0.0, 0.0), min(width, thin_pt)
+        return (LINK_BLUE if blue else colour), width
+    return look
 
 
 def _clipped(layers, crop, view=None):

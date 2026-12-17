@@ -109,11 +109,13 @@ class _Graph:
         self.objects = objects
 
 
-def plan_marks(v, path, hides_section=lambda params: False):
+def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vid: True):
     """[(kind, data, view id)] in sheet feet for a plan viewport: ("circle", (centre, radius),
     None) and ("line", (p, q), view id) of elevation markers (a line per arrow, the elevation's
     view) and section lines (the section's) inside its crop; `hides_section` takes a section's view
-    parameters and says whether the viewport's view hides it (its filters)."""
+    parameters and says whether the viewport's view hides it (its filters). `shows_view` says
+    whether a mark of a view is drawn (Revit's Hide unreferenced view tags: those of views on no
+    sheet not); a marker none of whose arrows is drawn is not either."""
     if not (v.view_basis and v.view_origin):
         return []
     markers, sections, _levels = read(path)
@@ -135,7 +137,7 @@ def plan_marks(v, path, hides_section=lambda params: False):
     out = []
     for pos, r, dirs in markers:
         u, w = view(pos)
-        dirs = [(d, vid) for d, extent, vid in dirs if shown(extent)]
+        dirs = [(d, vid) for d, extent, vid in dirs if shown(extent) and shows_view(vid)]
         if not dirs or not (x0 <= u <= x1 and y0 <= w <= y1):
             continue
         c = sheet(u, w)
@@ -148,7 +150,7 @@ def plan_marks(v, path, hides_section=lambda params: False):
             du, dw = du / n, dw / n
             out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw)), vid))
     for (p0, p1), extent, params, vid in sections:
-        if not shown(extent) or hides_section(params):
+        if not shown(extent) or hides_section(params) or not shows_view(vid):
             continue
         (ua, wa), (ub, wb) = view(p0), view(p1)
         out.append(("line", (sheet(ua, wa), sheet(ub, wb)), vid))

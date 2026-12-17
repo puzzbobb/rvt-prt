@@ -81,7 +81,7 @@ model.render_to_pdf("issue.pdf", sheet_numbers=[s.number for s in issue])
 
 Pass `sheet_numbers` only when the list is not empty: an empty list prints every sheet.
 
-### `model.render_to_pdf(output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None)`
+### `model.render_to_pdf(output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None, sheet_timeout=None, settings=None, **options)`
 
 Prints sheets to vector PDF.
 
@@ -96,6 +96,11 @@ Prints sheets to vector PDF.
 | `colour` | `"colour"`, `"black"` (Black Lines) or `"grey"` (Grayscale), as `print --colour` (see [Colour](usage.md#colour)). `None` reads `RVT_PRT_COLOUR`, else `"colour"`. Raises `ValueError` for another |
 | `layers` | `True` puts what each sheet draws on PDF layers: the model's lines by category, the title block, grids, text and so on (see [Layers](usage.md#layers)). `None` reads `RVT_PRT_LAYERS`, else none |
 | `file_name` | Each sheet's file name, when `output_path` is a folder: a template of fields as `print --name` takes them (`"<s>_<r> <sn>"`; see [File names](usage.md#file-names)). `None` is `"<s> - <sn>"`. Raises `LookupError` for a field no sheet parameter has |
+| `clean_lines` | `True` draws lines as CAD plots do (see [Clean lines](usage.md#clean-lines)). `None` reads `RVT_PRT_CLEAN_LINES`, else off |
+| `hide_unreferenced_tags` | `True` leaves out the elevation marks and section lines of views that are on no sheet, as Revit's Hide unreferenced view tags |
+| `halftone_thin_lines` | `True` prints a halftone linked model's lines black and thin rather than grey, as Revit's Replace halftone with thin lines |
+| `links_blue` | `True` prints the linked models' lines in blue, as Revit's View links in blue |
+| `settings` | All of the above as one `rvt_prt.settings.PrintSettings`, which the keyword arguments override. `PrintSettings.of(**options)` makes one, as the environment and the arguments give it |
 
 Returns a [summary](#the-summary). Raises `NoSheets` when no sheet matches.
 

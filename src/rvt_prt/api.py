@@ -10,6 +10,7 @@ from .core import container, memory, progress
 from .model import filters, layout, levels, options, phases, views, worksets
 from .geometry import linkgeom, links, model2d
 from . import render
+from .settings import PrintSettings
 
 
 def _model_caches(source, host_path):
@@ -199,10 +200,8 @@ class RevitModel:
         benchmark: bool = False,
         geometry_jobs: int | None = None,
         sheet_timeout: float | None = None,
-        clean_lines: bool | None = None,
-        file_name: str | None = None,
-        colour: str | None = None,
-        layers: bool | None = None,
+        settings: PrintSettings | None = None,
+        **options,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
 
@@ -218,35 +217,41 @@ class RevitModel:
             sheet_timeout: Seconds a sheet may take to draw before it is stopped (drawn again
                 without its sections' model linework, else left blank with a note). Default
                 RVT_PRT_SHEET_TIMEOUT, else no limit. For files that are not trusted.
-            clean_lines: Draw lines that meet as one line with sharp corners, and run line
-                patterns on around corners, as CAD plots do, rather than as Revit prints them
-                (each piece of a line on its own, its ends round). Default RVT_PRT_CLEAN_LINES=1,
-                else off.
-            file_name: Each sheet's own file's name, where `output_path` is a directory: <s> its
-                number, <sn> its name, <d> the print's date, <r> its current revision, <rd> that
-                revision's date, <NAME> any sheet parameter (sheetparams.file_name). Default
-                "<s> - <sn>".
-            colour: As Revit's print colour options: "colour" as the model draws it, "black"
-                (Black Lines: lines and text not white in black, fills and images in greys) or
-                "grey" (Grayscale). Default RVT_PRT_COLOUR, else "colour".
-            layers: PDF layers a reader turns on and off: the model's lines by category, and the
-                title block, grids, details, text, tags and so on (render/layers.py). Default
-                RVT_PRT_LAYERS=1, else none, as Revit's PDFs.
+            settings: The print's settings (settings.PrintSettings); default from the environment.
+            **options: Settings by name, over `settings`'s:
+                clean_lines: Draw lines that meet as one line with sharp corners, and run line
+                    patterns on around corners, as CAD plots do, rather than as Revit prints them.
+                    Default RVT_PRT_CLEAN_LINES=1, else off.
+                file_name: Each sheet's own file's name, where `output_path` is a directory: <s>
+                    its number, <sn> its name, <d> the print's date, <r> its current revision,
+                    <rd> that revision's date, <NAME> any sheet parameter (sheetparams.file_name).
+                    Default "<s> - <sn>".
+                colour: As Revit's print colour options: "colour" as the model draws it, "black"
+                    (Black Lines: lines and text not white in black, fills and images in greys)
+                    or "grey" (Grayscale). Default RVT_PRT_COLOUR, else "colour".
+                layers: PDF layers a reader turns on and off: the model's lines by category, and
+                    the title block, grids, details, text, tags and so on (render/layers.py).
+                    Default RVT_PRT_LAYERS=1, else none, as Revit's PDFs.
+                hide_unreferenced_tags: Elevation marks and section lines of views on no sheet
+                    not drawn (Revit's Hide unreferenced view tags).
+                halftone_thin_lines: A halftone linked model's lines black, at the model's
+                    thinnest pen, not grey (Revit's Replace halftone with thin lines).
+                links_blue: The linked models' lines blue (Revit's View links in blue).
 
         Returns:
             Dict containing render metadata and stage timings.
         """
         return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines, file_name, colour, layers)
+                            PrintSettings.of(settings, **options))
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
-                       sheet_timeout=None, clean_lines=None, file_name=None, colour=None) -> dict:
+                       sheet_timeout=None, settings=None, **options) -> dict:
         """Render sheets to a DWFx (XPS) package: the PDF's content, with the linked models'
         linework grouped by the element that drew it (see dwfx.py). A directory `output_path` (no
-        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `clean_lines`,
-        `file_name`, `colour`: as render_to_pdf."""
+        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `settings`,
+        `**options`: as render_to_pdf (no layers)."""
         return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines, file_name, colour)
+                            PrintSettings.of(settings, **options))
 
     def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
@@ -525,19 +530,12 @@ class RevitModel:
         )
 
     def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
-                clean_lines=None, file_name=None, colour=None, layers=None):
+                settings=None):
         import os
 
         from .render import pool, state
-        if clean_lines is None:
-            clean_lines = os.environ.get("RVT_PRT_CLEAN_LINES") == "1"
-        state.CLEAN_LINES = bool(clean_lines)
-        from .render import colours
-        colour = colour or os.environ.get("RVT_PRT_COLOUR") or "colour"
-        if colour not in colours.MODES:
-            raise ValueError(f"not a colour option: {colour!r} (one of {', '.join(colours.MODES)})")
-        state.COLOUR = colour
-        state.LAYERS = fmt == "pdf" and bool(os.environ.get("RVT_PRT_LAYERS") == "1" if layers is None else layers)
+        settings = settings or PrintSettings.of()
+        settings.apply(fmt)
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None
@@ -556,10 +554,13 @@ class RevitModel:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
         state.FILE_NAMES = {}
-        if file_name and separate:
+        if settings.file_name and separate:
             from .model import sheetparams
-            state.FILE_NAMES = sheetparams.file_names(file_name, target_sheets, self.sheet_parameters,
+            state.FILE_NAMES = sheetparams.file_names(settings.file_name, target_sheets, self.sheet_parameters,
                                                       state.PRINT_TIME.strftime("%Y-%m-%d"))
+        # the views on any of the model's sheets, whose marks alone Hide unreferenced view tags draws
+        state.PLACED_VIEWS = frozenset(v.view_id for s in self.sheets for v in s.viewports) \
+            if settings.hide_unreferenced_tags else None
         layout_sec = time.perf_counter() - t0
 
         link_list = self._links()

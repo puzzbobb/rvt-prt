@@ -1,0 +1,60 @@
+"""A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
+tags, Replace halftone with thin lines, View links in blue) and rvt-prt's own (clean lines,
+layers, file names). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
+as one PrintSettings; `rvt-prt print` from its options.
+
+Each setting not given takes its environment variable's value where it has one (ENV), else its
+default, which prints as Revit does with its Print Setup's defaults.
+"""
+import dataclasses
+import os
+
+COLOURS = ("colour", "black", "grey")
+
+
+@dataclasses.dataclass
+class PrintSettings:
+    colour: str = "colour"  # "colour", "black" (Black Lines) or "grey" (Grayscale): render/colours.py
+    clean_lines: bool = False  # lines chained, corners mitred, patterns run on (render/primitives.clean_ops)
+    layers: bool = False  # PDF layers by what is drawn (render/layers.py)
+    file_name: str | None = None  # a sheet's own file's name from its fields (sheetparams.file_name)
+    hide_unreferenced_tags: bool = False  # the marks of views on no sheet not drawn (datums.plan_marks)
+    halftone_thin_lines: bool = False  # a halftone link's lines black and thin, not grey
+    links_blue: bool = False  # the linked models' lines blue
+
+    @classmethod
+    def of(cls, base=None, **given):
+        """Settings: those `given` (a None is not given), else `base`'s, else the environment's
+        (ENV), else the defaults; ValueError for a value a setting cannot take, TypeError for a
+        name no setting has."""
+        names = {f.name for f in dataclasses.fields(cls)}
+        unknown = set(given) - names
+        if unknown:
+            raise TypeError(f"no print setting named {', '.join(sorted(unknown))} (there are {', '.join(sorted(names))})")
+        out = dataclasses.replace(base) if base is not None else cls()
+        if base is None:
+            for name, (var, parse) in ENV.items():
+                if os.environ.get(var):
+                    setattr(out, name, parse(os.environ[var]))
+        for name, value in given.items():
+            if value is not None:
+                setattr(out, name, value)
+        out.check()
+        return out
+
+    def check(self):
+        if self.colour not in COLOURS:
+            raise ValueError(f"not a colour option: {self.colour!r} (one of {', '.join(COLOURS)})")
+
+    def apply(self, fmt):
+        """Set the drawing modules' state (render/state.py) for a print in `fmt` ("pdf", "dwfx")."""
+        from .render import state
+        state.COLOUR = self.colour
+        state.CLEAN_LINES = bool(self.clean_lines)
+        state.LAYERS = fmt == "pdf" and bool(self.layers)
+        state.HALFTONE_THIN = bool(self.halftone_thin_lines)
+        state.LINKS_BLUE = bool(self.links_blue)
+
+
+ENV = {"colour": ("RVT_PRT_COLOUR", str), "clean_lines": ("RVT_PRT_CLEAN_LINES", lambda v: v == "1"),
+       "layers": ("RVT_PRT_LAYERS", lambda v: v == "1")}
