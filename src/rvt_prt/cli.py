@@ -72,6 +72,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ls.add_argument("model", help="path to the input .rvt Revit model file")
     _where(ls)
     ls.add_argument("--params", action="store_true", help="each sheet's parameters under it, those with a value")
+    ls.add_argument("--sets", action="store_true",
+                    help="Revit's View/Sheet Sets saved in the model (print --set), each with its sheets and views")
     ls.add_argument("--views", action="store_true",
                     help="the views that print on their own (print --view), with their scales and the sheets they are on")
     lf = ls.add_mutually_exclusive_group()
@@ -95,6 +97,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="output format, or several, comma-separated, written from one reading of the model "
                          "(-f pdf,dwfx,dxf); default: from the output's extension, else pdf")
     pr.add_argument("--sheet", action="append", dest="sheets", help="sheet number to print (repeatable, e.g. --sheet M101)")
+    pr.add_argument("--set", action="append", dest="sets", metavar="NAME",
+                    help="print a View/Sheet Set saved in the model, as Revit's Print dialog prints it: its sheets and "
+                         "views (repeatable; list --sets lists them). --sheet and --view add to it, --where filters its sheets")
     pr.add_argument("--view", action="append", dest="views", metavar="NAME",
                     help="a view to print on a page of its own, as Revit prints a view: its name or \"<kind> - <name>\" "
                          "(\"Floor Plan - L2\"), * and ? as wildcards (repeatable; list --views lists them). Without "
@@ -357,6 +362,8 @@ def _model_command(args):
 
     if args.command == "list" and args.views:
         return _list_views(args, model)
+    if args.command == "list" and args.sets:
+        return _list_sets(args, model)
 
     if args.command == "list":
         if not model.sheets:
@@ -387,6 +394,27 @@ def _model_command(args):
 
     if args.command == "schedules":
         return _schedules(args, model, {s.number for s in chosen})
+
+    if args.sets:  # a set's sheets and views, with those named besides
+        found = model.sheet_sets
+        missing = [n for n in args.sets if n not in found and n.casefold() not in {k.casefold() for k in found}]
+        if missing:
+            print(f"rvt-prt: {args.model} has no View/Sheet Set " + ", ".join(f'"{n}"' for n in missing)
+                  + (f"; it has {', '.join(repr(k) for k in found)}" if found else "; it has none"), file=sys.stderr)
+            return 1
+        by_name = {k.casefold(): v for k, v in found.items()}
+        sheets, views = list(args.sheets or []), list(args.views or [])
+        for n in args.sets:
+            numbers, names = by_name[n.casefold()]
+            sheets += numbers
+            views += names
+        # None, not [], where there are none: no sheet numbers prints every sheet, but where views are given
+        args.sheets = list(dict.fromkeys(sheets)) or None
+        args.views = list(dict.fromkeys(views)) or None
+        if not args.sheets and not args.views:
+            print(f"rvt-prt: the View/Sheet Set {', '.join(args.sets)} of {args.model} holds no sheet or view rvt-prt prints",
+                  file=sys.stderr)
+            return 1
 
     if args.views:  # a misspelt view said before the print
         try:
@@ -433,6 +461,23 @@ def _printed(summary):
     parts = ([f"{sheets} sheet{'s' if sheets != 1 else ''}"] if sheets or not views else []) \
         + ([f"{views} view{'s' if views != 1 else ''}"] if views else [])
     return " and ".join(parts)
+
+
+def _list_sets(args, model):
+    """`list --sets`: Revit's View/Sheet Sets saved in the model, each with its sheets and views."""
+    sets = model.sheet_sets
+    if args.json:
+        print(json.dumps([{"name": k, "sheets": s, "views": v} for k, (s, v) in sets.items()], indent=2, ensure_ascii=False))
+        return 0
+    if not sets:
+        print(f"rvt-prt: {args.model} has no View/Sheet Sets", file=sys.stderr)
+    for name, (sheets, views) in sets.items():
+        print(f"{name}: {len(sheets)} sheet{'s' if len(sheets) != 1 else ''}, {len(views)} view{'s' if len(views) != 1 else ''}")
+        if sheets:
+            print("  sheets: " + ", ".join(sheets))
+        for v in views:
+            print("  view:   " + v)
+    return 0
 
 
 def _list_views(args, model):

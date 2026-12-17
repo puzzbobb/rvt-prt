@@ -78,6 +78,12 @@ The views that print on their own (floor and ceiling plans, sections, elevations
 views), each as a `Sheet` numbered `"<kind> - <name>"` with an empty name and the view as its one
 viewport.
 
+### `model.sheet_sets`
+
+Revit's View/Sheet Sets saved in the model: a dict from each set's name to its sheet numbers and its
+views' names, as `views` numbers them. Print one with
+`model.render_to_pdf(path, sheet_numbers=sheets or None, views=views)`.
+
 ### `model.select_views(names)`
 
 The views whose name or `"<kind> - <name>"` matches one of `names`, in any case, `*` and `?` as

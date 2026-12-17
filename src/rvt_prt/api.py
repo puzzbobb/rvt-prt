@@ -218,6 +218,18 @@ class RevitModel:
             self._views = layout.view_sheets(self.rf, self.path)
         return self._views
 
+    @property
+    def sheet_sets(self) -> dict[str, tuple[list[str], list[str]]]:
+        """{name: (sheet numbers, view names)} of Revit's View/Sheet Sets saved in the model, the
+        views named as `views` numbers them ("Floor Plan - L2"); sheets in number order."""
+        from .model import sheetsets
+        drawings = {v.element_id: v.drawing_id for v in views.read(self.rf, self.path)}
+        out = {}
+        for s in sheetsets.read(self.path):
+            numbers, chosen = sheetsets.members(s, self.sheets, self.views, drawings)
+            out[s.name] = (numbers, [v.number for v in chosen])
+        return out
+
     def select_views(self, names: Sequence[str]) -> list[layout.Sheet]:
         """The views (as `views` gives them) whose name, or "<kind> - <name>", matches one of
         `names`, in any case, * and ? as wildcards. Raises LookupError for a name no view has."""
@@ -225,7 +237,8 @@ class RevitModel:
         out, unmatched = [], []
         for name in names:
             pattern = name.casefold()
-            found = [v for v in self.views
+            exact = [v for v in self.views if v.number == name]  # as sheet_sets names it: no wildcards read
+            found = exact or [v for v in self.views
                      if fnmatch.fnmatchcase(v.number.casefold(), pattern)
                      or fnmatch.fnmatchcase(v.viewports[0].view_name.casefold(), pattern)]
             if not found:

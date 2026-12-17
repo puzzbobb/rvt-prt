@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --set NAME` and `list --sets` (`RevitModel.sheet_sets`): Revit's View/Sheet Sets
+  saved in the model printed by name, their sheets and views.
 - `rvt-prt print --view NAME` (`render_to_pdf(views=[...])`, `RevitModel.views`, `select_views`) and
   `rvt-prt list --views`: views printed on their own, as Revit prints a view, each a page or a file
   named `<kind> - <name>`. The summary's `views_count` counts them; a print says "1 sheet".

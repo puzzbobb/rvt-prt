@@ -44,6 +44,7 @@ A model with no sheets prints nothing on stdout and says so on stderr.
 | `--params` | Each sheet's parameters that have a value, a line each under the sheet |
 | `--csv` | Every sheet's parameters as CSV on stdout: a row per sheet, a column per parameter |
 | `--json` | Every sheet as JSON: its number, name, paper size in inches, viewports and parameters |
+| `--sets` | Revit's View/Sheet Sets saved in the model (`print --set`) instead, each with its sheets and views. With `--json`, as JSON |
 | `--views` | The views that print on their own (`print --view`) instead: each as `<kind> - <name>`, its scale, and the sheets it is on. With `--json`, as JSON |
 
 ```bash
@@ -106,6 +107,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `-o`, `--output PATH` | A folder, or a `.pdf` or `.dwfx` file. Default: `out/sheets` (`out/dxf` for DXF) |
 | `-f`, `--format pdf\|dwfx\|dxf[,...]` | The output format, or several, comma-separated (`-f pdf,dwfx,dxf`), written from one reading of the model. See [Several formats at once](#several-formats-at-once). Default: from the output's extension, else `pdf` |
 | `--sheet NUMBER` | Print only this sheet. Repeat it for several |
+| `--set NAME` | Print a View/Sheet Set saved in the model, as Revit's Print dialog prints it: its sheets and views. Repeatable. See [View/Sheet Sets](#viewsheet-sets) |
 | `--view NAME` | Print this view on a page of its own, as Revit prints a view: its name or `"<kind> - <name>"`, `*` and `?` as wildcards. Repeatable. Without `--sheet` or `--where`, only the views are printed. See [Views](#views) |
 | `--where FILTER` | Print only the sheets whose parameters match: `"Appears In Sheet List=Yes"`. Repeatable. See [Choosing sheets by their parameters](#choosing-sheets-by-their-parameters) |
 | `-j`, `--jobs N` | Sheets drawn at once, each in a process of its own. Default: the number of CPU cores |
@@ -223,6 +225,26 @@ Each view is a page bookmarked with its `<kind> - <name>`, or its own file of th
 sheet prints as its viewport does there: test02's seven cropped sections and elevations each draw
 every line their viewport draws on A101 (`tests/integration/test_views.py`). Links to views go to a
 view's page as to a viewport's. `-f dxf` writes the plan views among them.
+
+### View/Sheet Sets
+
+Revit's Print dialog saves the sheets and views to print together as a named View/Sheet Set. `--set`
+prints one by its name, in any case:
+
+```bash
+rvt-prt list model.rvt --sets
+rvt-prt print model.rvt --set "HVAC Sheets" -o issue.pdf
+rvt-prt print model.rvt --set "HVAC Sheets" --where "Sheet Number=M2*" --sheet M001
+```
+
+```text
+HVAC Only: 16 sheets, 24 views
+  sheets: M000, M002, M100, M101, ...
+  view:   Floor Plan - L1 - Block 43
+```
+
+The set's views print each on a page of its own, as `--view` prints them, after its sheets.
+`--sheet` and `--view` add to the set; `--where` keeps those of its sheets that match.
 
 ### Several formats at once
 
