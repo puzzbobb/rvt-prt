@@ -550,7 +550,7 @@ $("print").onclick = () => {
 // writes them, so a file saved here or there loads in either. Kept in this browser with the format.
 const OPTIONS_KEY = "rvt-prt.print";
 const SETTINGS_FILE = "rvt-prt print settings";
-const BOXES = ["hide_unreferenced_tags", "halftone_thin_lines", "links_blue", "clean_lines", "layers"];
+const BOXES = ["hide_unreferenced_tags", "halftone_thin_lines", "links_blue", "clean_lines", "layers", "raster"];
 const CHOICES = ["raster_quality", "colour", "orientation"];
 const TEXTS = ["file_name", "date_format", "invalid_char"];
 const NAMED_PAPERS = () => [...$("s-paper").options].map((o) => o.value).filter((v) => v && v !== "custom");
@@ -591,7 +591,9 @@ function showSettings(set) {
 
 function settingsShown() {
   const format = $("format").value;
-  $("s-layers").disabled = format === "dwfx"; // PDF layers; DWFx groups lines by element already
+  $("s-raster").disabled = format === "dwfx"; // a PDF's; DWFx stays lines
+  // PDF layers; DWFx groups lines by element already, and an image has none
+  $("s-layers").disabled = format === "dwfx" || $("s-raster").checked;
   $("paper-custom-field").hidden = $("s-paper").value !== "custom";
 }
 
