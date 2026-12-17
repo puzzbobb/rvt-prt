@@ -25,6 +25,7 @@ HALFTONE_THIN = False  # Replace halftone with thin lines: a halftone link's lin
 LINKS_BLUE = False  # View links in blue: the linked models' lines blue (linework.draw_links)
 RASTER_DPI = None  # Raster quality: images scaled down to this many pixels an inch as placed (paper.raster_pixels); None as embedded
 PAPER = None  # (paper size, orientation, zoom, placement) a PDF's sheets are put on paper by (placement.place); None: each page the sheet
+IMAGE_DPI = None  # an image print's pixels an inch (formats/image.py); None its DEFAULT_DPI
 RASTER = False  # Raster processing: each page an image (sheet.draw_sheet), at RASTER_DPI or 300
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
 STAMPS = {}  # {sheet number: its plot stamp's text} by print --stamp (sheetparams.texts); drawn by sheet.draw_sheet

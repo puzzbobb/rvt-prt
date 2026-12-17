@@ -105,7 +105,8 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | Option | Meaning |
 |---|---|
 | `-o`, `--output PATH` | A folder, or a `.pdf` or `.dwfx` file. Default: `out/sheets` (`out/dxf` for DXF) |
-| `-f`, `--format pdf\|dwfx\|dxf[,...]` | The output format, or several, comma-separated (`-f pdf,dwfx,dxf`), written from one reading of the model. See [Several formats at once](#several-formats-at-once). Default: from the output's extension, else `pdf` |
+| `-f`, `--format pdf\|dwfx\|dxf\|png\|jpg\|tif[,...]` | The output format, or several, comma-separated (`-f pdf,dwfx,dxf`), written from one reading of the model. See [Several formats at once](#several-formats-at-once) and [Images](#images). Default: from the output's extension, else `pdf` |
+| `--dpi N` | An image's pixels an inch, for `-f png`, `jpg`, `tif`. Default 150 |
 | `--sheet NUMBER` | Print only this sheet. Repeat it for several |
 | `--set NAME` | Print a View/Sheet Set saved in the model, as Revit's Print dialog prints it: its sheets and views. Repeatable. See [View/Sheet Sets](#viewsheet-sets) |
 | `--view NAME` | Print this view on a page of its own, as Revit prints a view: its name or `"<kind> - <name>"`, `*` and `?` as wildcards. Repeatable. Without `--sheet` or `--where`, only the views are printed. See [Views](#views) |
@@ -199,6 +200,7 @@ sheet (zip)**.
 | PDF | Vector pages at the sheet's paper size, with the model's line weights, colours and patterns, and fonts embedded as subsets. Text can be searched and copied. A plan's elevation arrows and section lines link to the viewports that show those views: on their page in one PDF, or in that sheet's file when each sheet has its own |
 | DWFx | The same content as an XPS-based DWFx package, with the linework grouped by the element that drew it |
 | DXF | Each plan view in model feet, with family instances as blocks. Needs the `dxf` extra (`pip install -e ".[dxf]"`) |
+| PNG, JPEG, TIFF | Each sheet as an image at `--dpi`, as the PDF's page looks. See [Images](#images) |
 
 DWFx and DXF exist mainly so that a print can be compared with Revit's own exports, element by
 element (see [compare](#compare)).
@@ -265,6 +267,24 @@ HVAC Only: 16 sheets, 24 views
 
 The set's views print each on a page of its own, as `--view` prints them, after its sheets.
 `--sheet` and `--view` add to the set; `--where` keeps those of its sheets that match.
+
+### Images
+
+`-f png`, `jpg` or `tif` writes each sheet (and view) as an image file, as Revit's Export Image
+does: the page as the PDF draws it, on its paper with `--paper`, with its stamp and watermark, at
+`--dpi` pixels an inch (default 150). With `--colour black` or `grey` the image is greyscale. Images
+always go a file per sheet, named as the PDFs would be, into the output folder, or beside a named
+PDF in a folder of its name:
+
+```bash
+rvt-prt print model.rvt -f png --dpi 300 -o images              # images/M101 - Level 1.png
+rvt-prt print model.rvt -f pdf,png -o issue/set.pdf             # issue/set.pdf, issue/set/M101 - Level 1.png
+```
+
+PNG and TIFF (Deflate-compressed) are lossless and drawn in strips, so a large sheet's whole image
+is never in memory: Snowdon's M101, 42 x 30 in, at 300 dpi is 12601 x 9000 pixels, a 4.1 MB PNG,
+in 10.1 s against the PDF's 7.7 s. JPEG is smaller for sheets with photographs and fills, but blurs
+fine lines, and is drawn whole. Each file records its resolution, so it prints at the sheet's size.
 
 ### Several formats at once
 

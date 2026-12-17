@@ -34,6 +34,7 @@ class PrintSettings:
     placement: str | None = None  # "center" (the default) or "X,Y" of the sheet's lower left corner on the paper ("10mm,10mm")
     raster: bool = False  # Raster processing: each PDF page an image at the raster quality (300 dpi without one)
     raster_quality: str | None = None  # "low", "medium", "high", "presentation": images at 72 to 600 dpi; None as embedded
+    image_dpi: int | None = None  # an image print's (-f png, jpg, tif) pixels an inch: formats/image.py; None its DEFAULT_DPI
     stamp: str | None = None  # a plot stamp's text along each page's foot, fields as file_name's (sheetparams.filled); None none
     watermark: str | None = None  # a watermark's text across each page, fields as file_name's; None none
 
@@ -64,6 +65,8 @@ class PrintSettings:
             raise ValueError(f"not a character a file name can hold: {self.invalid_char!r} (a letter, digit, space, - _ . ( or ), or none)")
         from .render import placement
         placement.check(self.paper, self.orientation, self.zoom, self.placement)
+        if self.image_dpi is not None and not (isinstance(self.image_dpi, int) and 10 <= self.image_dpi <= 1200):
+            raise ValueError(f"not an image resolution: {self.image_dpi!r} (pixels an inch, 10 to 1200)")
         if self.raster_quality is not None and self.raster_quality not in RASTER_QUALITIES:
             raise ValueError(f"not a raster quality: {self.raster_quality!r} (one of {', '.join(RASTER_QUALITIES)})")
 
@@ -91,12 +94,16 @@ class PrintSettings:
             raise ValueError(f"{path}: {e}") from None
 
     def apply(self, fmt):
-        """Set the drawing modules' state (render/state.py) for a print in `fmt` ("pdf", "dwfx")."""
+        """Set the drawing modules' state (render/state.py) for a print in `fmt` ("pdf", "dwfx", or
+        an image's, drawn as a PDF page: "png", "jpg", "tif")."""
         from .render import state
+        state.IMAGE_DPI = self.image_dpi
+        image = fmt in ("png", "jpg", "tif")
+        fmt = "pdf" if image else fmt  # on paper as a PDF's page is
         state.COLOUR = self.colour
         state.CLEAN_LINES = bool(self.clean_lines)
-        state.RASTER = fmt == "pdf" and bool(self.raster)
-        state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER  # an image has no layers
+        state.RASTER = fmt == "pdf" and bool(self.raster) and not image  # an image is one already
+        state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER and not image  # an image has no layers
         state.HALFTONE_THIN = bool(self.halftone_thin_lines)
         state.LINKS_BLUE = bool(self.links_blue)
         placed = (self.paper, self.orientation, self.zoom, self.placement)

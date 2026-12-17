@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print -f png|jpg|tif --dpi N` (`render_formats(["png"], ..., image_dpi=N)`): each sheet and view
+  as an image file, as Revit's Export Image writes them.
 - `rvt-prt print --stamp [TEXT]` and `--watermark TEXT` (`render_to_pdf(stamp=..., watermark=...)`): a plot
   stamp along each PDF page's foot and a watermark across it, with the file name fields and `<f>`
   (the model's file) and `<t>` (the time), which `--name` now takes too.

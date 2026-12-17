@@ -12,7 +12,8 @@ from .geometry import linkgeom, links, model2d
 from . import render
 from .settings import PrintSettings
 
-FORMATS = ("pdf", "dwfx", "dxf")
+FORMATS = ("pdf", "dwfx", "dxf", "png", "jpg", "tif")
+IMAGES = ("png", "jpg", "tif")  # a file per sheet always, as DXF's per view (formats/image.py)
 
 
 def format_output(path, fmt, fmts):
@@ -22,8 +23,10 @@ def format_output(path, fmt, fmts):
     "sheets"); else `path` is a folder they all go to, a file per sheet (dxf: per view)."""
     path = pathlib.Path(path)
     named = path.suffix.lower().lstrip(".")
-    if named in fmts and named != "dxf":
-        return (path.with_suffix("") if fmt == "dxf" else path.with_suffix("." + fmt)), False
+    if named in fmts and named in ("pdf", "dwfx"):
+        if fmt == "dxf" or fmt in IMAGES:
+            return path.with_suffix(""), fmt != "dxf"
+        return path.with_suffix("." + fmt), False
     return path, fmt != "dxf"
 
 
@@ -396,7 +399,7 @@ class RevitModel:
             a = dict(args, link_items=[host] + [loaded[k] for k in sorted(loaded)])
             if fmt == "pdf" and separate:
                 written += render.write(sheets, str(output_path), workers=workers, separate=True, all_sheets=target_sheets, **a)
-            elif fmt == "pdf":
+            elif fmt == "pdf" or fmt in IMAGES:
                 pages.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, pages=True, **a)))
             elif fmt == "dwfx":
                 drawings.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, fmt="drawings", **a)))
@@ -420,6 +423,8 @@ class RevitModel:
                 [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
                 sheet_links(target_sheets), render_layers.listing()))
             written.append(output_path)
+        elif fmt in IMAGES:
+            written += self._images(fmt, output_path, target_sheets, [pages[s.number] for s in target_sheets])
         elif fmt == "dwfx":
             from .formats import dwfx
             if separate:
@@ -441,6 +446,9 @@ class RevitModel:
         elif fmt == "pdf":
             render.write(target_sheets, str(output_path), workers=workers, **args)
             written.append(output_path)
+        elif fmt in IMAGES:
+            pages = render.write(target_sheets, None, workers=workers, pages=True, **args)
+            written += self._images(fmt, output_path, target_sheets, pages)
         elif fmt == "dwfx":
             from .formats import dwfx
             from .render.pool import sheet_file
@@ -463,6 +471,20 @@ class RevitModel:
                     f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
                     dxf.write(d, f)
                     written.append(f)
+        return written
+
+    @staticmethod
+    def _images(fmt, output_path, target_sheets, pages):
+        """Each sheet's finished page (`pages`, PDF bytes) to its image file in the folder
+        `output_path`, named as its PDF would be: the files."""
+        from .formats import image
+        from .render import state
+        from .render.pool import sheet_file
+        written = []
+        progress.step(f"writing {len(target_sheets)} {fmt.upper()} file(s) to {output_path}")
+        for s, page in zip(target_sheets, pages):
+            written.append(output_path / sheet_file(s, image.FORMATS[fmt]))
+            image.write(page, written[-1], fmt, state.IMAGE_DPI, grey=state.COLOUR != "colour")
         return written
 
     @staticmethod

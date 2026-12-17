@@ -19,7 +19,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
   text_length(text, fontsize=).
 
 Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper, rasterise_page,
-stamp, watermark.
+stamp, watermark. Images (formats/image): page_strips, page_jpeg.
 
 Reading (metrics/, formats/drawing.read_pdf, tests): open_document, toc, page_text, page_words,
 page_drawings, page_text_dict, rasterise, write_png.
@@ -138,6 +138,32 @@ def rasterise_page(page, dpi, grey=False, strip_pixels=16_000_000):
         doc.update_stream(xref, data, compress=False)
         doc.xref_set_key(xref, "Filter", "/FlateDecode")  # after: update_stream takes a stream as not filtered
         page.insert_image(clip, xref=xref, keep_proportion=False)
+
+
+def page_strips(page_bytes, dpi, grey=False, strip_pixels=16_000_000):
+    """The first page of the PDF `page_bytes` drawn at `dpi` on white, in strips across it of at
+    most `strip_pixels` each, top first: yields (width, height, samples), samples a strip's rows
+    of RGB (grey: one byte) pixels. Each strip's edges lie on whole pixels, so the strips meet
+    without a seam and their heights add up to the page's."""
+    doc = open_document(page_bytes)
+    page = doc[0]
+    r = page.rect
+    zoom = dpi / 72
+    height = max(1, round(r.height * zoom))
+    rows = max(1, int(strip_pixels // max(1, round(r.width * zoom))))
+    for top in range(0, height, rows):
+        clip = Rect(r.x0, r.y0 + top / zoom, r.x1, r.y0 + min(height, top + rows) / zoom)
+        pix = page.get_pixmap(matrix=Matrix(zoom, zoom), clip=clip, colorspace=pymupdf.csGRAY if grey else pymupdf.csRGB,
+                              alpha=False)
+        yield pix.width, pix.height, pix.samples
+
+
+def page_jpeg(page_bytes, dpi, grey=False, quality=90):
+    """The first page of the PDF `page_bytes` as a JPEG file's bytes at `dpi`, on white: drawn
+    whole, as a JPEG is written in one piece."""
+    page = open_document(page_bytes)[0]
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY if grey else pymupdf.csRGB, alpha=False)
+    return pix.tobytes("jpg", jpg_quality=quality)
 
 
 STAMP_PT = 6.0  # a plot stamp's text height: small, as plotters' stamps are

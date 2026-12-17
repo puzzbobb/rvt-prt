@@ -93,9 +93,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="output directory, each sheet to its own file '<number> - <name>.<format>' "
                          "(default out/sheets; dxf: each view, default out/dxf), or a .pdf / .dwfx file "
                          "holding every sheet")
-    pr.add_argument("-f", "--format", default=None, metavar="pdf|dwfx|dxf[,...]",
+    pr.add_argument("-f", "--format", default=None, metavar="pdf|dwfx|dxf|png|jpg|tif[,...]",
                     help="output format, or several, comma-separated, written from one reading of the model "
-                         "(-f pdf,dwfx,dxf); default: from the output's extension, else pdf")
+                         "(-f pdf,dwfx,dxf); png, jpg and tif: each sheet an image (--dpi); default: from the "
+                         "output's extension, else pdf")
+    pr.add_argument("--dpi", type=int, default=None,
+                    help="an image's pixels an inch, for -f png, jpg, tif (default 150), as Revit's Export Image's resolution")
     pr.add_argument("--sheet", action="append", dest="sheets", help="sheet number to print (repeatable, e.g. --sheet M101)")
     pr.add_argument("--set", action="append", dest="sets", metavar="NAME",
                     help="print a View/Sheet Set saved in the model, as Revit's Print dialog prints it: its sheets and "
@@ -313,7 +316,7 @@ def _print_settings(args):
         hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
         links_blue=args.links_blue, raster=args.raster, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
-        invalid_char=args.invalid_char, stamp=args.stamp, watermark=args.watermark)
+        invalid_char=args.invalid_char, image_dpi=args.dpi, stamp=args.stamp, watermark=args.watermark)
     if args.save_settings:
         settings.save(args.save_settings)
         print(f"saved the print settings to {args.save_settings}", file=sys.stderr)
@@ -445,7 +448,7 @@ def _model_command(args):
                   + " and ".join(f'"{w}"' for w in args.where), file=sys.stderr)
             return 1
 
-    if len(fmts) > 1:
+    if len(fmts) > 1 or fmts[0] in ("png", "jpg", "tif"):  # images: by render_formats, a file per sheet
         output = args.output or "out/sheets"
         summary = model.render_formats(fmts, output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
                                        sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
