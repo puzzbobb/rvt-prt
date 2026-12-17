@@ -178,8 +178,10 @@ rest of the path is as written:
 ```bash
 rvt-prt print model.rvt -o "issue/<pn>/<d>" --name "<pn>-<s>_<r>" --date-format yyMMdd
 # Snowdon: issue/7765328-33-M/261217/7765328-33-M-M001_1.pdf
-``` In the browser
-version, choose **A PDF per sheet (zip)** and a **File names** box appears beside it.
+```
+
+In the browser version, choose **A PDF per sheet (zip)** and a **File names** box appears beside
+it.
 
 ### Formats
 
