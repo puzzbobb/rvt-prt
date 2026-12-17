@@ -79,6 +79,7 @@ tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--soft); }
 
 .actions { display: flex; gap: .75rem; align-items: center; justify-content: flex-end; margin-top: .75rem; }
+.check { display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; }
 
 input, select, button { font: inherit; color: inherit; }
 input[type=search], select {

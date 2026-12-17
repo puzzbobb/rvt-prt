@@ -159,7 +159,8 @@ Revit's own print draws 4,941 inches. The line match scores against Revit's prin
 unchanged. The cost is a fraction of a second per sheet.
 
 It applies to PDF and DWFx. Set `RVT_PRT_CLEAN_LINES=1` to make it the default; in Python, use
-`render_to_pdf(..., clean_lines=True)`.
+`render_to_pdf(..., clean_lines=True)`. In the browser version, tick **Clean lines** beside the
+format.
 
 ### What you see while it prints
 

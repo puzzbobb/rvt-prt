@@ -416,7 +416,8 @@ $("print").onclick = () => {
   state.sheets = { total: sheets.length, done: 0, drawing: false };
   sheetProgress();
   work(`Printing ${plural(sheets.length, "sheet")} of ${host.name}…`);
-  worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value });
+  worker.postMessage({ type: "print", host: host.name, sheets, format: $("format").value,
+                       clean: $("clean").checked });
 };
 
 $("stop").onclick = () => {

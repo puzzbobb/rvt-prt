@@ -11,7 +11,7 @@ All notable changes are listed here. The format follows
 - `rvt-prt print --clean-lines` (`RVT_PRT_CLEAN_LINES=1`, `render_to_pdf(clean_lines=True)`):
   lines drawn as CAD plots draw them. Pieces that meet become one line with mitred corners, line
   patterns run on around corners, and a line drawn twice is drawn once. The default stays as
-  Revit prints.
+  Revit prints. The browser version has a Clean lines box beside the format.
 - `rvt-prt diff OLD NEW`: what changed between two versions of a model's sheets, as a PDF of the
   changed sheets with a revision cloud around each changed area, and the new sheets. Each version
   is a model or a print (one PDF, or a folder of a PDF per sheet).

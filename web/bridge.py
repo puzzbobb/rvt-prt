@@ -62,8 +62,9 @@ def fonts(host):
     return json.dumps(out)
 
 
-def render(host, numbers, fmt):
-    """Print the sheets `numbers` of the model `host`: JSON {name, path} of the file to download."""
+def render(host, numbers, fmt, clean=False):
+    """Print the sheets `numbers` of the model `host`: JSON {name, path} of the file to download.
+    `clean`: clean lines (render_to_pdf's clean_lines), the page's Clean lines box."""
     numbers = list(numbers)
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir()
@@ -72,15 +73,15 @@ def render(host, numbers, fmt):
     progress.enable()
     if fmt == "dwfx":
         path = OUT / f"{stem}.dwfx"
-        model.render_to_dwfx(path, numbers)
+        model.render_to_dwfx(path, numbers, clean_lines=clean)
     elif fmt == "pdf-each":
         folder = OUT / stem
-        model.render_to_pdf(folder, numbers)
+        model.render_to_pdf(folder, numbers, clean_lines=clean)
         path = OUT / f"{stem}.zip"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:  # the PDFs are compressed already
             for f in sorted(folder.iterdir()):
                 z.write(f, f.name)
     else:
         path = OUT / f"{stem}.pdf"
-        model.render_to_pdf(path, numbers)
+        model.render_to_pdf(path, numbers, clean_lines=clean)
     return json.dumps({"name": path.name, "path": str(path)})
