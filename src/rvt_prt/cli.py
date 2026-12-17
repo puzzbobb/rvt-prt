@@ -122,6 +122,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
                     help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
                          "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
+    pr.add_argument("--stamp", nargs="?", const=DEFAULT_STAMP, default=None, metavar="TEXT",
+                    help="a plot stamp along each PDF page's foot: TEXT with fields as --name takes them, and <f> the "
+                         f"model's file name, <t> the time (default \"{DEFAULT_STAMP}\")")
+    pr.add_argument("--watermark", default=None, metavar="TEXT",
+                    help="TEXT across each PDF page, grey and seen through: \"PRELIMINARY\", \"NOT FOR CONSTRUCTION - <d>\"; "
+                         "fields as --stamp")
     pr.add_argument("--settings", default=None, metavar="FILE",
                     help="the print settings saved in FILE (by --save-settings); options given as well override them")
     pr.add_argument("--save-settings", default=None, metavar="FILE",
@@ -307,11 +313,14 @@ def _print_settings(args):
         hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
         links_blue=args.links_blue, raster=args.raster, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
-        invalid_char=args.invalid_char)
+        invalid_char=args.invalid_char, stamp=args.stamp, watermark=args.watermark)
     if args.save_settings:
         settings.save(args.save_settings)
         print(f"saved the print settings to {args.save_settings}", file=sys.stderr)
     return settings
+
+
+DEFAULT_STAMP = "<f> | <s> - <sn> | <d> <t>"  # print --stamp without its text
 
 
 def _formats(args):
@@ -333,7 +342,7 @@ def _model_command(args):
     from .core import progress
     from .render import scale_text
     settings = None
-    fmts: list[str] = []
+    fmts = []
     if args.command == "print":
         try:  # a setting that cannot be is said before the model is read
             fmts = _formats(args)
@@ -346,9 +355,14 @@ def _model_command(args):
     model = RevitModel(args.model)
     try:
         chosen = model.select_sheets(args.where)
-        if args.command == "print" and args.name:  # a misspelt field said before the print, not after
+        templates = [x for x in (args.name, settings.stamp, settings.watermark) if x] if args.command == "print" else []
+        if templates:  # a misspelt field said before the print, not after
+            import datetime
+
             from .model import sheetparams
-            sheetparams.file_names(args.name, chosen, model.sheet_parameters, "", model.project_parameters)
+            fields = model.print_fields(datetime.datetime.now())
+            for template in templates:
+                sheetparams.texts(template, chosen, model.sheet_parameters, "", fields)
         if args.command == "print" and args.output and "<" in args.output:
             from .model import sheetparams
             sheetparams.folder_name(args.output, model.project_parameters, "")

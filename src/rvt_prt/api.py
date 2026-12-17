@@ -194,6 +194,13 @@ class RevitModel:
             self._project = {name: str(values.get(i, "")) for name, i in zip(sheetparams.PROJECT, ids)}
         return self._project
 
+    def print_fields(self, when) -> dict[str, str]:
+        """The project's fields (project_parameters) with those of a print made at `when` (a
+        datetime): "File Name", the model's, and "Print Time", HH:mm, as <f> and <t> name them."""
+        from .model import sheetparams
+        return {**self.project_parameters, "File Name": pathlib.Path(self.path).name,
+                "Print Time": sheetparams.date_text(when, "HH:mm")}
+
     @property
     def sheet_revisions(self) -> dict[str, list[tuple[str, str, str, str, str]]]:
         """{sheet number: [(number, date, description, issued to, issued by)]}: the revisions each
@@ -680,9 +687,15 @@ class RevitModel:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
         names = {}
+        project = self.print_fields(state.PRINT_TIME)  # with <f> and <t>
         if any(sep for _o, sep in outputs.values()) and (settings.file_name or settings.invalid_char is not None):
             names = sheetparams.file_names(settings.file_name or sheetparams.DEFAULT_NAME, target_sheets,
-                                           self.sheet_parameters, date, self.project_parameters, invalid)
+                                           self.sheet_parameters, date, project, invalid)
+        # each sheet's plot stamp and watermark, their fields filled here as its file's name is
+        state.STAMPS = sheetparams.texts(settings.stamp, target_sheets, self.sheet_parameters, date, project) \
+            if settings.stamp else {}
+        state.WATERMARKS = sheetparams.texts(settings.watermark, target_sheets, self.sheet_parameters, date, project) \
+            if settings.watermark else {}
         # the views on any of the model's sheets, whose marks alone Hide unreferenced view tags draws
         state.PLACED_VIEWS = frozenset(v.view_id for s in self.sheets for v in s.viewports) \
             if settings.hide_unreferenced_tags else None

@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --stamp [TEXT]` and `--watermark TEXT` (`render_to_pdf(stamp=..., watermark=...)`): a plot
+  stamp along each PDF page's foot and a watermark across it, with the file name fields and `<f>`
+  (the model's file) and `<t>` (the time), which `--name` now takes too.
 - `rvt-prt print --set NAME` and `list --sets` (`RevitModel.sheet_sets`): Revit's View/Sheet Sets
   saved in the model printed by name, their sheets and views.
 - `rvt-prt print --view NAME` (`render_to_pdf(views=[...])`, `RevitModel.views`, `select_views`) and

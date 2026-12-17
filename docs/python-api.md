@@ -118,6 +118,7 @@ Prints sheets to vector PDF.
 | `sheet_timeout` | Seconds a sheet may take to draw before it is stopped. `None` reads `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `colour` | `"colour"`, `"black"` (Black Lines) or `"grey"` (Grayscale), as `print --colour` (see [Colour](usage.md#colour)). `None` reads `RVT_PRT_COLOUR`, else `"colour"`. Raises `ValueError` for another |
 | `layers` | `True` puts what each sheet draws on PDF layers: the model's lines by category, the title block, grids, text and so on (see [Layers](usage.md#layers)). `None` reads `RVT_PRT_LAYERS`, else none |
+| `stamp`, `watermark` | A plot stamp along each PDF page's foot and a watermark across it, as `print --stamp`, `--watermark` take them (fields as `file_name`'s, with `<f>` the model's file and `<t>` the time; see [Plot stamp and watermark](usage.md#plot-stamp-and-watermark)). `None`: none |
 | `file_name` | Each sheet's file name, when `output_path` is a folder: a template of fields as `print --name` takes them (`"<s>_<r> <sn>"`; see [File names](usage.md#file-names)). `None` is `"<s> - <sn>"`. Raises `LookupError` for a field no sheet parameter has |
 | `clean_lines` | `True` draws lines as CAD plots do (see [Clean lines](usage.md#clean-lines)). `None` reads `RVT_PRT_CLEAN_LINES`, else off |
 | `hide_unreferenced_tags` | `True` leaves out the elevation marks and section lines of views that are on no sheet, as Revit's Hide unreferenced view tags |

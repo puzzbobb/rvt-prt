@@ -86,6 +86,10 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     if fit:
         from . import placement
         placement.place(page)  # on the print's paper, where it sets one
+        if sheet.number in state.WATERMARKS:  # on the paper, over the drawing, under the stamp
+            pdf.watermark(page, state.WATERMARKS[sheet.number])
+        if sheet.number in state.STAMPS:
+            pdf.stamp(page, state.STAMPS[sheet.number])
         if state.RASTER:  # Raster processing: the page an image at the raster quality
             pdf.rasterise_page(page, state.RASTER_DPI or RASTER_DEFAULT_DPI, grey=state.COLOUR != "colour")
     return page

@@ -1,6 +1,6 @@
 """A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
 tags, Replace halftone with thin lines, View links in blue, Raster processing, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
-layers, file names). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
+layers, file names, plot stamp, watermark). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
 as one PrintSettings; `rvt-prt print` from its options.
 
 Each setting not given takes its environment variable's value where it has one (ENV), else its
@@ -34,6 +34,8 @@ class PrintSettings:
     placement: str | None = None  # "center" (the default) or "X,Y" of the sheet's lower left corner on the paper ("10mm,10mm")
     raster: bool = False  # Raster processing: each PDF page an image at the raster quality (300 dpi without one)
     raster_quality: str | None = None  # "low", "medium", "high", "presentation": images at 72 to 600 dpi; None as embedded
+    stamp: str | None = None  # a plot stamp's text along each page's foot, fields as file_name's (sheetparams.filled); None none
+    watermark: str | None = None  # a watermark's text across each page, fields as file_name's; None none
 
     @classmethod
     def of(cls, base=None, **given):

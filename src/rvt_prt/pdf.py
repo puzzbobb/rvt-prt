@@ -18,7 +18,8 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
-Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper, rasterise_page.
+Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper, rasterise_page,
+stamp, watermark.
 
 Reading (metrics/, formats/drawing.read_pdf, tests): open_document, toc, page_text, page_words,
 page_drawings, page_text_dict, rasterise, write_png.
@@ -137,6 +138,43 @@ def rasterise_page(page, dpi, grey=False, strip_pixels=16_000_000):
         doc.update_stream(xref, data, compress=False)
         doc.xref_set_key(xref, "Filter", "/FlateDecode")  # after: update_stream takes a stream as not filtered
         page.insert_image(clip, xref=xref, keep_proportion=False)
+
+
+STAMP_PT = 6.0  # a plot stamp's text height: small, as plotters' stamps are
+STAMP_MARGIN_PT = 9.0  # from the paper's left and bottom edges (1/8 in), within a printer's unprinted margin's reach
+WATERMARK_GREY = 0.5
+WATERMARK_OPACITY = 0.2  # the drawing seen through it
+
+
+def _latin(text):
+    """`text` as the PDF's built-in Helvetica can show it (Latin-1): others as "?"."""
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def stamp(page, text):
+    """A plot stamp: `text` in one line along the page's foot, from its lower left corner, black
+    Helvetica STAMP_PT high."""
+    r = page.rect
+    page.insert_text(Point(r.x0 + STAMP_MARGIN_PT, r.y1 - STAMP_MARGIN_PT), _latin(text), fontsize=STAMP_PT,
+                     fontname="helv", color=(0, 0, 0))
+
+
+def watermark(page, text):
+    """`text` across the page along its diagonal from lower left to upper right, in grey
+    Helvetica seen through (WATERMARK_OPACITY), as long as two thirds of the diagonal."""
+    import math
+    text = _latin(text)
+    r = page.rect
+    length = pymupdf.get_text_length(text, fontname="helv", fontsize=1)
+    if not length:
+        return
+    diagonal = math.hypot(r.width, r.height)
+    size = 2 / 3 * diagonal / length
+    angle = math.degrees(math.atan2(r.height, r.width))
+    centre = Point(r.x0 + r.width / 2, r.y0 + r.height / 2)
+    start = Point(centre.x - 2 / 3 * diagonal / 2, centre.y + size * 0.35)  # the text's middle at the centre
+    page.insert_text(start, text, fontsize=size, fontname="helv", color=(WATERMARK_GREY,) * 3,
+                     fill_opacity=WATERMARK_OPACITY, morph=(centre, Matrix(angle)))
 
 
 def _placed(page):

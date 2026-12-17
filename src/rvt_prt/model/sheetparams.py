@@ -130,7 +130,7 @@ def select(sheets, params, filters, known=()):
 # --- file names (`print --name`) ---------------------------------------------------------------
 
 NAME_FIELDS = {"s": "Sheet Number", "sn": "Sheet Name", "r": "Current Revision", "rd": "Current Revision Date",
-               "pn": "Project Number"}
+               "pn": "Project Number", "f": "File Name", "t": "Print Time"}
 PROJECT = ("Project Number", "Project Name", "Client Name", "Project Issue Date")  # names' project fields
 DEFAULT_NAME = "<s> - <sn>"  # as Revit names separate files
 DEFAULT_DATE_FORMAT = "yyyy-MM-dd"
@@ -157,12 +157,19 @@ def _safe(text, invalid="_"):
 
 
 def file_name(template, params, date, invalid="_"):
-    """A file name (no extension) from `template`: <s> the sheet number, <sn> its name, <d> `date`
-    (the print's, as date_text writes it), <r> its current revision, <rd> that revision's date, <pn>
-    the project number, and <NAME> any sheet or project parameter (`params`, {name: value}) by
-    name, in any case. Characters a file name cannot hold become `invalid`; a field with no value
-    is left out with the separator before it (" - ", "_"), or after it at the start. A field
-    naming no parameter is a LookupError."""
+    """A file name (no extension) from `template` (filled): characters a file name cannot hold
+    become `invalid`."""
+    name = filled(template, params, date)
+    return _safe(name, invalid).strip(" .-_") or _safe(str(params.get("Sheet Number", "sheet")), invalid)
+
+
+def filled(template, params, date):
+    """`template` with its fields filled: <s> the sheet number, <sn> its name, <d> `date` (the
+    print's, as date_text writes it), <r> its current revision, <rd> that revision's date, <pn>
+    the project number, <f> the model's file name and <t> the print's time where `params` hold
+    them ("File Name", "Print Time"), and <NAME> any sheet or project parameter (`params`, {name:
+    value}) by name, in any case. A field with no value is left out with the separator before it
+    (" - ", "_"), or after it at the start. A field naming no parameter is a LookupError."""
     lowered = {k.lower(): v for k, v in params.items()}
 
     def field(m):
@@ -171,14 +178,14 @@ def file_name(template, params, date, invalid="_"):
             return date or "\0"
         name = NAME_FIELDS.get(key.lower(), key)
         if name.lower() not in lowered:
-            raise LookupError(f"no sheet or project parameter named {key!r} in the name {template!r}: use <s> (sheet "
-                              "number), <sn> (sheet name), <d> (date), <r> (current revision), <rd> (its date), "
-                              "<pn> (project number) or a parameter's name, as `rvt-prt list --params` shows them")
+            raise LookupError(f"no sheet or project parameter named {key!r} in {template!r}: use <s> (sheet "
+                              "number), <sn> (sheet name), <d> (date), <t> (time), <f> (file name), <r> (current "
+                              "revision), <rd> (its date), <pn> (project number) or a parameter's name, as "
+                              "`rvt-prt list --params` shows them")
         return str(lowered[name.lower()] or "") or "\0"
 
     name = _FIELD.sub(field, template)
-    name = re.sub(r"^\0[ _-]*|[ _-]*\0", "", name)  # an empty field and the separator before it: "<s>_<r> <sn>"
-    return _safe(name, invalid).strip(" .-_") or _safe(str(params.get("Sheet Number", "sheet")), invalid)
+    return re.sub(r"^\0[ _-]*|[ _-]*\0", "", name)  # an empty field and the separator before it: "<s>_<r> <sn>"
 
 
 def file_names(template, sheets, params, date, project=None, invalid="_"):
@@ -192,6 +199,14 @@ def file_names(template, sheets, params, date, project=None, invalid="_"):
         n = seen[name.lower()] = seen.get(name.lower(), 0) + 1
         out[s.number] = name if n == 1 else f"{name} ({n})"
     return out
+
+
+def texts(template, sheets, params, date, project=None):
+    """{sheet number: `template` filled for it (filled)}, the sheet's parameters over the
+    `project`'s: a plot stamp's or a watermark's text."""
+    return {s.number: filled(template, {**(project or {}), **params.get(s.number, {"Sheet Number": s.number,
+                                                                                    "Sheet Name": s.name})}, date)
+            for s in sheets}
 
 
 def folder_name(template, project, date, invalid="_"):

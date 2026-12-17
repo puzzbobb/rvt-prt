@@ -27,6 +27,8 @@ RASTER_DPI = None  # Raster quality: images scaled down to this many pixels an i
 PAPER = None  # (paper size, orientation, zoom, placement) a PDF's sheets are put on paper by (placement.place); None: each page the sheet
 RASTER = False  # Raster processing: each page an image (sheet.draw_sheet), at RASTER_DPI or 300
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
+STAMPS = {}  # {sheet number: its plot stamp's text} by print --stamp (sheetparams.texts); drawn by sheet.draw_sheet
+WATERMARKS = {}  # {sheet number: its watermark's text} by print --watermark
 FILE_NAMES = {}  # {sheet number: its own file's name, no extension} by print --name (sheetparams.file_names); none: "<number> - <name>"
 NO_SECTION_LINES = False  # sections and elevations drawn without their model linework: a sheet too heavy with it (pool._parallel)
 

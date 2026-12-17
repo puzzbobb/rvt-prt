@@ -128,6 +128,8 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--layers`, `--no-layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
 | `--date-format FORMAT` | How `<d>` writes the date in `--name` and the output's path: `yy-MM-dd`, `dd.MM.yyyy`. See [File names](#file-names). Default `yyyy-MM-dd` |
 | `--invalid-char CHAR` | What replaces the characters a file name cannot hold. Default `_`; `""` leaves them out |
+| `--stamp [TEXT]` | A plot stamp along each PDF page's foot, with fields as `--name` takes them. Default text `"<f> \| <s> - <sn> \| <d> <t>"`. See [Plot stamp and watermark](#plot-stamp-and-watermark) |
+| `--watermark TEXT` | TEXT across each PDF page, grey and seen through: `"PRELIMINARY"`. Fields as `--stamp` |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `--settings FILE` | The print settings saved in FILE. Options given as well override them. See [Saved settings](#saved-settings) |
 | `--save-settings FILE` | Save this print's settings to FILE, and print |
@@ -156,6 +158,8 @@ angle brackets is replaced by the sheet's value:
 | `<r>` | Current revision |
 | `<rd>` | Current revision date |
 | `<pn>` | Project number |
+| `<f>` | The model's file name, as `model.rvt` |
+| `<t>` | The time printed, as `14:05` |
 | `<NAME>` | Any other sheet parameter, by the name `rvt-prt list --params` shows (`<Drawn By>`, `<Sheet Group>`), or a project one: `<Project Name>`, `<Client Name>`, `<Project Issue Date>` |
 
 ```bash
@@ -225,6 +229,22 @@ Each view is a page bookmarked with its `<kind> - <name>`, or its own file of th
 sheet prints as its viewport does there: test02's seven cropped sections and elevations each draw
 every line their viewport draws on A101 (`tests/integration/test_views.py`). Links to views go to a
 view's page as to a viewport's. `-f dxf` writes the plan views among them.
+
+### Plot stamp and watermark
+
+`--stamp` writes a line of small text along each page's foot, as plotters stamp their prints: by
+default the model's file, the sheet and the date and time printed. `--watermark` writes its text
+across the page from lower left to upper right, grey and seen through, sized to two thirds of the
+diagonal. Both take the fields `--name` does, with `<f>` and `<t>` (see [File names](#file-names)),
+kept as they are, not made fit for a file name.
+
+```bash
+rvt-prt print model.rvt --stamp -o issue.pdf                       # model.rvt | M101 - Level 1 Ductwork | 2026-12-17 14:05
+rvt-prt print model.rvt --stamp "<pn> <s> rev <r>, printed <d>" --watermark "PRELIMINARY - <d>"
+```
+
+Both go on the paper, where `--paper` puts the sheet on one, and into the image with `--raster`.
+They are drawn in Helvetica, which shows Latin-1 characters only; others are drawn as "?". PDF only.
 
 ### View/Sheet Sets
 
