@@ -1,6 +1,6 @@
 """A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
 tags, Replace halftone with thin lines, View links in blue, Raster processing, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
-layers, file names, plot stamp, watermark). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
+layers, file names, plot stamp, watermark, document information, PDF/A). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
 as one PrintSettings; `rvt-prt print` from its options.
 
 Each setting not given takes its environment variable's value where it has one (ENV), else its
@@ -35,6 +35,9 @@ class PrintSettings:
     raster: bool = False  # Raster processing: each PDF page an image at the raster quality (300 dpi without one)
     raster_quality: str | None = None  # "low", "medium", "high", "presentation": images at 72 to 600 dpi; None as embedded
     image_dpi: int | None = None  # an image print's (-f png, jpg, tif) pixels an inch: formats/image.py; None its DEFAULT_DPI
+    pdf_info: bool = False  # the PDF's title, subject and keywords from the project and its sheets (pool.info)
+    pdf_author: str | None = None  # the PDF's author; None none
+    pdfa: bool = False  # PDF/A-2b: XMP, an sRGB output intent, links' print flags (pdf.document_info); no layers
     stamp: str | None = None  # a plot stamp's text along each page's foot, fields as file_name's (sheetparams.filled); None none
     watermark: str | None = None  # a watermark's text across each page, fields as file_name's; None none
 
@@ -103,7 +106,8 @@ class PrintSettings:
         state.COLOUR = self.colour
         state.CLEAN_LINES = bool(self.clean_lines)
         state.RASTER = fmt == "pdf" and bool(self.raster) and not image  # an image is one already
-        state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER and not image  # an image has no layers
+        state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER and not image \
+            and not self.pdfa  # an image has no layers; PDF/A's are kept out of its files
         state.HALFTONE_THIN = bool(self.halftone_thin_lines)
         state.LINKS_BLUE = bool(self.links_blue)
         placed = (self.paper, self.orientation, self.zoom, self.placement)

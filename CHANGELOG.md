@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --pdfa`, `--pdf-info` and `--pdf-author NAME` (`render_to_pdf(pdfa=True, ...)`): PDF/A-2b
+  files for archiving, and the PDF's title, subject, keywords and author filled.
 - `rvt-prt print -f png|jpg|tif --dpi N` (`render_formats(["png"], ..., image_dpi=N)`): each sheet and view
   as an image file, as Revit's Export Image writes them.
 - `rvt-prt print --stamp [TEXT]` and `--watermark TEXT` (`render_to_pdf(stamp=..., watermark=...)`): a plot
@@ -92,6 +94,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Every PDF records its print's date and its producer (`rvt-prt` and its version), as Revit's
+  PDFs do. The plot stamp's font is embedded.
 - The browser version prints a first time about a fifth faster (Snowdon HVAC's 18 sheets and six
   linked models: 425 s to 346 s): the family solids' flat faces are triangulated in the native
   extension, where GEOS's triangulation ran some 60 times slower in WebAssembly than natively.

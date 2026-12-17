@@ -57,14 +57,17 @@ def document_bytes(doc):
     return doc.tobytes()
 
 
-def finished_bytes(doc, bookmarks, links=None, layer_order=None):
+def finished_bytes(doc, bookmarks, links=None, layer_order=None, info=None):
     """The document as its file's bytes: `bookmarks` [(title, page number from 1)] at level 1,
-    `links` as add_links takes them, its layers listed by `layer_order` (order_layers), only the
-    glyphs used of each embedded font (needs fontTools), unused objects dropped."""
+    `links` as add_links takes them, its layers listed by `layer_order` (order_layers), its
+    document information `info` (document_info), only the glyphs used of each embedded font
+    (needs fontTools), unused objects dropped."""
     doc.set_toc([[1, title, page] for title, page in bookmarks])
     add_links(doc, links)
     if layer_order is not None:
         order_layers(doc, layer_order)
+    if info:
+        document_info(doc, info)
     try:
         doc.subset_fonts()
     except Exception:
@@ -73,10 +76,11 @@ def finished_bytes(doc, bookmarks, links=None, layer_order=None):
     return doc.tobytes(garbage=1, deflate=True, compression_effort=50)
 
 
-def joined_bytes(pages, bookmarks, links=None, layer_order=None):
+def joined_bytes(pages, bookmarks, links=None, layer_order=None, info=None):
     """Finished documents (finished_bytes, as bytes) joined in order into one file's bytes, with
-    `bookmarks` [(title, page number from 1)], `links` (add_links) and the pages' layers made one
-    per name (order_layers): nothing is subset or deflated again."""
+    `bookmarks` [(title, page number from 1)], `links` (add_links), the pages' layers made one
+    per name (order_layers) and the document information `info` (document_info): nothing is
+    subset or deflated again."""
     doc = new_document()
     for b in pages:
         doc.insert_pdf(open_document(b))
@@ -84,7 +88,40 @@ def joined_bytes(pages, bookmarks, links=None, layer_order=None):
     add_links(doc, links)
     if layer_order is not None:
         order_layers(doc, layer_order)
+    if info:
+        document_info(doc, info)
     return doc.tobytes(garbage=1, deflate=True)
+
+
+def document_info(doc, info):
+    """The document's information (its Info dictionary) from `info`, a dict: "date" (a datetime,
+    local where it has no time zone) its creation and modification dates, "producer", and where
+    given "title", "author", "subject", "keywords", "creator". With "pdfa", what PDF/A-2b adds
+    (formats/pdfa.py): the XMP packet repeating them, an sRGB output intent, and the print flag on
+    each annotation (its links), which PDF/A requires."""
+    when = info["date"]
+    when = when.astimezone() if when.tzinfo is None else when
+    minutes = round(when.utcoffset().total_seconds() / 60)
+    sign, minutes = "+" if minutes >= 0 else "-", abs(minutes)
+    pdf_date = when.strftime("D:%Y%m%d%H%M%S") + f"{sign}{minutes // 60:02d}'{minutes % 60:02d}'"
+    text = {k: info.get(k) or "" for k in ("title", "author", "subject", "keywords", "creator", "producer")}
+    doc.set_metadata({**text, "creationDate": pdf_date, "modDate": pdf_date})
+    if not info.get("pdfa"):
+        return
+    from .formats import pdfa
+    xmp_date = when.strftime("%Y-%m-%dT%H:%M:%S") + f"{sign}{minutes // 60:02d}:{minutes % 60:02d}"
+    doc.set_xml_metadata(pdfa.xmp(*(text[k] for k in ("title", "author", "subject", "keywords", "creator", "producer")),
+                                  xmp_date))
+    icc = doc.get_new_xref()
+    doc.update_object(icc, "<</N 3>>")
+    doc.update_stream(icc, pdfa.srgb_profile())
+    intent = doc.get_new_xref()
+    doc.update_object(intent, f"<</Type/OutputIntent/S/GTS_PDFA1/OutputConditionIdentifier({pdfa.SRGB})"
+                              f"/Info({pdfa.SRGB})/DestOutputProfile {icc} 0 R>>")
+    doc.xref_set_key(doc.pdf_catalog(), "OutputIntents", f"[{intent} 0 R]")
+    for page in doc:
+        for xref in page.annot_xrefs():
+            doc.xref_set_key(xref[0], "F", "4")  # Print
 
 
 _PLACED = "RvtPrtPlaced"  # a placed page's property list (resources): /M the matrix its drawing was placed by
@@ -172,9 +209,19 @@ WATERMARK_GREY = 0.5
 WATERMARK_OPACITY = 0.2  # the drawing seen through it
 
 
+_STAMP_FONT = "RvtPrtStamp"
+
+
 def _latin(text):
-    """`text` as the PDF's built-in Helvetica can show it (Latin-1): others as "?"."""
+    """`text` as the stamp's Helvetica shows it (Latin-1): others as "?"."""
     return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def _stamp_font(page):
+    """The stamp's and watermark's font on the page: MuPDF's Helvetica, embedded (subset when the
+    page is finished), as PDF/A requires of every font."""
+    page.insert_font(fontname=_STAMP_FONT, fontbuffer=pymupdf.Font("helv").buffer)
+    return _STAMP_FONT
 
 
 def stamp(page, text):
@@ -182,7 +229,7 @@ def stamp(page, text):
     Helvetica STAMP_PT high."""
     r = page.rect
     page.insert_text(Point(r.x0 + STAMP_MARGIN_PT, r.y1 - STAMP_MARGIN_PT), _latin(text), fontsize=STAMP_PT,
-                     fontname="helv", color=(0, 0, 0))
+                     fontname=_stamp_font(page), color=(0, 0, 0))
 
 
 def watermark(page, text):
@@ -191,7 +238,7 @@ def watermark(page, text):
     import math
     text = _latin(text)
     r = page.rect
-    length = pymupdf.get_text_length(text, fontname="helv", fontsize=1)
+    length = pymupdf.Font("helv").text_length(text, fontsize=1)
     if not length:
         return
     diagonal = math.hypot(r.width, r.height)
@@ -199,7 +246,7 @@ def watermark(page, text):
     angle = math.degrees(math.atan2(r.height, r.width))
     centre = Point(r.x0 + r.width / 2, r.y0 + r.height / 2)
     start = Point(centre.x - 2 / 3 * diagonal / 2, centre.y + size * 0.35)  # the text's middle at the centre
-    page.insert_text(start, text, fontsize=size, fontname="helv", color=(WATERMARK_GREY,) * 3,
+    page.insert_text(start, text, fontsize=size, fontname=_stamp_font(page), color=(WATERMARK_GREY,) * 3,
                      fill_opacity=WATERMARK_OPACITY, morph=(centre, Matrix(angle)))
 
 

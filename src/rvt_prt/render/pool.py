@@ -407,7 +407,7 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         progress.step(f"writing {out}")
         from .links import sheet_links
         pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)], sheet_links(sheets),
-                                                    layers.listing()))
+                                                    layers.listing(), info(sheets)))
         return
     elif fmt == "drawings":
         drawn = [sheet_drawing(s, footprints, notes, tags, axes, curves,
@@ -476,4 +476,16 @@ def _write_files(sheets, out, files):
 def _finished(doc, sheets, links=None):
     """The PDF `doc` of `sheets` as its file's bytes: a bookmark per sheet, `links` between them
     (links.sheet_links), only the glyphs used embedded."""
-    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)], links, layers.listing())
+    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)], links, layers.listing(), info(sheets))
+
+
+def info(sheets):
+    """The document information of a file of `sheets` (state.DOC_INFO, pdf.document_info): where the
+    print fills titles, a sheet's own file titled "<number> - <name>", and every file keyed by
+    its sheets' numbers."""
+    base = state.DOC_INFO
+    if not base or not base.get("titled"):
+        return base
+    one = sheets[0] if len(sheets) == 1 else None
+    return {**base, "title": f"{one.number} - {one.name}" if one and one.name else one.number if one else base.get("title"),
+            "keywords": ", ".join(s.number for s in sheets)}

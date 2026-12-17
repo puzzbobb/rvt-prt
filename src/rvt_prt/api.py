@@ -418,10 +418,11 @@ class RevitModel:
             from . import pdf
             from .render import layers as render_layers
             from .render.links import sheet_links
+            from .render.pool import info as pool_info
             progress.step(f"writing {output_path}")
             pathlib.Path(output_path).write_bytes(pdf.joined_bytes(
                 [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
-                sheet_links(target_sheets), render_layers.listing()))
+                sheet_links(target_sheets), render_layers.listing(), pool_info(target_sheets)))
             written.append(output_path)
         elif fmt in IMAGES:
             written += self._images(fmt, output_path, target_sheets, [pages[s.number] for s in target_sheets])
@@ -713,6 +714,16 @@ class RevitModel:
         if any(sep for _o, sep in outputs.values()) and (settings.file_name or settings.invalid_char is not None):
             names = sheetparams.file_names(settings.file_name or sheetparams.DEFAULT_NAME, target_sheets,
                                            self.sheet_parameters, date, project, invalid)
+        # a finished PDF's information: its dates and producer, as Revit's PDFs have them, and where asked
+        # its title, subject, keywords and author (pool.info), and PDF/A's
+        from . import __version__
+        state.DOC_INFO = {"date": state.PRINT_TIME, "producer": f"rvt-prt {__version__}", "pdfa": settings.pdfa,
+                          "titled": settings.pdf_info, "author": settings.pdf_author or ""}
+        if settings.pdf_info:
+            p = self.project_parameters
+            state.DOC_INFO.update(title=p["Project Name"] or pathlib.Path(self.path).stem,
+                                  subject=" ".join(x for x in (p["Project Number"], p["Project Name"]) if x),
+                                  creator=f"rvt-prt, from {pathlib.Path(self.path).name}")
         # each sheet's plot stamp and watermark, their fields filled here as its file's name is
         state.STAMPS = sheetparams.texts(settings.stamp, target_sheets, self.sheet_parameters, date, project) \
             if settings.stamp else {}

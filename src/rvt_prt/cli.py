@@ -131,6 +131,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--watermark", default=None, metavar="TEXT",
                     help="TEXT across each PDF page, grey and seen through: \"PRELIMINARY\", \"NOT FOR CONSTRUCTION - <d>\"; "
                          "fields as --stamp")
+    pr.add_argument("--pdf-info", action=argparse.BooleanOptionalAction, default=None,
+                    help="fill the PDF's title, subject and keywords from the project and its sheets (default: only its "
+                         "dates and producer, as Revit's PDFs)")
+    pr.add_argument("--pdf-author", default=None, metavar="NAME", help="the PDF's author")
+    pr.add_argument("--pdfa", action=argparse.BooleanOptionalAction, default=None,
+                    help="write PDF/A-2b, for archiving: fonts embedded, an sRGB output intent, XMP metadata; no layers")
     pr.add_argument("--settings", default=None, metavar="FILE",
                     help="the print settings saved in FILE (by --save-settings); options given as well override them")
     pr.add_argument("--save-settings", default=None, metavar="FILE",
@@ -316,7 +322,8 @@ def _print_settings(args):
         hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
         links_blue=args.links_blue, raster=args.raster, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
-        invalid_char=args.invalid_char, image_dpi=args.dpi, stamp=args.stamp, watermark=args.watermark)
+        invalid_char=args.invalid_char, image_dpi=args.dpi, pdf_info=args.pdf_info, pdf_author=args.pdf_author,
+        pdfa=args.pdfa, stamp=args.stamp, watermark=args.watermark)
     if args.save_settings:
         settings.save(args.save_settings)
         print(f"saved the print settings to {args.save_settings}", file=sys.stderr)

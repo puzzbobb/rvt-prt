@@ -131,6 +131,9 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--invalid-char CHAR` | What replaces the characters a file name cannot hold. Default `_`; `""` leaves them out |
 | `--stamp [TEXT]` | A plot stamp along each PDF page's foot, with fields as `--name` takes them. Default text `"<f> \| <s> - <sn> \| <d> <t>"`. See [Plot stamp and watermark](#plot-stamp-and-watermark) |
 | `--watermark TEXT` | TEXT across each PDF page, grey and seen through: `"PRELIMINARY"`. Fields as `--stamp` |
+| `--pdf-info` | Fill the PDF's title, subject and keywords from the project and its sheets. See [Document information and PDF/A](#document-information-and-pdfa) |
+| `--pdf-author NAME` | The PDF's author |
+| `--pdfa` | Write PDF/A-2b, for archiving. Turns `--layers` off |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `--settings FILE` | The print settings saved in FILE. Options given as well override them. See [Saved settings](#saved-settings) |
 | `--save-settings FILE` | Save this print's settings to FILE, and print |
@@ -247,6 +250,24 @@ rvt-prt print model.rvt --stamp "<pn> <s> rev <r>, printed <d>" --watermark "PRE
 
 Both go on the paper, where `--paper` puts the sheet on one, and into the image with `--raster`.
 They are drawn in Helvetica, which shows Latin-1 characters only; others are drawn as "?". PDF only.
+
+### Document information and PDF/A
+
+Every PDF records when it was printed and by what (its creation and modification dates and its
+producer, `rvt-prt` and its version), as Revit's PDFs do; their title, author, subject and keywords
+are empty, as Revit's are. `--pdf-info` fills them: a print in one file is titled by the project's
+name (else the model's file name), a sheet's own file by its number and name, and each file's
+keywords are its sheets' numbers; the subject is the project's number and name. `--pdf-author` sets
+the author.
+
+`--pdfa` writes PDF/A-2b (ISO 19005-2, level B), the archival PDF: every font embedded (the plot
+stamp's too), an sRGB output intent with its ICC profile, the document information repeated as XMP
+metadata, and links marked to print. Layers are left out. These files have not been checked with a
+PDF/A validator here; check them with one (veraPDF) where an archive requires it.
+
+```bash
+rvt-prt print model.rvt --pdfa --pdf-info --pdf-author "A. Drafter" -o archive.pdf
+```
 
 ### View/Sheet Sets
 

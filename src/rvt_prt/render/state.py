@@ -28,6 +28,7 @@ PAPER = None  # (paper size, orientation, zoom, placement) a PDF's sheets are pu
 IMAGE_DPI = None  # an image print's pixels an inch (formats/image.py); None its DEFAULT_DPI
 RASTER = False  # Raster processing: each page an image (sheet.draw_sheet), at RASTER_DPI or 300
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
+DOC_INFO = None  # a finished PDF's document information (pdf.document_info: date, producer, ... pdfa); "titled": titles filled (pool._info)
 STAMPS = {}  # {sheet number: its plot stamp's text} by print --stamp (sheetparams.texts); drawn by sheet.draw_sheet
 WATERMARKS = {}  # {sheet number: its watermark's text} by print --watermark
 FILE_NAMES = {}  # {sheet number: its own file's name, no extension} by print --name (sheetparams.file_names); none: "<number> - <name>"
