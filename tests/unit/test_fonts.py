@@ -47,7 +47,7 @@ def test_user_cache_folder(monkeypatch, tmp_path):
     assert paths._user_cache() == tmp_path / "rvt-prt"
 
 
-def test_a_character_no_readable_font_measures_is_an_em_wide_not_an_error():
+def test_a_character_no_readable_font_measures_is_half_an_em_wide_not_an_error():
     import pymupdf
 
     from rvt_prt import pdf

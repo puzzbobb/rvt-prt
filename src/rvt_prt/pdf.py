@@ -199,7 +199,7 @@ def font_from_file(path):
     return pymupdf.Font(fontfile=str(path))
 
 
-MISSING_ADVANCE = 0.5  # an em: a character's advance when no font MuPDF has can measure it
+MISSING_ADVANCE = 0.5  # half an em: a character's advance when no font MuPDF has can measure it
 
 
 def char_advance(font, ch):
