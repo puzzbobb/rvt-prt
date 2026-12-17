@@ -229,7 +229,7 @@ def text_length(text, font, size):
     for ch in text:
         a = adv.get(ch)
         if a is None:
-            a = adv[ch] = font_object(spec_).text_length(ch, fontsize=1)
+            a = adv[ch] = pdf.char_advance(font_object(spec_), ch)
         rc += a
     return rc * size
 

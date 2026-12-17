@@ -13,7 +13,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Shape: draw_line(p, q), draw_polyline([Point]), draw_rect(Rect), draw_circle(Point, r),
   finish(color=, fill=, width=, closePath=, lineCap=, dashes=, even_odd=), commit().
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).
-- Font (font_from_file, builtin_font): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
+- Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
 Links (render/links): add_links, page_links.
@@ -197,6 +197,19 @@ def drawn_boxes(page):
 
 def font_from_file(path):
     return pymupdf.Font(fontfile=str(path))
+
+
+MISSING_ADVANCE = 0.5  # an em: a character's advance when no font MuPDF has can measure it
+
+
+def char_advance(font, ch):
+    """`ch`'s advance in `font` at size 1, as Font.text_length gives it: MuPDF's own fonts measure
+    a character `font` lacks. Where the one it takes cannot be read (the browser version's
+    PyMuPDF has most of them left out, web/stage.py), MISSING_ADVANCE, not an error."""
+    try:
+        return font.text_length(ch, fontsize=1)
+    except pymupdf.mupdf.FzErrorBase:
+        return MISSING_ADVANCE
 
 
 def builtin_font(name):

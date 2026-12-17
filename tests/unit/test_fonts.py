@@ -45,3 +45,16 @@ def test_user_cache_folder(monkeypatch, tmp_path):
         pytest.skip("XDG on Linux")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     assert paths._user_cache() == tmp_path / "rvt-prt"
+
+
+def test_a_character_no_readable_font_measures_is_an_em_wide_not_an_error():
+    import pymupdf
+
+    from rvt_prt import pdf
+
+    class Unreadable:  # MuPDF's fallback font blanked, as in the browser version's PyMuPDF
+        def text_length(self, text, fontsize):
+            raise pymupdf.mupdf.FzErrorLibrary("FT_New_Memory_Face((null)): unknown file format")
+
+    assert pdf.char_advance(Unreadable(), "⌀") == pdf.MISSING_ADVANCE
+    assert pdf.char_advance(pdf.builtin_font("helv"), "A") == pytest.approx(0.667, abs=1e-3)
