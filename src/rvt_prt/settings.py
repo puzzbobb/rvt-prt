@@ -1,5 +1,5 @@
 """A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
-tags, Replace halftone with thin lines, View links in blue, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
+tags, Replace halftone with thin lines, View links in blue, Raster processing, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
 layers, file names). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
 as one PrintSettings; `rvt-prt print` from its options.
 
@@ -32,6 +32,7 @@ class PrintSettings:
     orientation: str | None = None  # "auto" (the sheet's), "portrait", "landscape"
     zoom: str | None = None  # "fit" (Fit to page, the default with a paper) or a percentage ("50")
     placement: str | None = None  # "center" (the default) or "X,Y" of the sheet's lower left corner on the paper ("10mm,10mm")
+    raster: bool = False  # Raster processing: each PDF page an image at the raster quality (300 dpi without one)
     raster_quality: str | None = None  # "low", "medium", "high", "presentation": images at 72 to 600 dpi; None as embedded
 
     @classmethod
@@ -92,7 +93,8 @@ class PrintSettings:
         from .render import state
         state.COLOUR = self.colour
         state.CLEAN_LINES = bool(self.clean_lines)
-        state.LAYERS = fmt == "pdf" and bool(self.layers)
+        state.RASTER = fmt == "pdf" and bool(self.raster)
+        state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER  # an image has no layers
         state.HALFTONE_THIN = bool(self.halftone_thin_lines)
         state.LINKS_BLUE = bool(self.links_blue)
         placed = (self.paper, self.orientation, self.zoom, self.placement)

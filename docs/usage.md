@@ -116,6 +116,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--orientation {auto,portrait,landscape}` | The paper's orientation. Default `auto`: the sheet's |
 | `--zoom fit\|PERCENT` | `fit` to fill the paper (the default), or a percentage of the sheet's size |
 | `--placement center\|X,Y` | `center` (the default), or the sheet's lower left corner from the paper's: `10mm,10mm` |
+| `--raster` | Print each PDF page as one image, as Revit's Raster processing, at the raster quality (300 pixels an inch without one). See [Raster processing](#raster-processing) |
 | `--raster-quality {low,medium,high,presentation}` | Scale images down to 72, 150, 300 or 600 pixels an inch as placed, as Revit's Raster quality. See [Raster quality](#raster-quality). Default: `RVT_PRT_RASTER_QUALITY`, else as the model holds them |
 | `--hide-unreferenced-tags` | Leave out elevation marks and section lines of views that are on no sheet. See [Revit's view options](#revits-view-options) |
 | `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
@@ -298,6 +299,17 @@ Revit does not document the resolution each of its settings stands for; these ar
 ones. Without the option, images print with all the pixels the model holds. Snowdon's cover sheet,
 four pages of 2550 x 3300 pixels at 300 pixels an inch: 2.6 MB as held or at `high`, 1.1 MB at
 `medium`, 0.46 MB at `low`.
+
+### Raster processing
+
+`--raster` is Revit's Raster processing: each PDF page printed as an image, not as lines and text,
+at the raster quality's pixels an inch (`--raster-quality`; 300, `high`, without it). It suits
+a sheet that must look the same in every viewer and printer, whose fills and transparency some
+cannot draw, or one that should not be taken apart again. Its text can no longer be searched or
+copied, it has no layers (`--layers` is set aside), and it is larger and slower to print:
+Snowdon's M101, M001 and M201, 4.6 MB as vectors, are 15 MB at 300 pixels an inch, 6.8 MB in
+black and white and 5.3 MB at `medium`. Links to views and sheets are kept. The page is drawn in
+strips, so that a large sheet's whole image is never in memory at once. DWFx prints stay vectors.
 
 ### Layers
 

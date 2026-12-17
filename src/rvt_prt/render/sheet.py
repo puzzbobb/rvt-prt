@@ -86,6 +86,8 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     if fit:
         from . import placement
         placement.place(page)  # on the print's paper, where it sets one
+        if state.RASTER:  # Raster processing: the page an image at the raster quality
+            pdf.rasterise_page(page, state.RASTER_DPI or RASTER_DEFAULT_DPI, grey=state.COLOUR != "colour")
     return page
 
 
@@ -139,6 +141,7 @@ def _draw_titles(page, sheet, P):
 
 
 PAGE_EXTRA_PT = 0.24
+RASTER_DEFAULT_DPI = 300  # a raster print's pixels an inch with no raster quality set (paper.RASTER_DPI's high)
 
 
 NO_TITLEBLOCK_MARGIN_PT = 18  # not decoded: Revit pads its own sheet extents (oracle/testfamily)

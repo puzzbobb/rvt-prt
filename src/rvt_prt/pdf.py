@@ -18,7 +18,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
-Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper.
+Links (render/links): add_links, page_links. Paper (render/placement): place_on_paper, rasterise_page.
 
 Reading (metrics/, formats/drawing.read_pdf, tests): open_document, toc, page_text, page_words,
 page_drawings, page_text_dict, rasterise, write_png.
@@ -103,6 +103,40 @@ def place_on_paper(page, width, height, matrix):
     xref = doc.get_new_xref()
     doc.update_object(xref, f"<</M[{cm}]>>")
     page._set_resource_property(_PLACED, xref)
+
+
+def rasterise_page(page, dpi, grey=False, strip_pixels=16_000_000):
+    """Replace what the page draws by an image of it at `dpi` (greys with `grey`): drawn in strips
+    across the page of at most `strip_pixels` each, each deflated as it is made, so that a large
+    sheet never has its whole image in memory at once (an A0 at 300 dpi is 140 megapixels). The
+    page keeps its boxes and its place_on_paper matrix; its text, fonts and layers go."""
+    import zlib
+    doc = page.parent
+    r = page.rect
+    zoom = dpi / 72
+    rows = max(1, int(strip_pixels // max(1, round(r.width * zoom))))
+    step = rows / zoom
+    strips, y = [], r.y0
+    while y < r.y1 - 1e-6:
+        clip = Rect(r.x0, y, r.x1, min(r.y1, y + step))
+        pix = page.get_pixmap(matrix=Matrix(zoom, zoom), clip=clip, colorspace=pymupdf.csGRAY if grey else pymupdf.csRGB,
+                              alpha=False)
+        strips.append((clip, pix.width, pix.height, pix.n, zlib.compress(pix.samples, 6)))
+        y += step
+    kept = [(name, xref) for name, xref in page._get_resource_properties() if name == _PLACED]
+    for xref in page.get_contents():
+        doc.update_stream(xref, b"")
+    doc.xref_set_key(page.xref, "Resources", "<<>>")
+    for name, xref in kept:
+        page._set_resource_property(name, xref)
+    for clip, w, h, n, data in strips:
+        # the strip's image object written here, its pixels deflated already, then placed
+        xref = doc.get_new_xref()
+        doc.update_object(xref, f"<</Type/XObject/Subtype/Image/Width {w}/Height {h}/BitsPerComponent 8"
+                                f"/ColorSpace/{'DeviceGray' if n == 1 else 'DeviceRGB'}>>")
+        doc.update_stream(xref, data, compress=False)
+        doc.xref_set_key(xref, "Filter", "/FlateDecode")  # after: update_stream takes a stream as not filtered
+        page.insert_image(clip, xref=xref, keep_proportion=False)
 
 
 def _placed(page):

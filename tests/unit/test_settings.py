@@ -92,3 +92,13 @@ def test_settings_saved_and_loaded_and_overridden(tmp_path, monkeypatch):
     f.write_text('{"colour": "black"}')
     with pytest.raises(ValueError, match="not a settings file"):
         PrintSettings.load(f)
+
+
+def test_raster_processing_is_a_pdfs_and_has_no_layers():
+    PrintSettings.of(raster=True, layers=True).apply("pdf")
+    assert state.RASTER and not state.LAYERS
+    PrintSettings.of(raster=True, layers=True).apply("dwfx")
+    assert not state.RASTER and not state.LAYERS
+    PrintSettings.of(layers=True).apply("pdf")
+    assert not state.RASTER and state.LAYERS
+    PrintSettings().apply("pdf")

@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --raster` (`render_to_pdf(raster=True)`): each PDF page printed as one image at
+  the raster quality (300 dpi without one), as Revit's Raster processing; links kept.
 - The browser version's Print settings: Options (Hide unreferenced view tags, Replace halftone
   with thin lines, View links in blue, Clean lines, PDF layers), Appearance (Raster quality,
   Colours), Paper (size, orientation, zoom, placement) and File names (format, date format,

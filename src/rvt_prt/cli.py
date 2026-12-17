@@ -134,6 +134,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="fit (Fit to page, the default) or a percentage of the sheet's size (100: actual size)")
     pr.add_argument("--placement", default=None, metavar="center|X,Y",
                     help="center (the default) or the sheet's lower left corner from the paper's: 10mm,10mm or 0.5in,0.5in")
+    pr.add_argument("--raster", action=argparse.BooleanOptionalAction, default=None,
+                    help="as Revit's Raster processing: each PDF page an image at the raster quality (300 dpi without "
+                         "one); no searchable text or layers, the same look in every viewer")
     pr.add_argument("--raster-quality", choices=("low", "medium", "high", "presentation"), default=None,
                     help="as Revit's Raster quality: images scaled down to 72, 150, 300 or 600 pixels an inch as "
                          "placed (default RVT_PRT_RASTER_QUALITY, else as the model holds them)")
@@ -290,7 +293,7 @@ def _print_settings(args):
         base,
         clean_lines=args.clean_lines, file_name=args.name, colour=args.colour, layers=args.layers,
         hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
-        links_blue=args.links_blue, raster_quality=args.raster_quality, paper=args.paper,
+        links_blue=args.links_blue, raster=args.raster, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
         invalid_char=args.invalid_char)
     if args.save_settings:
