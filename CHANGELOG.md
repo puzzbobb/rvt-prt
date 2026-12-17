@@ -13,6 +13,9 @@ All notable changes are listed here. The format follows
   in `list --params`, `list --csv` and `--json`, and `--where` filters
   (`"Current Revision Date=*2024"`). `RevitModel.sheet_revisions` gives every revision a sheet
   lists.
+- The browser version's sheet table: choose its columns (any sheet parameter, every revision a
+  sheet lists, the paper size) from a Columns menu that this browser remembers, sort by any
+  column (dates as dates) by clicking its heading, and filter on the columns shown.
 - `rvt-prt print --clean-lines` (`RVT_PRT_CLEAN_LINES=1`, `render_to_pdf(clean_lines=True)`):
   lines drawn as CAD plots draw them. Pieces that meet become one line with mitred corners, line
   patterns run on around corners, and a line drawn twice is drawn once. The default stays as

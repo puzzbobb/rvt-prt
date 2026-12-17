@@ -18,8 +18,10 @@ FONTS = pathlib.Path("/fonts")
 
 
 def analyze(each=None):
-    """JSON [{name, sheets: [{number, name, width_in, height_in}], links: [{file, found}], error}]
-    for each dropped .rvt; each(index, name), if given, is called as each is begun."""
+    """JSON [{name, sheets: [{number, name, width_in, height_in, params, revisions}], links: [{file,
+    found}], error}] for each dropped .rvt: params {name: value} as RevitModel.sheet_parameters
+    (less the number and name), revisions [[number, date, description, issued to, issued by]] as
+    RevitModel.sheet_revisions; each(index, name), if given, is called as each is begun."""
     out = []
     for i, path in enumerate(sorted(p for p in MODELS.iterdir() if p.suffix.lower() == ".rvt")):
         if each is not None:
@@ -27,8 +29,11 @@ def analyze(each=None):
         entry = {"name": path.name, "sheets": [], "links": [], "error": None}
         try:
             m = RevitModel(path)
+            params, revisions = m.sheet_parameters, m.sheet_revisions
             entry["sheets"] = [{"number": s.number, "name": s.name,
-                                "width_in": round(s.size[0] * 12, 2), "height_in": round(s.size[1] * 12, 2)}
+                                "width_in": round(s.size[0] * 12, 2), "height_in": round(s.size[1] * 12, 2),
+                                "params": {k: v for k, v in params[s.number].items() if k not in ("Sheet Number", "Sheet Name")},
+                                "revisions": revisions[s.number]}
                                for s in m.sheets]
             found = {}
             for link in links.read(m.rf, m.path):

@@ -14,6 +14,8 @@ const state = {
   fontCheck: [], // bridge.fonts() of the host: [{family, source, substitute}]
   afterFonts: null, // the status shown once the fonts are checked
   computerGranted: false, // the page may read this computer's fonts without asking
+  shown: [], // the sheet table's columns shown (keys), kept in localStorage
+  sort: null, // {key, dir: 1 or -1} of the column the rows are sorted by, or null: the model's order
   triedComputer: new Set(), // families looked for among this computer's fonts
   notOnComputer: [], // of those, the ones it does not have
 };
@@ -233,13 +235,126 @@ function render() {
   renderSheets(host);
 }
 
+// The sheet table's columns: the number, name and size, each sheet parameter the model has
+// (RevitModel.sheet_parameters: Current Revision, Sheet Issue Date, Drawn By, project ones, ...)
+// and every revision a sheet lists. Which are shown, and the order rows are sorted in, are kept
+// in this browser.
+const SHOWN_KEY = "rvt-prt.columns";
+const DEFAULT_SHOWN = ["Number", "Name", "Current Revision", "Current Revision Date", "Size"];
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+function columnsOf(host) {
+  const cols = [
+    { key: "Number", text: (s) => s.number },
+    { key: "Name", text: (s) => s.name },
+  ];
+  const names = [];
+  for (const s of host.sheets) for (const n of Object.keys(s.params ?? {})) if (!names.includes(n)) names.push(n);
+  for (const n of names) cols.push({ key: n, text: (s) => s.params?.[n] ?? "" });
+  cols.push({
+    key: "Revisions",
+    text: (s) => (s.revisions ?? []).map(([num, date]) => [num, date].filter(Boolean).join(" ")).join(", "),
+    title: (s) => (s.revisions ?? []).map(([num, date, what]) => [num, date, what].filter(Boolean).join("  ")).join("\n"),
+  });
+  cols.push({ key: "Size", text: (s) => `${fmt(s.width_in)} × ${fmt(s.height_in)} in`, order: (s) => s.width_in * s.height_in, quiet: true });
+  for (const c of cols) c.dates = c.order ? null : dateOrder(host.sheets.map(c.text));
+  return cols;
+}
+
+// Whether a column's values are all dates ("12/07/22", "20/10/2020"): null if not, else the
+// order their parts are in, day first where a first part is over 12, else month first.
+function dateOrder(values) {
+  const parts = values.filter(Boolean).map((v) => v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/));
+  if (!parts.length || parts.some((m) => !m)) return null;
+  return parts.some((m) => +m[1] > 12) ? "dmy" : "mdy";
+}
+
+function sortValue(col, s) {
+  if (col.order) return col.order(s);
+  const v = col.text(s);
+  if (!col.dates || !v) return v;
+  const [, a, b, y] = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  const [d, m] = col.dates === "dmy" ? [a, b] : [b, a];
+  return (y.length === 2 ? 2000 + +y : +y) * 10000 + +m * 100 + +d;
+}
+
+function shownKeys(cols) {
+  let keys;
+  try { keys = JSON.parse(localStorage.getItem(SHOWN_KEY)); } catch { keys = null; }
+  const have = new Set(cols.map((c) => c.key));
+  keys = (Array.isArray(keys) ? keys : DEFAULT_SHOWN).filter((k) => have.has(k));
+  return keys.length ? keys : DEFAULT_SHOWN.filter((k) => have.has(k));
+}
+
+function setShown(keys) {
+  try { localStorage.setItem(SHOWN_KEY, JSON.stringify(keys)); } catch { /* private browsing: kept for this page only */ }
+  state.shown = keys;
+}
+
+// The host's sheets the filter keeps (matched against the shown columns), in the sort's order.
+function shownSheets(host, cols) {
+  const shown = cols.filter((c) => state.shown.includes(c.key));
+  const filter = $("filter").value.trim().toLowerCase();
+  let sheets = host.sheets.filter((s) => !filter || shown.some((c) => c.text(s).toLowerCase().includes(filter)));
+  const col = cols.find((c) => c.key === state.sort?.key);
+  if (col) {
+    const dir = state.sort.dir;
+    sheets = [...sheets].sort((p, q) => {
+      const a = sortValue(col, p), b = sortValue(col, q);
+      if (a === "" || b === "") return (a === "") - (b === "");  // blanks last, either way
+      return dir * (typeof a === "number" && typeof b === "number" ? a - b : collator.compare(String(a), String(b)));
+    });
+  }
+  return sheets;
+}
+
+function renderColumnMenu(cols) {
+  const list = $("column-list");
+  list.replaceChildren();
+  for (const c of cols) {
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: state.shown.includes(c.key) });
+    box.onchange = () => {
+      // kept in the table's order, not the order they were ticked in
+      const keys = cols.map((x) => x.key).filter((k) => (k === c.key ? box.checked : state.shown.includes(k)));
+      setShown(keys.length ? keys : [c.key]);
+      renderSheets(state.analysis.find((m) => m.name === state.host));
+    };
+    const label = document.createElement("label");
+    label.className = "check";
+    label.append(box, c.key);
+    list.append(label);
+  }
+}
+
 function renderSheets(host) {
   const rows = $("sheet-rows");
+  const head = $("sheet-head");
   rows.replaceChildren();
+  head.replaceChildren();
   if (!host) return;
-  const filter = $("filter").value.trim().toLowerCase();
-  for (const s of host.sheets) {
-    if (filter && !`${s.number} ${s.name}`.toLowerCase().includes(filter)) continue;
+  const cols = columnsOf(host);
+  state.shown = shownKeys(cols);
+  renderColumnMenu(cols);
+  const shown = cols.filter((c) => state.shown.includes(c.key));
+  const tr = document.createElement("tr");
+  tr.append(document.createElement("th"));
+  for (const c of shown) {
+    const th = document.createElement("th");
+    const sorted = state.sort?.key === c.key;
+    th.setAttribute("aria-sort", sorted ? (state.sort.dir > 0 ? "ascending" : "descending") : "none");
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "sort" });
+    button.append(c.key, Object.assign(document.createElement("span"), { className: "arrow", textContent: sorted ? (state.sort.dir > 0 ? "▲" : "▼") : "" }));
+    button.title = sorted && state.sort.dir < 0 ? "Back to the model's order" : `Sort by ${c.key}`;
+    // ascending, descending, then the model's own order again
+    button.onclick = () => {
+      state.sort = !sorted ? { key: c.key, dir: 1 } : state.sort.dir > 0 ? { key: c.key, dir: -1 } : null;
+      renderSheets(host);
+    };
+    th.append(button);
+    tr.append(th);
+  }
+  head.append(tr);
+  for (const s of shownSheets(host, cols)) {
     const tr = document.createElement("tr");
     const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: state.selected.has(s.number) });
     box.setAttribute("aria-label", `Print ${s.number}`);
@@ -249,10 +364,14 @@ function renderSheets(host) {
       updateButtons();
     };
     tr.onclick = () => box.click();
-    const cells = [box, s.number, s.name, `${fmt(s.width_in)} × ${fmt(s.height_in)} in`];
-    for (const c of cells) {
+    const td = document.createElement("td");
+    td.append(box);
+    tr.append(td);
+    for (const c of shown) {
       const td = document.createElement("td");
-      td.append(c);
+      td.textContent = c.text(s);
+      if (c.title) td.title = c.title(s);
+      if (c.quiet) td.className = "quiet-cell";
       tr.append(td);
     }
     rows.append(tr);
@@ -338,8 +457,7 @@ async function useComputerFonts(asked) {
 
 function visibleNumbers() {
   const host = state.analysis.find((m) => m.name === state.host);
-  const filter = $("filter").value.trim().toLowerCase();
-  return (host?.sheets ?? []).filter((s) => !filter || `${s.number} ${s.name}`.toLowerCase().includes(filter)).map((s) => s.number);
+  return host ? shownSheets(host, columnsOf(host)).map((s) => s.number) : [];
 }
 
 function updateButtons() {
@@ -406,6 +524,15 @@ $("none").onclick = () => {
   for (const n of visibleNumbers()) state.selected.delete(n);
   renderSheets(state.analysis.find((m) => m.name === state.host));
 };
+
+$("columns-reset").onclick = () => {
+  try { localStorage.removeItem(SHOWN_KEY); } catch { /* nothing kept */ }
+  state.sort = null;
+  renderSheets(state.analysis.find((m) => m.name === state.host));
+};
+// the column menu closes on a click outside it, or Escape
+document.addEventListener("click", (e) => { if (!$("columns").contains(e.target)) $("columns").open = false; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("columns").open = false; });
 
 $("print").onclick = () => {
   const host = state.analysis.find((m) => m.name === state.host);

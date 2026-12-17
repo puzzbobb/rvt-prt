@@ -39,13 +39,20 @@
     <section id="sheets" hidden>
       <div class="sheets-head">
         <h2>Sheets <span id="sheet-count" class="muted"></span></h2>
-        <input id="filter" type="search" placeholder="Filter by number or name" aria-label="Filter sheets">
+        <input id="filter" type="search" placeholder="Filter the shown columns" aria-label="Filter sheets">
+        <details id="columns" class="columns">
+          <summary>Columns</summary>
+          <div class="column-menu" role="group" aria-label="Columns shown">
+            <div id="column-list"></div>
+            <button id="columns-reset" type="button" class="quiet">Reset</button>
+          </div>
+        </details>
         <button id="all" type="button" class="quiet">All</button>
         <button id="none" type="button" class="quiet">None</button>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th></th><th>Number</th><th>Name</th><th>Size</th></tr></thead>
+          <thead id="sheet-head"></thead>
           <tbody id="sheet-rows"></tbody>
         </table>
       </div>
