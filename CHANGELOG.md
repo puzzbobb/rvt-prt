@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --name TEMPLATE` (`render_to_pdf(file_name=...)`): each sheet's file named from
+  its fields, `<s>` number, `<sn>` name, `<d>` date printed, `<r>` current revision, `<rd>` its
+  date, or any sheet parameter by name (`"<s>_<r> <sn>"`).
 - Sheet parameters for the current revision: `Current Revision`, `Current Revision Date`,
   `Current Revision Description`, `Current Revision Issued To` and `Current Revision Issued By`,
   in `list --params`, `list --csv` and `--json`, and `--where` filters

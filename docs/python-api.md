@@ -93,6 +93,7 @@ Prints sheets to vector PDF.
 | `benchmark` | `True` also prints the stage times to stdout |
 | `geometry_jobs` | Models and links whose caches are built at once on a first print. `None` reads `RVT_PRT_GEOMETRY_JOBS`, else `0`: as many as cores and free memory allow. `1` builds them one by one in this process |
 | `sheet_timeout` | Seconds a sheet may take to draw before it is stopped. `None` reads `RVT_PRT_SHEET_TIMEOUT`, else no limit |
+| `file_name` | Each sheet's file name, when `output_path` is a folder: a template of fields as `print --name` takes them (`"<s>_<r> <sn>"`; see [File names](usage.md#file-names)). `None` is `"<s> - <sn>"`. Raises `LookupError` for a field no sheet parameter has |
 
 Returns a [summary](#the-summary). Raises `NoSheets` when no sheet matches.
 

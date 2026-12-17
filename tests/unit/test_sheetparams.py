@@ -1,4 +1,6 @@
 """Unit tests for sheet parameters by name and the --where filters that select sheets by them."""
+import types
+
 import pytest
 
 from rvt_prt.model import sheetparams
@@ -104,3 +106,23 @@ def test_a_known_parameter_no_sheet_has_a_value_for_is_not_an_error():
     sheets, params = _sheets()
     pick = sheetparams.select(sheets, params, ["For Tender=Yes"], known=["For Tender"])
     assert pick == []
+
+
+def test_a_file_name_from_its_fields():
+    params = {"Sheet Number": "M101", "Sheet Name": "Level 1 / Ductwork", "Current Revision": "C2",
+              "Current Revision Date": "15/11/22", "Drawn By": "AB"}
+    name = lambda t: sheetparams.file_name(t, params, "2026-12-17")  # noqa: E731
+    assert name("<s> - <sn>") == "M101 - Level 1 _ Ductwork"
+    assert name("<s>_<r> <d>") == "M101_C2 2026-12-17"
+    assert name("<S> <drawn by> rev <rd>") == "M101 AB rev 15_11_22"  # any parameter, in any case
+    with pytest.raises(LookupError, match="Sheet Colour"):
+        name("<s> <Sheet Colour>")
+
+
+def test_a_field_with_no_value_leaves_no_dangling_dash_and_names_stay_apart():
+    params = {"A101": {"Sheet Number": "A101", "Sheet Name": "", "Current Revision": ""},
+              "A102": {"Sheet Number": "A102", "Sheet Name": "Plan", "Current Revision": ""}}
+    sheets = [types.SimpleNamespace(number=n, name=p["Sheet Name"]) for n, p in params.items()]
+    assert sheetparams.file_names("<s> - <sn>", sheets, params, "") == {"A101": "A101", "A102": "A102 - Plan"}
+    assert sheetparams.file_names("<s>_<r> <sn>", sheets, params, "") == {"A101": "A101", "A102": "A102 Plan"}
+    assert sheetparams.file_names("<r> issue", sheets, params, "") == {"A101": "issue", "A102": "issue (2)"}

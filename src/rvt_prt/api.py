@@ -200,6 +200,7 @@ class RevitModel:
         geometry_jobs: int | None = None,
         sheet_timeout: float | None = None,
         clean_lines: bool | None = None,
+        file_name: str | None = None,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
 
@@ -219,21 +220,25 @@ class RevitModel:
                 patterns on around corners, as CAD plots do, rather than as Revit prints them
                 (each piece of a line on its own, its ends round). Default RVT_PRT_CLEAN_LINES=1,
                 else off.
+            file_name: Each sheet's own file's name, where `output_path` is a directory: <s> its
+                number, <sn> its name, <d> the print's date, <r> its current revision, <rd> that
+                revision's date, <NAME> any sheet parameter (sheetparams.file_name). Default
+                "<s> - <sn>".
 
         Returns:
             Dict containing render metadata and stage timings.
         """
         return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines)
+                            clean_lines, file_name)
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
-                       sheet_timeout=None, clean_lines=None) -> dict:
+                       sheet_timeout=None, clean_lines=None, file_name=None) -> dict:
         """Render sheets to a DWFx (XPS) package: the PDF's content, with the linked models'
         linework grouped by the element that drew it (see dwfx.py). A directory `output_path` (no
-        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `clean_lines`:
-        as render_to_pdf."""
+        .dwfx extension): one package per sheet in it, "<number> - <name>.dwfx". `clean_lines`,
+        `file_name`: as render_to_pdf."""
         return self._output("dwfx", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines)
+                            clean_lines, file_name)
 
     def export_dxf(self, output_dir, sheet_numbers=None, benchmark=False, geometry_jobs=None) -> dict:
         """Write each plan view placed on the sheets as `<view name>.dxf` in model feet, family
@@ -511,7 +516,7 @@ class RevitModel:
         )
 
     def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
-                clean_lines=None):
+                clean_lines=None, file_name=None):
         import os
 
         from .render import pool, state
@@ -535,6 +540,11 @@ class RevitModel:
         if not target_sheets:
             raise NoSheets(f"no sheets to print in {pathlib.Path(self.path).name}"
                               + (f" numbered {', '.join(sheet_numbers)}" if sheet_numbers else ""))
+        state.FILE_NAMES = {}
+        if file_name and separate:
+            from .model import sheetparams
+            state.FILE_NAMES = sheetparams.file_names(file_name, target_sheets, self.sheet_parameters,
+                                                      state.PRINT_TIME.strftime("%Y-%m-%d"))
         layout_sec = time.perf_counter() - t0
 
         link_list = self._links()

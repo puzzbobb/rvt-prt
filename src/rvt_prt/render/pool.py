@@ -453,8 +453,10 @@ def _each_drawn(sheets):
 
 
 def sheet_file(sheet, ext):
-    """A sheet's own file name, as Revit names separate files: "<number> - <name>.<ext>", characters
-    a file name cannot hold replaced by "_"."""
+    """A sheet's own file name: as print --name made it (state.FILE_NAMES), else as Revit names
+    separate files, "<number> - <name>.<ext>", characters a file name cannot hold replaced by "_"."""
+    if sheet.number in state.FILE_NAMES:
+        return state.FILE_NAMES[sheet.number] + "." + ext
     name = f"{sheet.number} - {sheet.name}" if sheet.name else sheet.number
     return "".join(c if c.isalnum() or c in " -_.()" else "_" for c in name).strip(" .") + "." + ext
 

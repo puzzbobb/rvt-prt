@@ -107,6 +107,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--clean-lines", action="store_true",
                     help="draw lines that meet as one line with sharp corners, and line patterns running on around "
                          "corners, as CAD plots do (default: as Revit prints them; or RVT_PRT_CLEAN_LINES=1)")
+    pr.add_argument("--name", default=None, metavar="TEMPLATE",
+                    help="each sheet's file name, where the output is a folder: <s> sheet number, <sn> sheet name, "
+                         "<d> date printed, <r> current revision, <rd> its date, <NAME> any sheet parameter "
+                         "(default \"<s> - <sn>\")")
     df = sub.add_parser("diff", help="mark what changed between two versions of a model's sheets, in revision clouds")
     df.add_argument("old", help="the earlier version: a .rvt model, or a print of rvt-prt's (a PDF, or a folder of a PDF per sheet)")
     df.add_argument("new", help="the later version, the same")
@@ -254,6 +258,9 @@ def _model_command(args):
     model = RevitModel(args.model)
     try:
         chosen = model.select_sheets(args.where)
+        if args.command == "print" and args.name:  # a misspelt field said before the print, not after
+            from .model import sheetparams
+            sheetparams.file_names(args.name, chosen, model.sheet_parameters, "")
     except LookupError as e:  # a parameter name no sheet has
         print(f"rvt-prt: {e}", file=sys.stderr)
         return 1
@@ -305,10 +312,11 @@ def _model_command(args):
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     clean_lines=args.clean_lines or None)
+                                     clean_lines=args.clean_lines or None, file_name=args.name)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None)
+                                       sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None,
+                                       file_name=args.name)
     else:
         summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs)
     print(f"wrote {summary['sheets_count']} sheets to {summary['output']}"

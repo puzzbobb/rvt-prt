@@ -111,6 +111,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--sheet-timeout SECONDS` | Stop a sheet that takes longer than this to draw. It is drawn again without its sections' model linework, and failing that left blank with a note. Default: `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
+| `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
 ### Where the output goes
@@ -122,6 +123,32 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 - **DXF** always writes a folder, one `<view name>.dxf` per plan view placed on the sheets.
 
 Existing files with the same names are overwritten. Nothing else in the folder is touched.
+
+### File names
+
+`--name` names each sheet's file, when the output is a folder, from a template. Each field in
+angle brackets is replaced by the sheet's value:
+
+| Field | Value |
+|---|---|
+| `<s>` | Sheet number |
+| `<sn>` | Sheet name |
+| `<d>` | The date printed, as `2026-12-17` |
+| `<r>` | Current revision |
+| `<rd>` | Current revision date |
+| `<NAME>` | Any other sheet parameter, by the name `rvt-prt list --params` shows: `<Drawn By>`, `<Sheet Group>` |
+
+```bash
+rvt-prt print model.rvt -o issue --name "<s>_<r> <sn>"     # M101_C2 Level 1 Ductwork.pdf
+rvt-prt print model.rvt -o issue --name "<d> <s>"          # 2026-12-17 M101.pdf
+```
+
+Fields are read in any case. A field the sheet has no value for is left out with the separator
+before it, so a sheet with no revision is `M101 Level 1 Ductwork.pdf` rather than
+`M101_ Level 1 Ductwork.pdf`. Characters a file name cannot hold, such as `/` and `:`, become `_`.
+Two sheets that would get the same name are told apart by ` (2)`, ` (3)` and so on. A field that
+names no sheet parameter stops the print before it starts, with a list of the fields there are.
+The date is the one the Date/Time Stamp shows, so `SOURCE_DATE_EPOCH` sets it too.
 
 ### Formats
 

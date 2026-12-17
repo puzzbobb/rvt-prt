@@ -16,6 +16,7 @@ sheet has no value for is "". Several filters must all hold.
 """
 import fnmatch
 import functools
+import re
 
 REVISION = ("Current Revision", "Current Revision Date", "Current Revision Description",
             "Current Revision Issued To", "Current Revision Issued By")
@@ -124,3 +125,46 @@ def select(sheets, params, filters, known=()):
             raise LookupError(f"no sheet parameter named {name!r}; the sheets have: "
                               + ", ".join(sorted({n for p in params.values() for n in p}, key=str.lower)))
     return [s for s in sheets if all(matches(params.get(s.number, {}), f) for f in parsed)]
+
+
+# --- file names (`print --name`) ---------------------------------------------------------------
+
+NAME_FIELDS = {"s": "Sheet Number", "sn": "Sheet Name", "r": "Current Revision", "rd": "Current Revision Date"}
+DEFAULT_NAME = "<s> - <sn>"  # as Revit names separate files
+_FIELD = re.compile(r"<([^<>]+)>")
+
+
+def file_name(template, params, date):
+    """A file name (no extension) from `template`: <s> the sheet number, <sn> its name, <d> `date`
+    (the print's, YYYY-MM-DD), <r> its current revision, <rd> that revision's date, and <NAME> any
+    sheet parameter (`params`, {name: value}) by name, in any case. Characters a file name cannot
+    hold become "_"; a field with no value is left out with the separator before it (" - ", "_"),
+    or after it at the start. A field naming no parameter is a LookupError."""
+    lowered = {k.lower(): v for k, v in params.items()}
+
+    def field(m):
+        key = m.group(1).strip()
+        if key.lower() == "d":
+            return date
+        name = NAME_FIELDS.get(key.lower(), key)
+        if name.lower() not in lowered:
+            raise LookupError(f"no sheet parameter named {key!r} in the file name {template!r}: use <s> (sheet "
+                              "number), <sn> (sheet name), <d> (date), <r> (current revision), <rd> (its date) "
+                              "or a parameter's name, as `rvt-prt list --params` shows them")
+        return str(lowered[name.lower()] or "") or "\0"
+
+    name = _FIELD.sub(field, template)
+    name = re.sub(r"^\0[ _-]*|[ _-]*\0", "", name)  # an empty field and the separator before it: "<s>_<r> <sn>"
+    name = "".join(c if c.isalnum() or c in " -_.()" else "_" for c in name)
+    return name.strip(" .-_") or str(params.get("Sheet Number", "sheet"))
+
+
+def file_names(template, sheets, params, date):
+    """{sheet number: file name} of `sheets` by `template` (file_name); a name two sheets would
+    share is told apart by " (2)", " (3)", ... after the first."""
+    out, seen = {}, {}
+    for s in sheets:
+        name = file_name(template, params.get(s.number, {"Sheet Number": s.number, "Sheet Name": s.name}), date)
+        n = seen[name.lower()] = seen.get(name.lower(), 0) + 1
+        out[s.number] = name if n == 1 else f"{name} ({n})"
+    return out
