@@ -112,6 +112,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
+| `--layers` | PDF layers that a PDF reader turns on and off: the model's lines by category, and the title block, grids, details, text, tags and so on. See [Layers](#layers). Default: `RVT_PRT_LAYERS=1`, else none, as Revit's PDFs |
 | `--name TEMPLATE` | Each sheet's file name when the output is a folder, from its fields: `"<s>_<r> <sn>"`. See [File names](#file-names). Default `"<s> - <sn>"` |
 | `-q`, `--quiet` | No progress lines or bar. Warnings and the summary still print |
 
@@ -211,6 +212,36 @@ A colour's grey is its luma, 0.299 red + 0.587 green + 0.114 blue, for lines, fi
 images alike. White stays white, so masking regions still hide what lies under them. A halftone
 linked model stays its grey in `black` too, so an architectural background stays in the background.
 DWFx prints take the same option.
+
+### Layers
+
+`--layers` puts what each sheet draws on PDF layers (optional content), which Acrobat, Foxit,
+Bluebeam and most other PDF readers list in a Layers panel and can turn on and off:
+
+| Layer | What it holds |
+|---|---|
+| Title block | The title block, its labels and its revision schedule |
+| Grids and levels | Grids, levels, elevation marks and section lines |
+| Model | Elements drawn from the host model's own outlines (3D views, some MEP plans) |
+| Model categories | The model's lines, a layer per Revit category: Walls, Doors, Duct Curves, Pipe Fitting, ... |
+| Hatching | Cut patterns of elements' materials |
+| Schedules | Schedules placed on the sheet |
+| Images | Raster images |
+| Details and symbols | Filled regions, detail lines, detail components and annotation symbols |
+| Text | Text notes |
+| Tags | Element tags and room tags |
+| Viewport titles | The views' titles |
+
+```bash
+rvt-prt print model.rvt -o issue.pdf --layers
+```
+
+Every layer is on when the file opens, so the page looks as it does without layers. A category
+that rvt-prt has no name for goes on **Other model lines**; the model does not store the names
+of Revit's built-in categories. With layers, each category's lines are drawn together rather than
+element by element, so where lines of two categories overlap, the order they stack in can differ
+a little from Revit's. In one PDF of many sheets, a layer is shared by every page that uses it.
+Only PDF has layers; DWFx groups the linework by element already, and DXF has its own layers.
 
 ### What you see while it prints
 

@@ -110,6 +110,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     pr.add_argument("--colour", "--color", choices=("colour", "black", "grey"), default=None,
                     help="as Revit's print colour options: colour, black (Black Lines: lines and text in black, "
                          "fills and images in greys) or grey (Grayscale); default RVT_PRT_COLOUR, else colour")
+    pr.add_argument("--layers", action="store_true",
+                    help="PDF layers a reader turns on and off: the model's lines by category, and the title block, "
+                         "grids, details, text, tags, ... (default: none, as Revit's PDFs; or RVT_PRT_LAYERS=1)")
     pr.add_argument("--name", default=None, metavar="TEMPLATE",
                     help="each sheet's file name, where the output is a folder: <s> sheet number, <sn> sheet name, "
                          "<d> date printed, <r> current revision, <rd> its date, <NAME> any sheet parameter "
@@ -316,7 +319,7 @@ def _model_command(args):
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
                                      clean_lines=args.clean_lines or None, file_name=args.name,
-                                     colour=args.colour)
+                                     colour=args.colour, layers=args.layers or None)
     elif fmt == "dwfx":
         summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
                                        sheet_timeout=args.sheet_timeout, clean_lines=args.clean_lines or None,

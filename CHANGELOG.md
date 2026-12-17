@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --layers` (`RVT_PRT_LAYERS=1`, `render_to_pdf(layers=True)`): PDF layers a
+  reader turns on and off, the model's lines by Revit category and the title block, grids,
+  details, text, tags, schedules and images each on their own.
 - `rvt-prt print --colour black|grey` (`RVT_PRT_COLOUR`, `render_to_pdf(colour=...)`): Revit's
   Black Lines and Grayscale print options. Lines and text in black with fills and images in
   greys, or everything in greys; white and halftone kept.

@@ -13,6 +13,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Shape: draw_line(p, q), draw_polyline([Point]), draw_rect(Rect), draw_circle(Point, r),
   finish(color=, fill=, width=, closePath=, lineCap=, dashes=, even_odd=), commit().
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).
+- Layers: layer(page, name) (a with block), layer_ops(page, name, operators), order_layers(doc, order).
 - Colours: grey_colours(page, stroke, fill, text), grey_image(bytes).
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
@@ -24,8 +25,10 @@ page_drawings, page_text_dict, rasterise, write_png.
 
 PDF space here is PyMuPDF's: points, y down from the page's top.
 """
-import numpy as np
+import contextlib
 import re
+
+import numpy as np
 
 import pymupdf
 
@@ -53,12 +56,14 @@ def document_bytes(doc):
     return doc.tobytes()
 
 
-def finished_bytes(doc, bookmarks, links=None):
+def finished_bytes(doc, bookmarks, links=None, layer_order=None):
     """The document as its file's bytes: `bookmarks` [(title, page number from 1)] at level 1,
-    `links` as add_links takes them, only the glyphs used of each embedded font (needs
-    fontTools), unused objects dropped."""
+    `links` as add_links takes them, its layers listed by `layer_order` (order_layers), only the
+    glyphs used of each embedded font (needs fontTools), unused objects dropped."""
     doc.set_toc([[1, title, page] for title, page in bookmarks])
     add_links(doc, links)
+    if layer_order is not None:
+        order_layers(doc, layer_order)
     try:
         doc.subset_fonts()
     except Exception:
@@ -67,15 +72,17 @@ def finished_bytes(doc, bookmarks, links=None):
     return doc.tobytes(garbage=1, deflate=True, compression_effort=50)
 
 
-def joined_bytes(pages, bookmarks, links=None):
+def joined_bytes(pages, bookmarks, links=None, layer_order=None):
     """Finished documents (finished_bytes, as bytes) joined in order into one file's bytes, with
-    `bookmarks` [(title, page number from 1)] and `links` (add_links): nothing is subset or
-    deflated again."""
+    `bookmarks` [(title, page number from 1)], `links` (add_links) and the pages' layers made one
+    per name (order_layers): nothing is subset or deflated again."""
     doc = new_document()
     for b in pages:
         doc.insert_pdf(open_document(b))
     doc.set_toc([[1, title, page] for title, page in bookmarks])
     add_links(doc, links)
+    if layer_order is not None:
+        order_layers(doc, layer_order)
     return doc.tobytes(garbage=1, deflate=True)
 
 
@@ -134,6 +141,65 @@ def stroke_raw(page, operators):
     """Append raw content-stream operators (str, balanced q / Q) to the page: thousands of
     segments at once, where a Shape costs about 0.15 ms a segment."""
     pymupdf.TOOLS._insert_contents(page, operators.encode(), True)
+
+
+# --- layers (optional content) ------------------------------------------------------------------
+
+def _layer_tag(page, name):
+    """The page's resource name of the layer `name` (an OCG of its document, made once)."""
+    doc = page.parent
+    made = doc.__dict__.setdefault("_rvt_layers", {})
+    xref = made.get(name)
+    if xref is None:
+        xref = made[name] = doc.add_ocg(name, on=True)
+    tag = f"L{xref}"
+    page._set_resource_property(tag, xref)
+    return tag
+
+
+def layer_ops(page, name, operators):
+    """Content-stream `operators` (str) marked as on the layer `name`, for stroke_raw."""
+    return f"/OC /{_layer_tag(page, name)} BDC\n{operators}\nEMC\n"
+
+
+@contextlib.contextmanager
+def layer(page, name):
+    """What the block adds to the page's content (each addition a content stream of its own,
+    PyMuPDF's and stroke_raw's) marked as on the layer `name`."""
+    page.wrap_contents()  # first: its q and Q outside any layer
+    before = len(page.get_contents())
+    yield
+    new = page.get_contents()[before:]
+    if new:
+        doc = page.parent
+        doc.update_stream(new[0], b"/OC /%s BDC\n" % _layer_tag(page, name).encode() + doc.xref_stream(new[0]))
+        pymupdf.TOOLS._insert_contents(page, b"\nEMC\n", True)
+
+
+def order_layers(doc, order):
+    """The document's layers made one per name and listed as `order` (a function of the names
+    used, giving the list a reader shows: names, and [label, names...] for a group). Pages joined
+    from several documents (insert_pdf) bring each their own; the first of a name is kept."""
+    first, used = {}, []
+    for page in doc:
+        for tag, xref in page._get_resource_properties():
+            if "/Type/OCG" not in doc.xref_object(xref, compressed=True):
+                continue
+            name = doc.xref_get_key(xref, "Name")[1]
+            if name not in first:
+                first[name] = xref
+                used.append(name)
+            if first[name] != xref:
+                page._set_resource_property(tag, first[name])
+    if not used:
+        return
+    esc = lambda n: "(" + n.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ")"  # noqa: E731
+    shown = lambda items: "[" + " ".join(f"{first[i]} 0 R" if isinstance(i, str) else  # noqa: E731
+                                         "[" + esc(i[0]) + " " + " ".join(f"{first[n]} 0 R" for n in i[1:]) + "]"
+                                         for i in items) + "]"
+    refs = " ".join(f"{first[n]} 0 R" for n in used)
+    doc.xref_set_key(doc.pdf_catalog(), "OCProperties",
+                     f"<</OCGs[{refs}]/D<</Name(Layers)/Order{shown(order(used))}/ON[{refs}]/OFF[]>>>>")
 
 
 def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False, even_odd=False):

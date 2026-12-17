@@ -7,7 +7,7 @@ import sys
 
 
 from .. import pdf
-from . import state
+from . import layers, state
 from .annotate import tag_axes
 from .primitives import PT
 from .sheet import draw_sheet
@@ -36,7 +36,7 @@ def _render_worker(args):
     # deflated), on this sheet's core; the parent then only joins the pages (Snowdon's 18:
     # 6.3 s of subsetting and deflating 230 MB in the parent, 1.2 s joining; the file 5% larger,
     # each page with its own subset of a font)
-    return idx, pdf.finished_bytes(doc, [])
+    return idx, pdf.finished_bytes(doc, [], layer_order=layers.listing())
 
 
 def _keep_selections():
@@ -406,7 +406,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         from ..core import progress
         progress.step(f"writing {out}")
         from .links import sheet_links
-        pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)], sheet_links(sheets)))
+        pathlib.Path(out).write_bytes(pdf.joined_bytes(results, [(s.number, i + 1) for i, s in enumerate(sheets)], sheet_links(sheets),
+                                                    layers.listing()))
         return
     elif fmt == "drawings":
         drawn = [sheet_drawing(s, footprints, notes, tags, axes, curves,
@@ -430,7 +431,7 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
         return _write_files(sheets, out, [_finished(d, [s], {0: file_links[i]} if i in file_links else None)
                                           for i, (s, d) in enumerate(zip(sheets, docs))])
     if pages:
-        return [pdf.finished_bytes(d, []) for d in docs]
+        return [pdf.finished_bytes(d, [], layer_order=layers.listing()) for d in docs]
     doc = pdf.new_document()
     for d in docs:
         doc.insert_pdf(d)
@@ -475,4 +476,4 @@ def _write_files(sheets, out, files):
 def _finished(doc, sheets, links=None):
     """The PDF `doc` of `sheets` as its file's bytes: a bookmark per sheet, `links` between them
     (links.sheet_links), only the glyphs used embedded."""
-    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)], links)
+    return pdf.finished_bytes(doc, [(s.number, i + 1) for i, s in enumerate(sheets)], links, layers.listing())

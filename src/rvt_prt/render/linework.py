@@ -4,8 +4,8 @@ import numpy as np
 
 from .. import pdf
 from ..model import options, pens, phases, worksets
-from . import state, viewlines
-from .primitives import PT, _clip_to_rect, stroke_ops
+from . import layers, state, viewlines
+from .primitives import PT, _clip_to_rect
 
 
 def band(elevation):
@@ -214,7 +214,7 @@ def draw_links(page, v, link_items):
     oy = v.offset[1] - v.scale * (o[0] * by[0] + o[1] * by[1])
     to_paper = [a, c, b_, d, ox, oy]
     crop_paper = affine_transform(sbox(*v.crop), [v.scale, 0, 0, v.scale, v.offset[0], v.offset[1]])
-    n, ops = 0, []
+    n, ops, names = 0, [], []  # names: each stroke's layer (layers.stroke)
     for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
         # a ceiling plan's occluders the whole model's (plan_lines' occluder_items)
@@ -232,18 +232,19 @@ def draw_links(page, v, link_items):
         cuts, proj, regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)
-        layers = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
-        layers += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
+        lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
+        lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
         if dashed:
-            layers.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
-        layers += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
-        for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(layers, v.crop, (o, bx, by)):
+            lines.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
+        lines += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
+        for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
             n += int(keep.sum())
             if state.RECORD is not None:
                 record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                                 suffix, colour, width)
                 continue
-            ops.append(((v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width, 1, dashes))
+            _add(ops, names, segs, keep, (v.offset[0] + v.scale * vx) * PT, (v.offset[1] + v.scale * vy) * PT, colour, width,
+                 dashes)
         hx, hy = [], []
         for mats, area in regions:
             grids = cut_patterns.get(mats)
@@ -268,9 +269,8 @@ def draw_links(page, v, link_items):
             state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "", grey, HATCH_PT))
         elif hx:
             ops.append((np.array(hx) * PT, np.array(hy) * PT, grey, HATCH_PT, 1, None))
-    text = stroke_ops(ops)
-    if text:
-        pdf.stroke_raw(page, text)
+            names.append(layers.HATCHING)
+    layers.stroke(page, ops, names)
     return n
 
 
@@ -338,20 +338,38 @@ def draw_section(page, v, link_items):
     cuts, proj = hit
     grey = link_items[0][4]
     source = getattr(getattr(link_items[0][2], "saved", None), "path", None)  # the host's (sections draw the first source)
-    layers = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
-    layers += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
-    n, ops = 0, []
-    for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(layers, v.crop):  # view feet
+    lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
+    lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
+    n, ops, names = 0, [], []
+    for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop):  # view feet
         n += int(keep.sum())
         if state.RECORD is not None:
             record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                             suffix, colour, width)
             continue
-        ops.append(((v.offset[0] + v.scale * vx[keep]) * PT, (v.offset[1] + v.scale * vy[keep]) * PT, colour, width, 1, dashes))
-    text = stroke_ops(ops)
-    if text:
-        pdf.stroke_raw(page, text)
+        _add(ops, names, segs, keep, (v.offset[0] + v.scale * vx) * PT, (v.offset[1] + v.scale * vy) * PT, colour, width, dashes)
+    layers.stroke(page, ops, names)
     return n
+
+
+def _add(ops, names, segs, keep, x, y, colour, width, dashes):
+    """The kept segments (x, y: sheet points) as a stroke of `ops`, and its layer in `names`: with
+    state.LAYERS, a stroke per category of the segments' owners (layers.category)."""
+    if not state.LAYERS:
+        ops.append((x[keep], y[keep], colour, width, 1, dashes))
+        names.append(None)
+        return
+    if hasattr(segs, "codes"):
+        codes, table = segs.codes, segs.table
+    else:
+        coded = viewlines.coded(segs)
+        codes, table = coded.owner_codes, coded.owner_table
+    cats = np.asarray([(o[2] if o else 0) or 0 for o in table] or [0], np.int64)[codes][keep]
+    xs, ys = x[keep], y[keep]
+    for cat in dict.fromkeys(cats.tolist()):
+        at = cats == cat
+        ops.append((xs[at], ys[at], colour, width, 1, dashes))
+        names.append(layers.category(cat))
 
 
 def _by_pen(segs, kind, scale, fallback, source=None, colour=None):

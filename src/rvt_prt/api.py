@@ -202,6 +202,7 @@ class RevitModel:
         clean_lines: bool | None = None,
         file_name: str | None = None,
         colour: str | None = None,
+        layers: bool | None = None,
     ) -> dict:
         """Render model sheets to a high-quality vector PDF.
 
@@ -228,12 +229,15 @@ class RevitModel:
             colour: As Revit's print colour options: "colour" as the model draws it, "black"
                 (Black Lines: lines and text not white in black, fills and images in greys) or
                 "grey" (Grayscale). Default RVT_PRT_COLOUR, else "colour".
+            layers: PDF layers a reader turns on and off: the model's lines by category, and the
+                title block, grids, details, text, tags and so on (render/layers.py). Default
+                RVT_PRT_LAYERS=1, else none, as Revit's PDFs.
 
         Returns:
             Dict containing render metadata and stage timings.
         """
         return self._output("pdf", output_path, sheet_numbers, workers, benchmark, geometry_jobs, sheet_timeout,
-                            clean_lines, file_name, colour)
+                            clean_lines, file_name, colour, layers)
 
     def render_to_dwfx(self, output_path, sheet_numbers=None, workers=None, benchmark=False, geometry_jobs=None,
                        sheet_timeout=None, clean_lines=None, file_name=None, colour=None) -> dict:
@@ -317,11 +321,12 @@ class RevitModel:
             memory.unload(sources[k].path)
         if fmt == "pdf" and not separate:
             from . import pdf
+            from .render import layers as render_layers
             from .render.links import sheet_links
             progress.step(f"writing {output_path}")
             pathlib.Path(output_path).write_bytes(pdf.joined_bytes(
                 [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
-                sheet_links(target_sheets)))
+                sheet_links(target_sheets), render_layers.listing()))
             written.append(output_path)
         elif fmt == "dwfx":
             from .formats import dwfx
@@ -520,7 +525,7 @@ class RevitModel:
         )
 
     def _output(self, fmt, output_path, sheet_numbers, workers, benchmark, geometry_jobs=None, sheet_timeout=None,
-                clean_lines=None, file_name=None, colour=None):
+                clean_lines=None, file_name=None, colour=None, layers=None):
         import os
 
         from .render import pool, state
@@ -532,6 +537,7 @@ class RevitModel:
         if colour not in colours.MODES:
             raise ValueError(f"not a colour option: {colour!r} (one of {', '.join(colours.MODES)})")
         state.COLOUR = colour
+        state.LAYERS = fmt == "pdf" and bool(os.environ.get("RVT_PRT_LAYERS") == "1" if layers is None else layers)
         if sheet_timeout is None and os.environ.get("RVT_PRT_SHEET_TIMEOUT"):
             sheet_timeout = float(os.environ["RVT_PRT_SHEET_TIMEOUT"])
         pool.SHEET_TIMEOUT = sheet_timeout or None
