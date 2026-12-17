@@ -53,3 +53,23 @@ def test_hidden_unreferenced_view_tags(monkeypatch):
     placed = {11, 14}
     some = datums.plan_marks(v, "model.rvt", shows_view=lambda vid: vid in placed)
     assert [(k, vid) for k, _d, vid in some] == [("circle", None), ("line", 11), ("line", 14)]  # the second marker gone whole
+
+
+def test_raster_quality_scales_images_down_never_up(monkeypatch):
+    import pymupdf  # the test builds its image directly
+    from rvt_prt import pdf
+    from rvt_prt.render import paper
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 600, 300), False)
+    pix.set_rect(pix.irect, (200, 30, 30))
+    data = pix.tobytes("png")
+    rect = pdf.Rect(0, 0, 144, 72)  # 2 x 1 in: 300 x 150 pixels at 150 dpi
+    monkeypatch.setattr(state, "RASTER_DPI", None)
+    assert paper.raster_pixels(rect, data) is None
+    monkeypatch.setattr(state, "RASTER_DPI", 150)
+    assert paper.raster_pixels(rect, data) == (300, 150)
+    assert pdf.image_size(paper.compact_image(data, (300, 150))) == (300, 150)
+    monkeypatch.setattr(state, "RASTER_DPI", 600)
+    assert paper.raster_pixels(rect, data) is None  # fewer pixels than that already
+    assert PrintSettings.of(raster_quality="presentation").raster_quality == "presentation"
+    with pytest.raises(ValueError, match="raster quality"):
+        PrintSettings.of(raster_quality="ultra")

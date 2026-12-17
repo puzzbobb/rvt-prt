@@ -52,41 +52,58 @@ def draw_titleblock(page, tb, sheet, project):
                             base=l.base, nominal=l.nominal_pt, width_factor=l.width_factor, box_height=l.height * PT, label=True)
 
 
-_IMAGE_CACHE = {}  # (id(bytes), state.COLOUR) -> (compact bytes); xrefs per document in _XREFS
+_IMAGE_CACHE = {}  # (id(bytes), state.COLOUR, pixels or None) -> (compact bytes); xrefs per document in _XREFS
 
 
 _XREFS = {}
 
 
-def compact_image(data):
+def compact_image(data, pixels=None):
     """A compact stream for embedding: TIFF and BMP are decoded and stored as JPEG (photos, no
-    alpha) or PNG; JPEG and PNG pass through; in greys for a print in black or grey."""
-    key = (id(data), state.COLOUR)
+    alpha) or PNG; JPEG and PNG pass through; in greys for a print in black or grey; scaled to
+    `pixels` (width, height) where given (raster_pixels)."""
+    key = (id(data), state.COLOUR, pixels)
     if key not in _IMAGE_CACHE:
         if state.COLOUR != "colour":  # Black Lines and Grayscale print images in greys (colours.py)
             from .colours import WEIGHTS
-            _IMAGE_CACHE[key] = pdf.grey_image(data, WEIGHTS)
+            out = pdf.grey_image(data, WEIGHTS)
         elif data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n":
-            _IMAGE_CACHE[key] = data
+            out = data
         else:
-            _IMAGE_CACHE[key] = pdf.image_stream(data)
+            out = pdf.image_stream(data)
+        _IMAGE_CACHE[key] = pdf.resampled_image(out, *pixels) if pixels else out
     return _IMAGE_CACHE[key]
 
 
+RASTER_DPI = {"low": 72, "medium": 150, "high": 300, "presentation": 600}  # print --raster-quality
+
+
+def raster_pixels(rect, data):
+    """(width, height) pixels an image placed in `rect` (points) is scaled down to at the print's
+    raster quality (state.RASTER_DPI), or None: no quality set, or it has no more pixels than that."""
+    if not state.RASTER_DPI:
+        return None
+    w = max(1, round(rect.width / 72 * state.RASTER_DPI))
+    h = max(1, round(rect.height / 72 * state.RASTER_DPI))
+    have_w, have_h = pdf.image_size(data)
+    return (w, h) if have_w > w and have_h > h else None
+
+
 def place_image(page, rect, data):
-    """Embed an image once per document; later pages reuse its xref."""
+    """Embed an image once per document (and size, at a raster quality); later pages reuse its xref."""
     doc = page.parent
     if not hasattr(doc, "_xrefs"):
         doc._xrefs = {}
-    data_id = id(data)
-    if data_id in doc._xrefs:
-        pdf.insert_image(page, rect, xref=doc._xrefs[data_id])
+    pixels = raster_pixels(rect, data)
+    key = (id(data), pixels)
+    if key in doc._xrefs:
+        pdf.insert_image(page, rect, xref=doc._xrefs[key])
     else:
-        doc._xrefs[data_id] = xref = pdf.insert_image(page, rect, stream=compact_image(data))
-        _deflated(page, xref, data)
+        doc._xrefs[key] = xref = pdf.insert_image(page, rect, stream=compact_image(data, pixels))
+        _deflated(page, xref, data, pixels)
 
 
-def _deflated(page, xref, data):
+def _deflated(page, xref, data, pixels=None):
     """An image's raw pixels (and alpha) stored deflated, from the model's cache: PyMuPDF keeps a
     PNG's pixels raw, and deflating them when each print is written cost Snowdon's M001, four
     2550 x 3300 images, 0.9 of its 2 s. Keyed by the image's own bytes."""
@@ -96,7 +113,8 @@ def _deflated(page, xref, data):
     xrefs = pdf.raw_image_xrefs(page, xref)
     if not xrefs or state.PEN_PATH is None:
         return
-    key = hashlib.sha1(data).hexdigest()[:16] + ("" if state.COLOUR == "colour" else "_grey")
+    key = hashlib.sha1(data).hexdigest()[:16] + ("" if state.COLOUR == "colour" else "_grey") \
+        + (f"_{pixels[0]}x{pixels[1]}" if pixels else "")
     packed = diskcache.cached(state.PEN_PATH, f"image_{key}", ("paper", "pdf"),
                               lambda: [zlib.compress(pdf.image_stream_bytes(page, x)) for x in xrefs])
     if len(packed) == len(xrefs):

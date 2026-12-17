@@ -116,6 +116,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="as Revit's Replace halftone with thin lines: a halftone linked model's lines black and thin, not grey")
     pr.add_argument("--links-blue", action="store_true",
                     help="as Revit's View links in blue: the linked models' lines in blue")
+    pr.add_argument("--raster-quality", choices=("low", "medium", "high", "presentation"), default=None,
+                    help="as Revit's Raster quality: images scaled down to 72, 150, 300 or 600 pixels an inch as "
+                         "placed (default RVT_PRT_RASTER_QUALITY, else as the model holds them)")
     pr.add_argument("--layers", action="store_true",
                     help="PDF layers a reader turns on and off: the model's lines by category, and the title block, "
                          "grids, details, text, tags, ... (default: none, as Revit's PDFs; or RVT_PRT_LAYERS=1)")
@@ -324,7 +327,8 @@ def _model_command(args):
     # the print's settings as given (an option not given: None, the environment's or the default)
     given = dict(clean_lines=args.clean_lines or None, file_name=args.name, colour=args.colour,
                  hide_unreferenced_tags=args.hide_unreferenced_tags or None,
-                 halftone_thin_lines=args.halftone_thin_lines or None, links_blue=args.links_blue or None)
+                 halftone_thin_lines=args.halftone_thin_lines or None, links_blue=args.links_blue or None,
+                 raster_quality=args.raster_quality)
     if fmt == "pdf":
         summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
                                      geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,

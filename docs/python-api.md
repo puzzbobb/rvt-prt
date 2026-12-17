@@ -100,6 +100,7 @@ Prints sheets to vector PDF.
 | `hide_unreferenced_tags` | `True` leaves out the elevation marks and section lines of views that are on no sheet, as Revit's Hide unreferenced view tags |
 | `halftone_thin_lines` | `True` prints a halftone linked model's lines black and thin rather than grey, as Revit's Replace halftone with thin lines |
 | `links_blue` | `True` prints the linked models' lines in blue, as Revit's View links in blue |
+| `raster_quality` | `"low"`, `"medium"`, `"high"` or `"presentation"`: images scaled down to 72, 150, 300 or 600 pixels an inch as placed (see [Raster quality](usage.md#raster-quality)). `None` reads `RVT_PRT_RASTER_QUALITY`, else images as held |
 | `settings` | All of the above as one `rvt_prt.settings.PrintSettings`, which the keyword arguments override. `PrintSettings.of(**options)` makes one, as the environment and the arguments give it |
 
 Returns a [summary](#the-summary). Raises `NoSheets` when no sheet matches.

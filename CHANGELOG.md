@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --raster-quality low|medium|high|presentation` (`RVT_PRT_RASTER_QUALITY`,
+  `render_to_pdf(raster_quality=...)`): images scaled down to 72, 150, 300 or 600 pixels an inch
+  as placed, as Revit's Raster quality.
 - Revit's Print Setup view options: `rvt-prt print --hide-unreferenced-tags`,
   `--halftone-thin-lines` and `--links-blue` (`render_to_pdf(hide_unreferenced_tags=True, ...)`).
   The print settings are also one `rvt_prt.settings.PrintSettings`, which `render_to_pdf` and

@@ -14,7 +14,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
   finish(color=, fill=, width=, closePath=, lineCap=, dashes=, even_odd=), commit().
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).
 - Layers: layer(page, name) (a with block), layer_ops(page, name, operators), order_layers(doc, order).
-- Colours: grey_colours(page, stroke, fill, text), grey_image(bytes).
+- Images: image_size, resampled_image(bytes, w, h). Colours: grey_colours(page, stroke, fill, text), grey_image(bytes).
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
@@ -493,6 +493,19 @@ def grey_image(data, weights=(0.299, 0.587, 0.114)):
         grey = np.dstack([grey, px[..., 3].astype(np.uint8)])
     out = pymupdf.Pixmap(pymupdf.csGRAY, pix.width, pix.height, np.ascontiguousarray(grey).tobytes(), bool(pix.alpha))
     return out.tobytes("png") if pix.alpha else out.tobytes("jpeg", jpg_quality=85)
+
+
+def image_size(data):
+    """(width, height) in pixels of an image's bytes."""
+    pix = pymupdf.Pixmap(data)
+    return pix.width, pix.height
+
+
+def resampled_image(data, width, height):
+    """An image's bytes scaled to `width` x `height` pixels (PNG when it has alpha, else JPEG,
+    quality 85)."""
+    pix = pymupdf.Pixmap(pymupdf.Pixmap(data), width, height, None)
+    return pix.tobytes("png") if pix.alpha else pix.tobytes("jpeg", jpg_quality=85)
 
 
 def insert_image(page, rect, stream=None, xref=None):

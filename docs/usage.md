@@ -112,6 +112,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
 | `--clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
+| `--raster-quality {low,medium,high,presentation}` | Scale images down to 72, 150, 300 or 600 pixels an inch as placed, as Revit's Raster quality. See [Raster quality](#raster-quality). Default: `RVT_PRT_RASTER_QUALITY`, else as the model holds them |
 | `--hide-unreferenced-tags` | Leave out elevation marks and section lines of views that are on no sheet. See [Revit's view options](#revits-view-options) |
 | `--halftone-thin-lines` | Print a halftone linked model's lines black and thin, not grey. See [Revit's view options](#revits-view-options) |
 | `--links-blue` | Print the linked models' lines in blue. See [Revit's view options](#revits-view-options) |
@@ -230,6 +231,24 @@ These do what the options of the same names in Revit's Print Setup do:
 
 Revit's Hide ref/work planes, Hide scope boxes and Hide crop boundaries need no option:
 rvt-prt never prints reference planes, work planes, scope boxes or crop boundaries.
+
+### Raster quality
+
+`--raster-quality` is Revit's Print Setup option of the same name. rvt-prt prints everything else
+as vectors, so it applies to the raster images on the sheets: each is scaled down to this many
+pixels an inch at the size it is placed, and never up.
+
+| Option | Pixels an inch |
+|---|---|
+| `low` | 72 |
+| `medium` | 150 |
+| `high` | 300 |
+| `presentation` | 600 |
+
+Revit does not document the resolution each of its settings stands for; these are the usual
+ones. Without the option, images print with all the pixels the model holds. Snowdon's cover sheet,
+four pages of 2550 x 3300 pixels at 300 pixels an inch: 2.6 MB as held or at `high`, 1.1 MB at
+`medium`, 0.46 MB at `low`.
 
 ### Layers
 
