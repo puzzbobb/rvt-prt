@@ -122,6 +122,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A PDF with text in a fallback font (a symbol such as "∅" or Japanese text that the named font
+  lacks, set in Noto Sans CJK) embeds only the glyphs it draws: the whole font was embedded, 14 MB a
+  page, and MuPDF said "format error: Index bounds" for each.
 - A title block whose frame measures a paper size but is drawn off the sheet origin prints on that
   paper: an A3 cover drawn 2.5 mm right of and 1 mm below its origin printed on a page 7 pt too
   wide, everything on it out of place.

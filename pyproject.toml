@@ -31,7 +31,7 @@ dependencies = [
     "numpy>=1.26.0",
     "shapely>=2.0.0",
     "olefile>=0.47",
-    "fonttools>=4.40",  # PyMuPDF's subset_fonts: only the glyphs used are embedded
+    "fonttools>=4.40",  # pdf._subset_cff: only the glyphs used of a font the PDF library cannot subset
 ]
 
 [project.optional-dependencies]

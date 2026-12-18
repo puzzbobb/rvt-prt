@@ -58,3 +58,61 @@ def test_a_character_no_readable_font_measures_is_half_an_em_wide_not_an_error()
 
     assert pdf.char_advance(Unreadable(), "⌀") == pdf.MISSING_ADVANCE
     assert pdf.char_advance(pdf.builtin_font("helv"), "A") == pytest.approx(0.667, abs=1e-3)
+
+
+def _cff_font(glyphs=300):
+    """An OpenType font with CFF outlines: A..Y, then glyphs from U+2200, each a triangle."""
+    import io
+
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.t2CharStringPen import T2CharStringPen
+    names = [".notdef"] + [f"g{i}" for i in range(1, glyphs)]
+    fb = FontBuilder(1000, isTTF=False)
+    fb.setupGlyphOrder(names)
+    fb.setupCharacterMap({(0x40 + i if i < 26 else 0x2200 + i): f"g{i}" for i in range(1, glyphs)})
+    outlines = {}
+    for k, g in enumerate(names):
+        pen = T2CharStringPen(600, None)
+        pen.moveTo((50, 0))
+        pen.lineTo((50 + k % 500, 700))
+        pen.lineTo((550, 0))
+        pen.closePath()
+        outlines[g] = pen.getCharString()
+    fb.setupCFF("TestCFF-Regular", {"FullName": "Test CFF Regular"}, outlines, {})
+    fb.setupHorizontalMetrics({g: (600, 50) for g in names})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({"familyName": "Test CFF", "styleName": "Regular", "psName": "TestCFF-Regular"})
+    fb.setupOS2()
+    fb.setupPost()
+    out = io.BytesIO()
+    fb.save(out)
+    return out.getvalue()
+
+
+def test_a_cff_font_left_whole_is_subset_to_the_glyphs_drawn_their_ids_kept():
+    import numpy as np
+
+    from rvt_prt import pdf
+    doc = pdf.new_document()
+    page = doc.new_page(width=300, height=100)
+    pdf.embed_font(page, "FTest", buffer=_cff_font())
+    pdf.insert_text(page, (20, 50), "ABC \u2240", fontname="FTest", fontsize=20)
+    whole = pdf.open_document(pdf.document_bytes(doc))
+    pdf._subset_cff(doc)  # as the library leaves a CID-keyed font it cannot subset (Noto Sans CJK)
+    subset = pdf.open_document(pdf.document_bytes(doc))
+    assert len(pdf.document_bytes(doc)) < len(pdf.document_bytes(whole)) / 2
+    assert subset[0].get_text() == whole[0].get_text() and "ABC" in whole[0].get_text()
+    assert subset[0].get_fonts()[0][3].endswith("+Test CFF Regular")
+    assert np.array_equal(pdf.rasterise(subset[0], 72), pdf.rasterise(whole[0], 72))
+
+
+@pytest.mark.skipif(("noto sans cjk jp", False, False) not in fonts.registry(), reason="no Noto Sans CJK JP in fonts/")
+def test_a_page_with_text_in_noto_sans_cjk_embeds_a_subset_of_it():
+    from rvt_prt import pdf
+    doc = pdf.new_document()
+    page = doc.new_page(width=300, height=100)
+    pdf.embed_font(page, "FNoto", path=str(fonts.file_for(("Noto Sans CJK JP", False, False))))
+    pdf.insert_text(page, (20, 50), "D - DIA ∅ スラブ", fontname="FNoto", fontsize=12)
+    out = pdf.finished_bytes(doc, [])
+    assert len(out) < 200_000  # the whole font is 16 MB
+    assert pdf.open_document(out)[0].get_text().strip() == "D - DIA ∅ スラブ"

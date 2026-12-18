@@ -62,19 +62,88 @@ def finished_bytes(doc, bookmarks, links=None, layer_order=None, info=None):
     """The document as its file's bytes: `bookmarks` [(title, page number from 1)] at level 1,
     `links` as add_links takes them, its layers listed by `layer_order` (order_layers), its
     document information `info` (document_info), only the glyphs used of each embedded font
-    (needs fontTools), unused objects dropped."""
+    (the library's subsetting, then _subset_cff: needs fontTools), unused objects dropped."""
     doc.set_toc([[1, title, page] for title, page in bookmarks])
     add_links(doc, links)
     if layer_order is not None:
         order_layers(doc, layer_order)
     if info:
         document_info(doc, info)
+    shown = pymupdf.TOOLS.mupdf_display_errors()
+    pymupdf.TOOLS.mupdf_display_errors(False)  # a font it cannot subset is said on stderr; left whole, then _subset_cff
     try:
         doc.subset_fonts()
     except Exception:
         pass
+    finally:
+        pymupdf.TOOLS.mupdf_display_errors(shown)
+    _subset_cff(doc)
     # zlib a little below its default effort: plan pages written 2.3 times as fast, 5% larger
     return doc.tobytes(garbage=1, deflate=True, compression_effort=50)
+
+
+def _subset_cff(doc):
+    """Each OpenType font with CFF outlines (FontFile3 /OpenType) the PDF library left whole,
+    subset by fontTools to the glyphs its text draws, their ids kept (the pages' codes are glyph
+    ids: Identity-H). The library's own subsetting fails on such a font ("format error: Index
+    bounds"): Noto Sans CJK, which text set in a fallback font is drawn in (fonts.covering), was
+    embedded whole, 13.7 MB of each page of an MEP model's schematics with one "∅" on it (0.36 MB
+    subset)."""
+    if not any(f[1] == "otf" and "+" not in f[3] for page in doc for f in page.get_fonts()):
+        return  # nearly every page: fontTools not imported in each sheet's process (2 s of 60 sheets' 10)
+    import io
+    try:
+        from fontTools import subset, ttLib
+    except ImportError:
+        return
+    used = None
+    for x in range(1, doc.xref_length()):
+        if doc.xref_get_key(x, "Type")[1] != "/FontDescriptor" or "+" in doc.xref_get_key(x, "FontName")[1]:
+            continue  # not a font, or subset already (its name tagged)
+        kind, ref = doc.xref_get_key(x, "FontFile3")
+        if kind != "xref" or doc.xref_get_key(int(ref.split()[0]), "Subtype")[1] != "/OpenType":
+            continue
+        stream = int(ref.split()[0])
+        try:
+            font = ttLib.TTFont(io.BytesIO(doc.xref_stream(stream)), lazy=True)
+            if used is None:  # {font name: glyph ids} of the text drawn, its fonts named as their PostScript names
+                used = {}
+                for page in doc:
+                    for span in page.get_texttrace():
+                        used.setdefault(span["font"], set()).update(c[1] for c in span["chars"])
+            gids = used.get(font["name"].getDebugName(6))
+            if not gids:
+                continue
+            options = subset.Options()
+            options.retain_gids, options.notdef_outline, options.layout_features, options.name_IDs = True, True, [], []
+            sub = subset.Subsetter(options)
+            sub.populate(gids=sorted(gids))
+            sub.subset(font)
+            out = io.BytesIO()
+            font.save(out)
+        except Exception:  # noqa: BLE001 - left whole, drawn the same
+            continue
+        doc.update_stream(stream, out.getvalue())
+        _tag_subset(doc, x, sorted(gids))
+
+
+def _tag_subset(doc, descriptor, gids):
+    """A subset font's names tagged as the PDF format asks (six capitals and "+"): its descriptor's
+    FontName, and the BaseFont of the CIDFont naming it and of the font naming that."""
+    import hashlib
+    digest = hashlib.sha1(repr(gids).encode()).digest()
+    tag = "".join(chr(65 + b % 26) for b in digest[:6]) + "+"
+    named = {descriptor}
+    for x in range(1, doc.xref_length()):
+        if doc.xref_get_key(x, "FontDescriptor")[1] == f"{descriptor} 0 R":
+            named.add(x)
+            named |= {y for y in range(1, doc.xref_length()) if doc.xref_get_key(y, "DescendantFonts")[1] == f"[{x} 0 R]"}
+    for x in named:
+        key = "FontName" if x == descriptor else "BaseFont"
+        kind, name = doc.xref_get_key(x, key)
+        if kind == "name":
+            with contextlib.suppress(ValueError):  # a name PyMuPDF will not set: left untagged
+                doc.xref_set_key(x, key, "/" + tag + name[1:].replace("#", "#23").replace(" ", "#20"))
 
 
 def joined_bytes(pages, bookmarks, links=None, layer_order=None, info=None):
