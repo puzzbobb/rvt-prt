@@ -495,11 +495,15 @@ def sheet_revision(path, ids):
 
 
 def sheet_views(path):
-    """{sheet number: the sheet's view id}: the DBView records with m_sheetNumber."""
+    """{sheet number: the sheet's view id}: the DBView records with m_sheetNumber. Their roots
+    alone, not each view's whole graph: every print, warm too, decoded them all (a large MEP
+    model's 2,670 views, 2.4 s of a 14 s warm print)."""
     from ..core import objgraph
+    bodies = objgraph.channel_bodies(path, 102)
+    ids = [i for name, ids in objgraph._class_index(path).items() if name.startswith("DBView") for i in ids]
     out = {}
-    for eid, g in objgraph.elements(path, ("DBView*",)):
-        number = g.objects[0].fields.get("m_sheetNumber")
+    for eid, f in sorted(objgraph.root_fields(path, ("m_sheetNumber",), {i: bodies[i] for i in ids}).items()):
+        number = f.get("m_sheetNumber")
         if number:
             out.setdefault(number, eid)
     return out
