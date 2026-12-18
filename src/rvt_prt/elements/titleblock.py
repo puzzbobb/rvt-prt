@@ -586,7 +586,13 @@ def images(rf, path, tb_symbol):
 
 def symbols_by_id(rf, path, ids):
     """Annotation family symbols (texts, labels, lines) for the given symbol ids, e.g. tag types."""
+    from ..core import objgraph
     from ..model import pens
-    graphs = _symbol_graphs(path)
+    # the symbols asked for, not every FamilySymbol (_symbol_graphs): every print, warm too,
+    # decoded them all (a large MEP model's 2,683, 1.0 s of a 14 s warm print)
+    bodies = objgraph.channel_bodies(path, 102)
+    asked = {i: bodies[i] for i in ids if i in bodies}
+    graphs = {eid: g for eid, g in objgraph.elements(path, ("FamilySymbol",), asked)
+              if any(o.name in ("TextNoteData", "TagNoteData") for o in g.objects)}
     styles = pens.style_pens(str(path))
     return {sid: read_symbol(sid, graphs[sid], styles) for sid in ids if sid in graphs}
