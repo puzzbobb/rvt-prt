@@ -29,6 +29,7 @@ Port notes: surfaces and the edge-loop walk follow rvt-rs `native_saved_mesh.rs`
 `native_parametric_surface.rs` (Apache-2.0).
 """
 import dataclasses
+import functools
 import math
 import os
 import pathlib
@@ -176,9 +177,9 @@ class Link:
                 return
             elif name == "Geometry":
                 seen.add(i)
-                edges = _solid_edges(g, i, self.brep(sym, g))
+                edges = _solid_edges(g, i, self.brep(sym, g), m)
                 if edges:
-                    out.append(Prim(conds, "solid", [_apply(m, e) for e in edges], _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
+                    out.append(Prim(conds, "solid", edges, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
                 return
             elif name == "GInstance":
                 info = kids(i, "m_instanceInfo")
@@ -477,15 +478,19 @@ def _edge_uv_list(e, side):
     return pts
 
 
-def _solid_edges(g, gi, brep=None):
-    """Every Edge of a Geometry's faces as an xyz polyline, evaluated on its curved side if any:
-    walked by the extension's BRep where it can (native/src/brep.rs), or here."""
+def _solid_edges(g, gi, brep=None, m=None):
+    """Every Edge of a Geometry's faces as an xyz polyline, evaluated on its curved side if any,
+    placed by `m` if given (all at once: one _apply an edge was 0.5 s of Snowdon Architectural's
+    saved graphics under the profiler): walked by the extension's BRep where it can (native/src/brep.rs), or here."""
     got = brep.edges(gi) if brep is not None else None
     if got is not None:
         lengths, buf = got
-        pts = np.frombuffer(buf).reshape(-1, 3).copy()
-        return np.split(pts, np.cumsum(lengths)[:-1]) if lengths else []
-    return [pts for _ei, pts in _edge_walk(g, gi)]
+        pts = np.frombuffer(buf).reshape(-1, 3)
+        return np.split(_apply(m, pts) if m is not None else pts.copy(), np.cumsum(lengths)[:-1]) if lengths else []
+    edges = [pts for _ei, pts in _edge_walk(g, gi)]
+    if m is None or not edges:
+        return edges
+    return np.split(_apply(m, np.concatenate(edges)), np.cumsum([len(e) for e in edges])[:-1])
 
 
 def _edge_walk(g, gi):
@@ -682,16 +687,28 @@ def _grid_triangles(surf, area):
     curved_v = surf.kind == "RuledSurf" or (surf.kind == "SurfRev" and not surf.profile.straight)
     rect = abs(area.area - (u1 - u0) * (v1 - v0)) <= 1e-9 * max(1.0, (u1 - u0) * (v1 - v0))
     nv = max(1, int(math.ceil((v1 - v0) / STEP))) if curved_v else (1 if rect else 8)
-    U, V = np.meshgrid(np.linspace(u0, u1, nu + 1), np.linspace(v0, v1, nv + 1), indexing="ij")
-    pts = np.column_stack([U.ravel(), V.ravel()])
-    i = np.arange(nu)[:, None] * (nv + 1) + np.arange(nv)[None, :]
-    a_, b_, c_, d_ = i.ravel(), (i + nv + 1).ravel(), (i + nv + 2).ravel(), (i + 1).ravel()
-    tri = np.concatenate([np.column_stack([a_, b_, c_]), np.column_stack([a_, c_, d_])])
+    pts = np.empty(((nu + 1) * (nv + 1), 2))  # the grid's points, u by u, v within
+    pts[:, 0] = np.repeat(np.linspace(u0, u1, nu + 1), nv + 1)
+    pts[:, 1] = np.tile(np.linspace(v0, v1, nv + 1), nu + 1)
+    tri = _grid(nu, nv)
+    if rect:  # every cell in the region: most curved faces (Snowdon Architectural: 8,203 of 8,822)
+        return surf.eval(pts), tri
     cen = pts[tri].mean(axis=1)
-    keep = shapely.contains_xy(area, cen[:, 0], cen[:, 1]) if not rect else np.ones(len(tri), bool)
+    keep = shapely.contains_xy(area, cen[:, 0], cen[:, 1])
     if not keep.any():
         return None
     return surf.eval(pts), tri[keep]
+
+
+@functools.lru_cache(maxsize=256)
+def _grid(nu, nv):
+    """The triangles (k, 3) of a grid of nu by nv cells over its (nu + 1) * (nv + 1) points (u by
+    u, v within), two a cell, read-only: the same for every face with as many cells."""
+    i = np.arange(nu)[:, None] * (nv + 1) + np.arange(nv)[None, :]
+    a_, b_, c_, d_ = i.ravel(), (i + nv + 1).ravel(), (i + nv + 2).ravel(), (i + 1).ravel()
+    tri = np.concatenate([np.column_stack([a_, b_, c_]), np.column_stack([a_, c_, d_])])
+    tri.flags.writeable = False
+    return tri
 
 
 # ---------------------------------------------------------------------- per link, per view
