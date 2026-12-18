@@ -629,10 +629,36 @@ def embed_font(page, name, path=None, buffer=None):
     st["xrefs"][name] = xref
     if st["names"] is not None:
         st["names"].add(name)
+    font = pymupdf.Font(fontfile=path) if path else pymupdf.Font(fontbuffer=buffer)
+    _glyph_ids(page.parent)[xref] = _GlyphIds(font)
     try:
-        _plain_text_map(page.parent, xref, pymupdf.Font(fontfile=path) if path else pymupdf.Font(fontbuffer=buffer))
+        _plain_text_map(page.parent, xref, font)
     except Exception:  # noqa: BLE001 - the text is drawn the same; only what is read back of it differs
         pass
+
+
+class _GlyphIds:
+    """A font's glyph ids by character code, as getTJstr reads them (glyphs[code][0]), looked up
+    as asked: doc.get_char_widths worked out every code up to the highest a line holds, for each
+    document, a curly quote or a dash 8,200 of them (4.1 s of an MEP model's 60 sheets' 42 s
+    drawing them, profiled)."""
+
+    def __init__(self, font):
+        self.font, self.ids = font, {}
+
+    def __getitem__(self, code):
+        got = self.ids.get(code)
+        if got is None:
+            got = self.ids[code] = (self.font.has_glyph(code), 0.0)  # fz_encode_character, as get_char_widths
+        return got
+
+
+def _glyph_ids(doc):
+    """{font xref: _GlyphIds} of the fonts embed_font embedded in `doc`."""
+    held = getattr(doc, "_rvt_glyph_ids", None)
+    if held is None:
+        held = doc._rvt_glyph_ids = {}
+    return held
 
 
 def _text_state(page):
@@ -676,8 +702,9 @@ def insert_text(page, point, text, fontname="helv", fontsize=11, color=None, rot
         return page.insert_text(point, text, fontname=fontname, fontsize=fontsize, color=color, rotate=rotate, morph=morph)
     fontdict = info[1]
     maxcode = max(ord(c) for c in text)
-    glyphs = doc.get_char_widths(xref, maxcode + 1) if maxcode > 255 else fontdict["glyphs"]
     simple, bfname = fontdict["simple"], fontdict["name"]
+    lazy = _glyph_ids(doc).get(xref) if not simple and fontdict["ordering"] < 0 else None
+    glyphs = lazy if lazy is not None else doc.get_char_widths(xref, maxcode + 1) if maxcode > 255 else fontdict["glyphs"]
     tj = pymupdf.getTJstr(text, None if simple and bfname not in ("Symbol", "ZapfDingbats") else glyphs, simple,
                           fontdict["ordering"])
     fmt = pymupdf._format_g
