@@ -106,13 +106,18 @@ def trim(grown=0):
     version, which builds every model's caches in its one process, the collections after each
     cache were 87 s of the 596 s Snowdon's seven models took to build (under the profiler), and a
     WebAssembly heap is not handed back anyway. A trim without `grown` (a model's caches done,
-    forget) is made everywhere."""
+    forget) is made everywhere.
+
+    A trim with `grown` (after a cache is built) collects the young generations alone: what a
+    build made with collection off is all in them, and a full collection passed over everything
+    the print held besides (a large MEP model with no links: five of 2.2 to 4.1 s each, at 3.8
+    to 4.6 GB resident, finding no cycles)."""
     global _TRIMMED_AT
     now = _resident()
     if grown and (not now or now - _TRIMMED_AT < grown):
         return
     if gc.isenabled():
-        gc.collect()
+        gc.collect(1 if grown else 2)
     try:
         import ctypes
         ctypes.CDLL("libc.so.6").malloc_trim(0)

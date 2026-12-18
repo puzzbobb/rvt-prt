@@ -38,12 +38,21 @@ def test_forget_trims_only_after_something_was_decoded(monkeypatch):
 
 def test_no_trim_by_growth_where_size_is_unknown(monkeypatch):
     collected = []
-    monkeypatch.setattr(memory.gc, "collect", lambda: collected.append(1))
+    monkeypatch.setattr(memory.gc, "collect", lambda generation=2: collected.append(generation))
     monkeypatch.setattr(memory, "_resident", lambda: 0)  # no /proc: the browser, macOS, Windows
     memory.trim(grown=64e6)
     assert collected == []  # after each cache: not known to have grown
     memory.trim()
-    assert collected == [1]  # a model's caches done: collected everywhere
+    assert collected == [2]  # a model's caches done: collected everywhere, wholly
+
+
+def test_a_trim_after_a_cache_collects_the_young_generations(monkeypatch):
+    collected = []
+    monkeypatch.setattr(memory.gc, "collect", lambda generation=2: collected.append(generation))
+    monkeypatch.setattr(memory, "_resident", lambda: 10e9)
+    monkeypatch.setattr(memory, "_TRIMMED_AT", 1e9)
+    memory.trim(grown=64e6)
+    assert collected == [1]  # what the build made, not everything the print holds
 
 
 class _Link:
