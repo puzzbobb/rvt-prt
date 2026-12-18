@@ -70,6 +70,10 @@ def _matrix(trf):
     return m
 
 
+# the symbol graphs a Link keeps (Link.graph)
+GRAPHS_KEPT = 16
+
+
 class Link:
     """Saved graphics of one (linked) Revit file."""
 
@@ -86,12 +90,20 @@ class Link:
         return self._bodies
 
     def graph(self, eid, keep=True):
-        """An element's saved graphics (Graph), or None; kept for the next call unless not `keep`."""
-        g = self._graphs.get(eid)
+        """An element's saved graphics (Graph), or None; kept for the next calls unless not `keep`,
+        with the GRAPHS_KEPT last used (and their BReps): a symbol's graph is used while its
+        primitives are walked and its solids meshed, and seldom after (Snowdon Architectural's
+        1,169 symbols decode no more times kept 8 than kept all), and all of them kept were
+        0.85 GB of that file's 1.63 GB peak building its saved graphics."""
+        g = self._graphs.pop(eid, None)
         if g is None and eid in self.bodies and len(self.bodies[eid]) >= 2:
             g = self.decoder.graph(self.bodies[eid])
-            if keep:
-                self._graphs[eid] = g
+        if g is not None and keep:
+            self._graphs[eid] = g  # last, as the most recently used
+            if len(self._graphs) > GRAPHS_KEPT:
+                old = next(iter(self._graphs))
+                del self._graphs[old]
+                self.__dict__.get("_breps", {}).pop(old, None)
         return g
 
     def instance(self, eid):
@@ -182,7 +194,13 @@ class Link:
                 return
             for k in kids(i, "m_subNodes"):
                 visit(k, conds, m, d + 1, sil)
-        visit(0, conds, m, 0, sil)
+        try:
+            visit(0, conds, m, 0, sil)
+        finally:
+            # visit names itself through its closure, a cycle holding the symbol's graph: a cache
+            # worker builds with collection off (linkgeom._warm), where every graph walked stayed
+            # alive to the end, whether Link.graph kept it or not
+            visit = None
 
     # ------------------------------------------------------------------ solids
 
