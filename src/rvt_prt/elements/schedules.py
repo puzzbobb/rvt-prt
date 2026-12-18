@@ -110,7 +110,13 @@ def _builtin_id(v):
 
 
 def definitions(rf, path):
-    """All DBViewSchedule definitions decoded from the object graph."""
+    """All DBViewSchedule definitions decoded from the object graph, kept on disk: every print,
+    warm ones too, decoded every schedule view (a large MEP model's 265, 0.8 s of its warm print)."""
+    from ..core import diskcache
+    return diskcache.cached(path, "schedule_definitions", ITEM_MODULES, lambda: _definitions(rf, path))
+
+
+def _definitions(rf, path):
     fonts = text_fonts(rf, path)
     out = {}
     for eid, g in objgraph.elements(path, ("DBViewSchedule",)):
