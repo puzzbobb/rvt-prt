@@ -100,17 +100,13 @@ def draw_model(page, v, footprints):
         n += 1
         g = affine_transform(g, [v.scale * PT, 0, 0, -v.scale * PT, v.offset[0] * PT, H - v.offset[1] * PT])
         shapes.setdefault((model2d.colour(fp), model2d.WIDTH_PT.get(fp.class_name, model2d.DEFAULT_WIDTH_PT)), []).append(g)
+    ops = []  # a Shape's operators per colour and width (pdf.polyline_ops), in one content stream
     for (rgb, width), geoms in shapes.items():
-        shape = page.new_shape()
-        for g in geoms:
-            for poly in getattr(g, "geoms", [g]):
-                if poly.geom_type != "Polygon":
-                    continue
-                pts = [pdf.Point(x, y) for x, y in poly.exterior.coords]
-                if len(pts) > 2:
-                    shape.draw_polyline(pts)
-        shape.finish(color=rgb, width=width, closePath=True)
-        shape.commit()
+        parts = [list(poly.exterior.coords) for g in geoms for poly in getattr(g, "geoms", [g])
+                 if poly.geom_type == "Polygon" and len(poly.exterior.coords) > 2]
+        ops.append(pdf.polyline_ops(page, parts, rgb, width, close=True))
+    if any(ops):
+        pdf.stroke_raw(page, "".join(ops))
     return n
 
 

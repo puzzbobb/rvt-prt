@@ -108,17 +108,18 @@ def draw_grids(page, viewports, grids):
         at = lambda t: (a[0] + t * u[0], a[1] + t * u[1])
         r = gt.head_half[0] if gt.head_half else 0.0  # paper feet
         centre = sheet(at(t0 - r / v.scale))
-        shape = page.new_shape()
-        shape.draw_line(sheet(at(t0)), sheet(at(t1)))
-        shape.finish(color=(0, 0, 0), width=0.24, dashes=gt.dashes, lineCap=0, closePath=False)
+        # as a Shape's draw_line, draw_polyline and finish wrote them (pdf.polyline_ops)
+        p, q = sheet(at(t0)), sheet(at(t1))
+        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], (0, 0, 0), 0.24, dashes=gt.dashes)
         if gt.head_curves:
-            for pts in gt.head_curves:
-                shape.draw_polyline([pdf.Point(centre.x + x * PT, centre.y - y * PT) for x, y, *_z in pts])
-            shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24, closePath=False)
-        elif r:
+            ops += pdf.polyline_ops(page, [[(centre.x + x * PT, centre.y - y * PT) for x, y, *_z in pts] for pts in gt.head_curves],
+                                    (0, 0, 0), 0.24, fill=(1, 1, 1))
+        pdf.stroke_raw(page, ops)
+        if not gt.head_curves and r:
+            shape = page.new_shape()
             shape.draw_circle(centre, r * PT)
             shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24)
-        shape.commit()
+            shape.commit()
         if gt.size_ft:
             font = (gt.font, False, False)
             size = round(gt.size_ft * PT / annotations_cap() * 2) / 2

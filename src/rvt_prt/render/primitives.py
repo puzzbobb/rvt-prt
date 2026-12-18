@@ -299,14 +299,14 @@ def in_crop(v, p):
     return x0 <= vx <= x1 and y0 <= vy <= y1
 
 
-def arrow(shape, tip, tail, size=5.0):
-    """A filled arrowhead at `tip` pointing away from `tail` (points)."""
+def arrow(tip, tail, size=5.0):
+    """A filled arrowhead's outline at `tip` pointing away from `tail` (points), closed."""
     dx, dy = tip[0] - tail[0], tip[1] - tail[1]
     n = math.hypot(dx, dy) or 1
     ux, uy = dx / n, dy / n
     a = (tip[0] - size * ux + size * 0.35 * uy, tip[1] - size * uy - size * 0.35 * ux)
     b = (tip[0] - size * ux - size * 0.35 * uy, tip[1] - size * uy + size * 0.35 * ux)
-    shape.draw_polyline([pdf.Point(*tip), pdf.Point(*a), pdf.Point(*b), pdf.Point(*tip)])
+    return [tip, a, b, tip]
 
 
 def draw_leader(page, v, points, arrowhead=True, start=None):
@@ -316,10 +316,7 @@ def draw_leader(page, v, points, arrowhead=True, start=None):
     pts = [(to_sheet(v, p)[0] * PT, H - to_sheet(v, p)[1] * PT) for p in points]
     if start is not None:
         pts[0] = start
-    shape = page.new_shape()
-    shape.draw_polyline([pdf.Point(*p) for p in pts])
-    shape.finish(color=(0, 0, 0), width=0.5, closePath=False)
+    ops = pdf.polyline_ops(page, [pts], (0, 0, 0), 0.5)  # as a Shape's draw_polyline and finish wrote them
     if arrowhead and len(pts) >= 2:
-        arrow(shape, pts[-1], pts[-2])
-        shape.finish(color=(0, 0, 0), fill=(0, 0, 0), width=0.5)
-    shape.commit()
+        ops += pdf.polyline_ops(page, [arrow(pts[-1], pts[-2])], (0, 0, 0), 0.5, fill=(0, 0, 0), close=True)
+    pdf.stroke_raw(page, ops)

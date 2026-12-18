@@ -385,12 +385,13 @@ def order_layers(doc, order):
                      f"<</OCGs[{refs}]/D<</Name(Layers)/Order{shown(order(used))}/ON[{refs}]/OFF[]>>>>")
 
 
-def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False, even_odd=False):
+def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False, even_odd=False, dashes=None):
     """The content-stream operators of a Shape that draws each of `parts` (lists of (x, y), page
     coordinates, y down) with draw_polyline and is finished with these arguments, as PyMuPDF
     writes them (its points through MuPDF's single-precision transform, its numbers in MuPDF's
     %g), for one stroke_raw of many: a Shape costs 0.5 ms (a 3D view's 2,800: 1.4 s). `even_odd`:
-    filled by the even-odd rule (f*), so that a part inside another is a hole."""
+    filled by the even-odd rule (f*), so that a part inside another is a hole. `dashes`: finish's
+    (a dash array and phase, "[6 4] 0")."""
     import numpy as np
     m = ~page.transformation_matrix
     g = pymupdf.mupdf.fz_format_double
@@ -412,6 +413,8 @@ def polyline_ops(page, parts, color, width=1, fill=None, cap=0, close=False, eve
         body += g("%g", width) + " w\n"
     if cap:
         body = f"{cap} J\n" + body
+    if dashes not in (None, "", "[] 0"):
+        body = f"{dashes} d\n" + body
     if close:
         body += "h\n"
     colour = " ".join(g("%g", c) for c in color) + " RG " if color else ""
