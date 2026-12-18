@@ -11,11 +11,15 @@ Decoded:
 An element names its system; with no system, or an unset colour, none.
 """
 import functools
+import struct
 
 from ..core import objgraph
 
 TYPE_CLASSES = ("RbsHvacSystemType", "RbsPipingSystemType", "RbsElectricalSystemType", "RbsSystemType")
 SYSTEM_CLASSES = ("RbsHvacSystem", "RbsPipingSystem", "RbsElectricalSystem", "RbsSystem")
+# the objects element_systems reads an element's system from: a cell's m_systemId, a connector's m_idSystem
+CONNECTOR_CLASSES = ("MEPAnalyticalModelCell", "SegmentConnectorCalculation", "MEPFamilyConnectorCalculationHvac",
+                     "MEPFamilyConnectorCalculationPiping")
 
 
 def _read(path):
@@ -109,9 +113,15 @@ def element_systems(path):
         out = {}
         bodies = objgraph.channel_bodies(path, 102)
         dec = objgraph.decoder(path)
+        # a record holds one of these objects only if its class tag is among its bytes (as a
+        # pointer's target: the pointer stores the tag); the others are not decoded (Snowdon
+        # Architectural: 7,787 instances, none an MEP connector's)
+        tags = [struct.pack("<H", c.tag) for n in CONNECTOR_CLASSES if (c := dec.reg.named(n)) is not None]
         for eid, b in sorted(bodies.items()):
             cname = objgraph.class_name(dec, b)
             if cname is None or not (cname.startswith("Rbs") or cname == "FamilyInstance"):
+                continue
+            if not any(t in b for t in tags):
                 continue
             try:
                 g = dec.graph(b)
@@ -123,7 +133,7 @@ def element_systems(path):
                     x = objgraph.ref(o.fields.get("m_systemId"))
                     if x is not None:
                         sids.add(x)
-                elif o.name in ("SegmentConnectorCalculation", "MEPFamilyConnectorCalculationHvac", "MEPFamilyConnectorCalculationPiping"):
+                elif o.name in CONNECTOR_CLASSES[1:]:
                     x = objgraph.ref(o.fields.get("m_idSystem"))
                     if x is not None:
                         sids.add(x)
