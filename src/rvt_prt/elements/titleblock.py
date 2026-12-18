@@ -16,6 +16,8 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from ..core import memory
+
 MODULES = ("titleblock", "images", "pens", "objgraph", "registry")
 
 
@@ -319,7 +321,8 @@ def width_factors(path):
     """{text or label type id: Width Factor} of the TextNoteAttributes and TagNoteAttributes that
     set one other than 1: the built-in TEXT_WIDTH_SCALE in the type's ParamValueSetDouble. Revit
     prints the type's text squeezed to it (annotations.TextNote.width_factor)."""
-    return {eid: w for eid, w in _type_doubles(path, TEXT_WIDTH_SCALE).items() if 0.01 <= w <= 100 and w != 1.0}
+    return {eid: w for eid, ps in _type_doubles(path).items() if (w := ps.get(TEXT_WIDTH_SCALE)) is not None
+            and 0.01 <= w <= 100 and w != 1.0}
 
 
 TEXT_TAB_SIZE = -1006326  # Autodesk BuiltInParameter: a text type's Tab Size, paper feet
@@ -329,22 +332,24 @@ def tab_sizes(path):
     """{text type id: Tab Size, paper feet}: TEXT_TAB_SIZE in the type's ParamValueSetDouble. A tab
     in its text moves on to the next multiple of it from the box's left (a cover's numbered
     disclaimer, 10 mm: each item's text 28.31 pt right of its number in Revit's PDF, 28.35 here)."""
-    return {eid: t for eid, t in _type_doubles(path, TEXT_TAB_SIZE).items() if 0 < t < 1}
+    return {eid: t for eid, ps in _type_doubles(path).items() if (t := ps.get(TEXT_TAB_SIZE)) is not None and 0 < t < 1}
 
 
-def _type_doubles(path, param):
-    """{text or label type id: the type's value of the built-in parameter `param`}, from the
-    ParamValueSetDouble of TextNoteAttributes and TagNoteAttributes."""
+@memory.per_file
+def _type_doubles(path):
+    """{text or label type id: {built-in parameter id: value}}, from the ParamValueSetDouble of
+    TextNoteAttributes and TagNoteAttributes: read once a file (each title block symbol read the
+    types for text_types, twice: 31 reads of 5,000-odd types in a large MEP model's cold print)."""
     from ..core import objgraph
     out = {}
     for eid, g in objgraph.elements(path, ("TextNoteAttributes", "TagNoteAttributes")):
         for o in g.objects:
             if o.name == "ParamValueSetDouble":
                 for e in o.fields.get("m_paramSet", []):
-                    if (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64") == param:
-                        v = e.get("m_value")
-                        if isinstance(v, float):
-                            out[eid] = v
+                    param = (e.get("m_paramId") or {}).get("m_id", {}).get("m_id64")
+                    v = e.get("m_value")
+                    if param is not None and isinstance(v, float):
+                        out.setdefault(eid, {})[param] = v
                 break
     return out
 
@@ -383,6 +388,7 @@ def type_colours(path):
     return out
 
 
+@memory.per_file
 def text_types(path):
     """{text type id: (font name, size ft, bold, italic, width factor, tab size ft or None)} of the
     label and text types: the font and size from the type's FontElem, a label type's
