@@ -105,6 +105,14 @@ def _caches_need(source):
             linkgeom.CACHES_VM_BASE + linkgeom.CACHES_VM_PER_MB * mb)
 
 
+class _Drawn:
+    """What RevitModel._draw has drawn of a print so far, for _finish: the files written, the
+    sheets' pages (PDF bytes) and drawings by sheet (id), and the DXF views' names written."""
+
+    def __init__(self):
+        self.written, self.pages, self.drawings, self.seen = [], {}, {}, set()
+
+
 class NoSheets(LookupError):
     """No sheet of the model matches the request (or it has none)."""
 
@@ -385,7 +393,6 @@ class RevitModel:
         loaded and the others dropped (memory.unload); the files written, as _output writes them
         drawn together. The host's own geometry (args' link items) stays loaded throughout."""
         from .render import batches
-        from .render.pool import sheet_file
         host = args["link_items"][0]
         boxes = {}
         with timer.stage("link meshes", say=False):
@@ -394,7 +401,7 @@ class RevitModel:
                 memory.unload(l.path)
         shows = batches.sheet_models(target_sheets, boxes)
         groups = batches.plan(target_sheets, shows, need, limit - need.get(0, 0))
-        loaded, pages, drawings, seen, written = {}, {}, {}, set(), []
+        loaded, got = {}, _Drawn()
         for g, (sheets, models) in enumerate(groups):
             for k in [k for k in loaded if k not in models]:
                 del loaded[k]
@@ -405,23 +412,46 @@ class RevitModel:
                     loaded[k] = self._load_model(sources[k], args["footprints"], timer)
             progress.step(f"group {g + 1}/{len(groups)}: {len(sheets)} sheet(s), {len(models)} linked model(s)")
             a = dict(args, link_items=[host] + [loaded[k] for k in sorted(loaded)])
-            if fmt == "pdf" and separate:
-                written += render.write(sheets, str(output_path), workers=workers, separate=True, all_sheets=target_sheets, **a)
-            elif fmt == "pdf" or fmt in IMAGES:
-                pages.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, pages=True, **a)))
-            elif fmt == "dwfx":
-                drawings.update(zip((s.number for s in sheets), render.write(sheets, None, workers=workers, fmt="drawings", **a)))
-            else:
-                from .formats import dxf
-                for sheet_views in self._view_drawings(sheets, a).values():
-                    for d in sheet_views:
-                        if d.name not in seen:
-                            seen.add(d.name)
-                            f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
-                            dxf.write(d, f)
-                            written.append(f)
+            self._draw(fmt, output_path, separate, sheets, a, workers, target_sheets, got)
         for k in list(loaded):
             memory.unload(sources[k].path)
+        return self._finish(fmt, output_path, separate, target_sheets, got)
+
+    def _write(self, fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer, batched):
+        """The sheets drawn and written in one format, from _prepare's `args`: the files written."""
+        if batched:
+            return self._batched(fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer)
+        if fmt == "pdf" and not separate:  # drawn and joined to the file at once (render.write)
+            render.write(target_sheets, str(output_path), workers=workers, **args)
+            return [output_path]
+        got = _Drawn()
+        self._draw(fmt, output_path, separate, target_sheets, args, workers, target_sheets, got)
+        return self._finish(fmt, output_path, separate, target_sheets, got)
+
+    def _draw(self, fmt, output_path, separate, sheets, args, workers, all_sheets, got):
+        """Draw `sheets` (some or all of `all_sheets`, the print's) in `fmt` into `got` (_Drawn):
+        a PDF's separate files written at once, else each sheet's page or drawing kept for
+        _finish; a DXF's views written at once, each once."""
+        if fmt == "pdf" and separate:
+            got.written += render.write(sheets, str(output_path), workers=workers, separate=True, all_sheets=all_sheets, **args)
+        elif fmt == "pdf" or fmt in IMAGES:
+            got.pages.update(zip(map(id, sheets), render.write(sheets, None, workers=workers, pages=True, **args)))
+        elif fmt == "dwfx":
+            got.drawings.update(zip(map(id, sheets), render.write(sheets, None, workers=workers, fmt="drawings", **args)))
+        else:
+            from .formats import dxf
+            for sheet_views in self._view_drawings(sheets, args).values():
+                for d in sheet_views:
+                    if d.name not in got.seen:
+                        got.seen.add(d.name)
+                        f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
+                        dxf.write(d, f)
+                        got.written.append(f)
+
+    def _finish(self, fmt, output_path, separate, target_sheets, got):
+        """The files of what _draw kept in `got`, in the sheets' order: one PDF of the pages, the
+        images, or the DWFx (one, or one a sheet); every file written."""
+        written = got.written
         if fmt == "pdf" and not separate:
             from . import pdf
             from .render import layers as render_layers
@@ -429,57 +459,21 @@ class RevitModel:
             from .render.pool import info as pool_info
             progress.step(f"writing {output_path}")
             pathlib.Path(output_path).write_bytes(pdf.joined_bytes(
-                [pages[s.number] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
+                [got.pages[id(s)] for s in target_sheets], [(s.number, i + 1) for i, s in enumerate(target_sheets)],
                 sheet_links(target_sheets), render_layers.listing(), pool_info(target_sheets)))
             written.append(output_path)
         elif fmt in IMAGES:
-            written += self._images(fmt, output_path, target_sheets, [pages[s.number] for s in target_sheets])
-        elif fmt == "dwfx":
-            from .formats import dwfx
-            if separate:
-                for s in target_sheets:
-                    written.append(output_path / sheet_file(s, "dwfx"))
-                    dwfx.write([drawings[s.number]], written[-1])
-            else:
-                dwfx.write([drawings[s.number] for s in target_sheets], output_path)
-                written.append(output_path)
-        return written
-
-    def _write(self, fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer, batched):
-        """The sheets drawn and written in one format, from _prepare's `args`: the files written."""
-        written = []
-        if batched:
-            written += self._batched(fmt, output_path, separate, target_sheets, sources, args, need, limit, workers, timer)
-        elif fmt == "pdf" and separate:
-            written += render.write(target_sheets, str(output_path), workers=workers, separate=True, **args)
-        elif fmt == "pdf":
-            render.write(target_sheets, str(output_path), workers=workers, **args)
-            written.append(output_path)
-        elif fmt in IMAGES:
-            pages = render.write(target_sheets, None, workers=workers, pages=True, **args)
-            written += self._images(fmt, output_path, target_sheets, pages)
+            written += self._images(fmt, output_path, target_sheets, [got.pages[id(s)] for s in target_sheets])
         elif fmt == "dwfx":
             from .formats import dwfx
             from .render.pool import sheet_file
-            drawings = render.write(target_sheets, None, workers=workers, fmt="drawings", **args)
             if separate:
-                for s, d in zip(target_sheets, drawings):
+                for s in target_sheets:
                     written.append(output_path / sheet_file(s, "dwfx"))
-                    dwfx.write([d], written[-1])
+                    dwfx.write([got.drawings[id(s)]], written[-1])
             else:
-                dwfx.write(drawings, output_path)
+                dwfx.write([got.drawings[id(s)] for s in target_sheets], output_path)
                 written.append(output_path)
-        else:
-            from .formats import dxf
-            seen = set()
-            for drawings in self._view_drawings(target_sheets, args).values():
-                for d in drawings:
-                    if d.name in seen:
-                        continue
-                    seen.add(d.name)
-                    f = output_path / ("".join(c if c.isalnum() or c in " -_." else "_" for c in d.name) + ".dxf")
-                    dxf.write(d, f)
-                    written.append(f)
         return written
 
     @staticmethod
