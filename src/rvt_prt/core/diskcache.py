@@ -9,6 +9,7 @@ import gc
 import os
 import pathlib
 import pickle
+import threading
 
 from . import paths
 
@@ -69,18 +70,32 @@ def stamp(path, modules):
     return (st.st_mtime_ns, st.st_size, _code_hash(tuple(modules)))
 
 
+_BUILDING = [0, False]  # caches being built in this process (on any thread); collection on before the first
+_BUILDING_LOCK = threading.Lock()
+
+
 def _uncollected(compute):
     """compute() with the cyclic collector off: a cache is built of millions of new objects (a
     model's records), few of them in cycles, and the collector's passes over them were 3.6 s of
     the 33 s Snowdon HVAC took to print after a link changed. What cycles it leaves are collected
-    when it is done (memory.trim, below)."""
-    was = gc.isenabled()
-    gc.disable()
+    when it is done (memory.trim, below).
+
+    Collection is the process's, not a thread's: it comes back on once no thread is building a
+    cache. Each build putting back what it found let the prefetch thread's end of one (a model's
+    phases) turn collection on under the main thread's (the view titles, whose family documents
+    a large MEP model with no links took 16.2 s to build so, 4.7 s without collecting)."""
+    with _BUILDING_LOCK:
+        if _BUILDING[0] == 0:
+            _BUILDING[1] = gc.isenabled()
+            gc.disable()
+        _BUILDING[0] += 1
     try:
         return compute()
     finally:
-        if was:
-            gc.enable()
+        with _BUILDING_LOCK:
+            _BUILDING[0] -= 1
+            if _BUILDING[0] == 0 and _BUILDING[1]:
+                gc.enable()
 
 
 def cached(path, name, modules, compute):
