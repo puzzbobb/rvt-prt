@@ -30,9 +30,11 @@ def _sources():
 
 @functools.cache
 def _code_hash(modules):
+    """The source of `modules`, each named by its file's name, or by its path in the package where
+    two share a name ("geometry/links")."""
     h = hashlib.sha1()
     for m in modules:
-        found = _sources().get(m, [])
+        found = [SRC / f"{m}.py"] if "/" in m else _sources().get(m, [])
         if len(found) != 1:
             raise LookupError(f"decoder module {m!r}: {len(found)} files named {m}.py in the package")
         h.update(found[0].read_bytes())
