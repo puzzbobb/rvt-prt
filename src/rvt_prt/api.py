@@ -315,6 +315,8 @@ class RevitModel:
                     Default RVT_PRT_LAYERS=1, else none, as Revit's PDFs.
                 hide_unreferenced_tags: Elevation marks and section lines of views on no sheet
                     not drawn (Revit's Hide unreferenced view tags).
+                thin_lines: Every line at one thin width, 0.24 pt (the thinnest
+                    Revit prints), whatever its pen. Default off.
                 halftone_thin_lines: A halftone linked model's lines black, at the model's
                     thinnest pen, not grey (Revit's Replace halftone with thin lines).
                 links_blue: The linked models' lines blue (Revit's View links in blue).

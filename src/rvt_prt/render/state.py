@@ -27,6 +27,7 @@ RASTER_DPI = None  # Raster quality: images scaled down to this many pixels an i
 PAPER = None  # (paper size, orientation, zoom, placement) a PDF's sheets are put on paper by (placement.place); None: each page the sheet
 IMAGE_DPI = None  # an image print's pixels an inch (formats/image.py); None its DEFAULT_DPI
 RASTER = False  # Raster processing: each page an image (sheet.draw_sheet), at RASTER_DPI or 300
+THIN_LINES = False  # every line one thin width, the thinnest Revit prints, 0.24 pt (colours.apply); default: each its pen's
 CLEAN_LINES = False  # lines chained, corners mitred, patterns run on around corners (primitives.clean_ops); default: as Revit prints
 DOC_INFO = None  # a finished PDF's document information (pdf.document_info: date, producer, ... pdfa); "titled": titles filled (pool._info)
 STAMPS = {}  # {sheet number: its plot stamp's text} by print --stamp (sheetparams.texts); drawn by sheet.draw_sheet

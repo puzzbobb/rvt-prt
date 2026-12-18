@@ -15,6 +15,7 @@ Writing (render/, formats/drawing.from_page, render/pool):
 - Point(x, y) (.x, .y), Rect(x0, y0, x1, y1) (x0..y1, width, height, tl/tr/br/bl, |), Matrix(degrees).
 - Layers: layer(page, name) (a with block), layer_ops(page, name, operators), order_layers(doc, order).
 - Images: image_size, resampled_image(bytes, w, h). Colours: grey_colours(page, stroke, fill, text), grey_image(bytes).
+  Line widths: line_widths(page, width).
 - Font (font_from_file, builtin_font, char_advance): name, buffer, is_bold, is_italic, has_glyph(ord(c)),
   text_length(text, fontsize=).
 
@@ -442,6 +443,7 @@ _NUMBER = rb"[-+]?(?:\d+\.?\d*|\.\d+)"
 # render write them (no colour spaces, patterns or shadings)
 _COLOUR_OP = re.compile(rb"(?<![^\s\[\]()<>{}/%])((?:" + _NUMBER + rb"\s+){1,4})(RG|rg|G|g|K|k)(?![^\s\[\]()<>{}/%])")
 _TEXT_OBJECT = re.compile(rb"(?<![^\s])(BT|ET)(?![^\s])")
+_WIDTH_OP = re.compile(rb"(?<![^\s\[\]()<>{}/%])(" + _NUMBER + rb")\s+w(?![^\s\[\]()<>{}/%])")
 
 
 def _rgb(values):
@@ -483,6 +485,24 @@ def grey_colours(page, stroke, fill, text):
             else:
                 out.append(recoloured(part, in_text))
         doc.update_stream(xref, b"".join(out))
+
+
+def line_widths(page, width):
+    """Every line width the page's content sets (its `w` operators) made `width` (points), but
+    a width of 0, the thinnest the device draws, kept. As in grey_colours, the page's text is in
+    hex strings, so no operator is looked for inside a string."""
+    doc, to = page.parent, b"%s w" % _format_w(width).encode()
+
+    def one(m):
+        return m.group(0) if float(m.group(1)) == 0 else to
+    for xref in page.get_contents():
+        data = doc.xref_stream(xref)
+        if data:
+            doc.update_stream(xref, _WIDTH_OP.sub(one, data))
+
+
+def _format_w(v):
+    return f"{v:.4g}"
 
 
 def _format_g(v):

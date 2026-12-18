@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rvt-prt print --thin-lines` (`render_to_pdf(thin_lines=True)`, the browser's Thin lines box): every
+  line printed at one thin width, 0.24 pt, whatever its pen.
 - `rvt-prt run JOBFILE`: the print jobs of a JSON job file (models, sets or sheets, formats, outputs
   and settings), each model in a process of its own, for unattended issues.
 - `rvt-prt print --pdfa`, `--pdf-info` and `--pdf-author NAME` (`render_to_pdf(pdfa=True, ...)`): PDF/A-2b

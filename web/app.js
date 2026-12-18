@@ -550,7 +550,7 @@ $("print").onclick = () => {
 // writes them, so a file saved here or there loads in either. Kept in this browser with the format.
 const OPTIONS_KEY = "rvt-prt.print";
 const SETTINGS_FILE = "rvt-prt print settings";
-const BOXES = ["hide_unreferenced_tags", "halftone_thin_lines", "links_blue", "clean_lines", "layers", "raster"];
+const BOXES = ["hide_unreferenced_tags", "halftone_thin_lines", "links_blue", "clean_lines", "thin_lines", "layers", "raster"];
 const CHOICES = ["raster_quality", "colour", "orientation"];
 const TEXTS = ["file_name", "date_format", "invalid_char"];
 const NAMED_PAPERS = () => [...$("s-paper").options].map((o) => o.value).filter((v) => v && v !== "custom");

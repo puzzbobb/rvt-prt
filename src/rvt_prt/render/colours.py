@@ -10,9 +10,16 @@ M101's 1,884 lines of linked architecture drowned out its ductwork.
 A page is made grey once it is drawn (state.COLOUR, apply), whichever module set its colours;
 images when they are embedded (paper.compact_image, by the same weights); and the linked models' linework recorded
 for DWFx (pool.sheet_drawing) by prim.
+
+Thin lines (state.THIN_LINES, rvt-prt's own, as Revit's Thin Lines view switch shows a view on
+screen): every line of the page, and of the recorded linework, at one width, the thinnest Revit
+prints (pens.MIN_PT, 0.24 pt). Not the model's pen 1: test02's annotation pen 1 is 0.85 pt,
+thicker than most of its lines (0.28 and 0.37 pt). A width of 0 (the thinnest the device draws)
+stays 0.
 """
 from .. import pdf
 from . import state
+from ..model.pens import MIN_PT
 from .linework import LINK_GREY
 
 MODES = ("colour", "black", "grey")
@@ -35,10 +42,15 @@ def apply(page):
     """The page's colours as state.COLOUR asks: lines and text by `line`, fills their luminance."""
     if state.COLOUR != "colour":
         pdf.grey_colours(page, line, luminance, line)
+    if state.THIN_LINES:
+        pdf.line_widths(page, MIN_PT)
 
 
 def prim(p):
-    """A recorded drawing.Prim with its stroke and fill colours made grey as `apply` does."""
+    """A recorded drawing.Prim with its stroke and fill colours made grey, and its width thin, as
+    `apply` does."""
+    if state.THIN_LINES and p.width:
+        p.width = MIN_PT
     if state.COLOUR != "colour":
         if p.colour is not None:
             p.colour = (line(p.colour),) * 3

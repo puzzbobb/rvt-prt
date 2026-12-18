@@ -116,6 +116,7 @@ rvt-prt print model.rvt -o plans.pdf --sheet M101 --sheet M102 -j 4
 | `--geometry-jobs N` | Models and links whose caches are built at once on a first print. Default: `RVT_PRT_GEOMETRY_JOBS`, else `0`, which means as many as the cores and free memory allow. `1` builds them one after another in the printing process |
 | `--sheet-timeout SECONDS` | Stop a sheet that takes longer than this to draw. It is drawn again without its sections' model linework, and failing that left blank with a note. Default: `RVT_PRT_SHEET_TIMEOUT`, else no limit |
 | `--memory-limit GB` | The most address space the print and each of its workers may take. The print runs in a process of its own, and past the limit it stops with one line (`out of memory within --memory-limit ...`, exit status 1). Linux and macOS |
+| `--thin-lines`, `--no-thin-lines` | Print every line at one thin width, whatever its pen. See [Thin lines](#thin-lines). Default off |
 | `--clean-lines`, `--no-clean-lines` | Draw lines as CAD plots do: lines that meet as one line with sharp corners, and line patterns running on around corners. See [Clean lines](#clean-lines). Default: `RVT_PRT_CLEAN_LINES=1`, else off (lines as Revit prints them) |
 | `--colour {colour,black,grey}` | As Revit's print colour options: `colour`, `black` (Black Lines) or `grey` (Grayscale). See [Colour](#colour). Default: `RVT_PRT_COLOUR`, else `colour` |
 | `--paper SIZE` | Put each sheet on this paper: `A0` to `A4`, `Letter`, `Tabloid`, `ANSI-D`, `ARCH-D`, ... or `841x594mm`. See [Paper](#paper). Default: each page is the sheet |
@@ -355,6 +356,22 @@ It applies to PDF and DWFx. Set `RVT_PRT_CLEAN_LINES=1` to make it the default; 
 `render_to_pdf(..., clean_lines=True)`. In the browser version, tick **Clean lines** under
 **Print settings**.
 
+### Thin lines
+
+`--thin-lines` prints every line at one width, 0.24 pt (1/300 in), the thinnest line Revit
+prints, whatever its pen: the model's lines, hatching, the title block, text boxes and tables.
+It is like Revit's **Thin Lines** switch, which shows a view this way on screen, and is useful
+for checking a dense drawing or for a print to mark up. Text and fills are not changed, and a
+line of width 0 (the thinnest the printer draws) stays so.
+
+The width is the same for every model, not the model's pen 1: some models' pen 1 is heavier
+than most of their lines (test02's annotation pen 1 is 0.85 pt; its walls print at 0.37 pt).
+
+On Snowdon HVAC's M101 the PDF has one line width instead of eight, and is 5% smaller. It
+costs nothing measurable. It applies to PDF, DWFx, DXF and images. In Python, use
+`render_to_pdf(..., thin_lines=True)`. In the browser version, tick **Thin lines** under
+**Print settings**.
+
 ### Colour
 
 `--colour` does what Revit's Print Setup colour options do:
@@ -476,7 +493,7 @@ the browser version, tick **PDF layers** under **Print settings**.
 `--save-settings office.json` saves the print's settings (every option on this page that changes
 what is printed or how files are named) to a JSON file, as Revit saves a print setup by name.
 `--settings office.json` prints with them. Options given as well override the file's, and the
-on and off options have `--no-` forms for that: `--no-layers`, `--no-clean-lines`.
+on and off options have `--no-` forms for that: `--no-layers`, `--no-clean-lines`, `--no-thin-lines`.
 
 ```bash
 rvt-prt print model.rvt -o issue --colour black --paper A3 --name "<pn>-<s>_<r>" --save-settings office.json

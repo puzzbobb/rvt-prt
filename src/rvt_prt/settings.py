@@ -1,6 +1,6 @@
 """A print's settings, together: what Revit's Print Setup offers (colours, Hide unreferenced view
 tags, Replace halftone with thin lines, View links in blue, Raster processing, Raster quality, Paper size, Orientation, Zoom, Paper placement) and rvt-prt's own (clean lines,
-layers, file names, plot stamp, watermark, document information, PDF/A). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
+thin lines, layers, file names, plot stamp, watermark, document information, PDF/A). RevitModel.render_to_pdf and render_to_dwfx take them as keyword arguments or
 as one PrintSettings; `rvt-prt print` from its options.
 
 Each setting not given takes its environment variable's value where it has one (ENV), else its
@@ -21,6 +21,7 @@ RASTER_QUALITIES = ("low", "medium", "high", "presentation")
 class PrintSettings:
     colour: str = "colour"  # "colour", "black" (Black Lines) or "grey" (Grayscale): render/colours.py
     clean_lines: bool = False  # lines chained, corners mitred, patterns run on (render/primitives.clean_ops)
+    thin_lines: bool = False  # every line at one thin width, the thinnest Revit prints (render/colours.apply)
     layers: bool = False  # PDF layers by what is drawn (render/layers.py)
     file_name: str | None = None  # a sheet's own file's name from its fields (sheetparams.file_name)
     date_format: str | None = None  # <d>'s format in names, .NET tokens ("yy-MM-dd"): sheetparams.date_text; None yyyy-MM-dd
@@ -105,6 +106,7 @@ class PrintSettings:
         fmt = "pdf" if image else fmt  # on paper as a PDF's page is
         state.COLOUR = self.colour
         state.CLEAN_LINES = bool(self.clean_lines)
+        state.THIN_LINES = bool(self.thin_lines)
         state.RASTER = fmt == "pdf" and bool(self.raster) and not image  # an image is one already
         state.LAYERS = fmt == "pdf" and bool(self.layers) and not state.RASTER and not image \
             and not self.pdfa  # an image has no layers; PDF/A's are kept out of its files

@@ -148,6 +148,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="what replaces the characters a file name cannot hold (default _; \"\" leaves them out)")
     pr.add_argument("--hide-unreferenced-tags", action=argparse.BooleanOptionalAction, default=None,
                     help="as Revit's Print Setup option: no elevation mark or section line of a view that is on no sheet")
+    pr.add_argument("--thin-lines", action=argparse.BooleanOptionalAction, default=None,
+                    help="print every line at one thin width, 0.24 pt (the thinnest Revit prints), whatever its pen (default: each at its pen's)")
     pr.add_argument("--halftone-thin-lines", action=argparse.BooleanOptionalAction, default=None,
                     help="as Revit's Replace halftone with thin lines: a halftone linked model's lines black and thin, not grey")
     pr.add_argument("--links-blue", action=argparse.BooleanOptionalAction, default=None,
@@ -335,7 +337,7 @@ def _print_settings(args):
     base = PrintSettings.load(args.settings) if args.settings else None
     settings = PrintSettings.of(
         base,
-        clean_lines=args.clean_lines, file_name=args.name, colour=args.colour, layers=args.layers,
+        clean_lines=args.clean_lines, thin_lines=args.thin_lines, file_name=args.name, colour=args.colour, layers=args.layers,
         hide_unreferenced_tags=args.hide_unreferenced_tags, halftone_thin_lines=args.halftone_thin_lines,
         links_blue=args.links_blue, raster=args.raster, raster_quality=args.raster_quality, paper=args.paper,
         orientation=args.orientation, zoom=args.zoom, placement=args.placement, date_format=args.date_format,
