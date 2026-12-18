@@ -260,7 +260,12 @@ impl BRep {
         let token: i64 = token.extract().map_err(|_| E::Other)?;
         let key = (source, t.get_item(2).map_err(|_| E::Other)?);
         if let Some(hit) = self.edges.bind(py).get_item(key).map_err(|_| E::Other)? {
-            return if hit.is_none() { Ok(None) } else { Ok(Some(hit.extract().map_err(|_| E::Other)?)) };
+            if hit.is_none() {
+                return Ok(None);
+            }
+            // a target queued but never read, past the end of a partial graph: none
+            let hit: usize = hit.extract().map_err(|_| E::Other)?;
+            return Ok((hit < self.objects.bind(py).len()).then_some(hit));
         }
         if token == 0xFFFF_FFFF {
             return Ok(None);
