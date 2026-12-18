@@ -628,12 +628,12 @@ def root(path, body):
         return None
 
 
-def root_fields(path, keys):
+def root_fields(path, keys, bodies=None):
     """{element id: {key: value}} of the root object's fields `keys` of every channel-102 record
-    whose root reads (root), a key its class lacks left out. The extension's GraphReader.root_fields
-    reads the roots without making the fields it is not asked for (Snowdon's seven models, 147,000
-    roots: 7.7 s decoded whole in Python, 3.5 s so)."""
-    bodies = {eid: b for eid, b in channel_bodies(path, 102).items() if len(b) >= 2}
+    (or of `bodies`, {element id: body}) whose root reads (root), a key its class lacks left out.
+    The extension's GraphReader.root_fields reads the roots without making the fields it is not
+    asked for (Snowdon's seven models, 147,000 roots: 7.7 s decoded whole in Python, 3.5 s so)."""
+    bodies = {eid: b for eid, b in (channel_bodies(path, 102) if bodies is None else bodies).items() if len(b) >= 2}
     dec = decoder(path)
     native = getattr(dec.native, "root_fields", None)
     if native is not None and all(type(b) is bytes for b in bodies.values()):

@@ -415,8 +415,8 @@ def _instance_transforms(path):
                 instances[eid] = body
             elif c == "FamilySymbol":
                 symbols[eid] = body
-    mirrored = {eid: bool(g.objects[0].fields.get("m_mirrored"))
-                for eid, g in objgraph.elements(path, ("FamilySymbol",), symbols)}
+    # the root's field alone: the symbols' whole graphs are decoded for nothing else here
+    mirrored = {eid: bool(f.get("m_mirrored")) for eid, f in objgraph.root_fields(path, ("m_mirrored",), symbols).items()}
     out = {}
     for eid, g in objgraph.elements(path, ("FamilyInstance",), instances):
         info = next((o for o in g.objects if o.name == "InstanceInfo" and "m_Trf" in o.fields), None)
@@ -435,9 +435,13 @@ def _view_owned(path):
     """{FamilyInstance id: owner view id} of the project's instances a view owns
     (m_ownerDBViewId): they show only in that view, never through a link."""
     from ..core import objgraph
+    # the roots alone, not each instance's whole graph (Snowdon Architectural: 7,787 instances,
+    # whose graphs _instance_transforms and instance_family decode again)
+    bodies = objgraph.channel_bodies(path, 102)
+    ids = objgraph._class_index(path).get("FamilyInstance", ())
     out = {}
-    for eid, g in objgraph.elements(path, ("FamilyInstance",)):
-        v = objgraph.ref(g.objects[0].fields.get("m_ownerDBViewId"))
+    for eid, f in sorted(objgraph.root_fields(path, ("m_ownerDBViewId",), {i: bodies[i] for i in ids}).items()):
+        v = objgraph.ref(f.get("m_ownerDBViewId"))
         if v is not None:
             out[eid] = v
     return out
