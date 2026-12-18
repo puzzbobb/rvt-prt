@@ -385,7 +385,10 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
                         for i, s in enumerate(sheets)], sheet_seconds(pen_path))
         from ..core import progress
         progress.step(f"drawing {len(tasks)} sheet(s), up to {workers} at a time")
-        gc.collect()
+        # what is new since the last collection (the model's caches dropped, memory.forget: a full
+        # one) not frozen with the rest if it is garbage; a full collection here passed over all
+        # the print held (3.6 s of a large MEP model's cold print under the profiler)
+        gc.collect(1)
         gc.freeze()  # the workers' collections leave the parent's objects alone: their pages stay shared, not copied per worker
         seconds, memory = {}, sheet_seconds(pen_path, "memory") if pen_path else {}
         try:

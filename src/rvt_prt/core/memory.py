@@ -94,7 +94,7 @@ def _resident():
         return 0
 
 
-def trim(grown=0):
+def trim(grown=0, full=None):
     """Collect, then hand the C heap's free pages back to the system (glibc's malloc_trim, where
     there is one). What a cold stage built and dropped otherwise stays resident: Snowdon
     Architectural's cold meshes and saved graphics left a print's parent at 2.2 GB, 1.3 GB trimmed.
@@ -108,16 +108,16 @@ def trim(grown=0):
     WebAssembly heap is not handed back anyway. A trim without `grown` (a model's caches done,
     forget) is made everywhere.
 
-    A trim with `grown` (after a cache is built) collects the young generations alone: what a
-    build made with collection off is all in them, and a full collection passed over everything
-    the print held besides (a large MEP model with no links: five of 2.2 to 4.1 s each, at 3.8
-    to 4.6 GB resident, finding no cycles)."""
+    A trim with `grown` (after a cache is built), or not `full`, collects the young generations
+    alone: what a build made with collection off is all in them, and a full collection passed
+    over everything the print held besides (a large MEP model with no links: five of 2.2 to
+    4.1 s each, at 3.8 to 4.6 GB resident, finding no cycles)."""
     global _TRIMMED_AT
     now = _resident()
     if grown and (not now or now - _TRIMMED_AT < grown):
         return
     if gc.isenabled():
-        gc.collect(1 if grown else 2)
+        gc.collect(2 if (not grown if full is None else full) else 1)
     try:
         import ctypes
         ctypes.CDLL("libc.so.6").malloc_trim(0)

@@ -105,7 +105,9 @@ def meshes(link):
     back = _load(npz, src)
     out = out if back is None else back
     from ..core import memory
-    memory.trim()
+    # rvt-rs's freed memory handed back; its items hold no cycles, and a full collection here
+    # was 3.8 s of a large MEP model's cold print (under the profiler), passing over the rest
+    memory.trim(full=False)
     memory.decoded()
     return _place(_instances(out, src), link)
 
