@@ -159,11 +159,41 @@ def _doc_key(g):
     return fd.fields["m_contentDocGUID"]["m_guid"] if fd is not None else None
 
 
-def _own_family(recs, bodies):
+@dataclass
+class _Head:
+    """What _documents reads of a Family: its m_famId, the document its FamilyDocument names, its
+    name, category and, for a document's own Family, its member ids (its ElementIdIndexPairSet)."""
+    fam: int | None
+    doc: object
+    name: str
+    category: int | None
+    members: set
+
+
+def _heads(recs):
+    """{Family id: _Head} of every Family in the file, each decoded once and its graph not kept:
+    a Family's graph runs to a quarter of a megabyte (its members, symbols and parameters), and
+    holding them, twice decoded, was 1.2 GB of a large MEP model's 4,574 families, a third of its
+    print's peak while its family documents were built."""
+    out = {}
+    for eid in recs.of(("Family",)):
+        try:
+            g = recs.dec.graph(recs[eid])
+        except Exception:  # as Records.graph: a layout the catalog does not describe as stored
+            continue
+        f = g.objects[0].fields
+        fam, doc = objgraph.ref(f.get("m_famId")), _doc_key(g)
+        members = {objgraph.ref(e["m_elementId"]) for o in g.objects if o.name == "ElementIdIndexPairSet"
+                   for e in o.fields.get("m_data", [])} - {None} if fam is None and doc is None else set()
+        out[eid] = _Head(fam, doc, f.get("m_name") or "", element_id(f.get("m_categoryId")), members)
+    return out
+
+
+def _own_family(heads, recs, bodies):
     """A document's own Family: no m_famId and no FamilyDocument."""
     for eid in recs.of(("Family",), bodies):
-        g = recs.graph(eid)
-        if g is not None and objgraph.ref(g.objects[0].fields.get("m_famId")) is None and _doc_key(g) is None:
+        h = heads.get(eid)
+        if h is not None and h.fam is None and h.doc is None:
             return eid
     return None
 
@@ -182,15 +212,13 @@ def _documents(path):
     """documents' ({Family id: FamilyDoc}, {each document's own Family id: FamilyDoc}), each
     document's curves built once for both (Snowdon Architectural: 500 documents, 8 s twice)."""
     recs = records(path)
+    heads = _heads(recs)
     docs = {}
     for key, bodies in recs.docs.items():
-        own = _own_family(recs, bodies)
+        own = _own_family(heads, recs, bodies)
         if own is None:
             continue
-        g = recs.graph(own)
-        members = {objgraph.ref(e["m_elementId"]) for o in g.objects if o.name == "ElementIdIndexPairSet"
-                   for e in o.fields.get("m_data", [])} - {None}
-        docs[key] = FamilyDoc(own, "", members & recs.keys(), element_id(g.objects[0].fields.get("m_categoryId")))
+        docs[key] = FamilyDoc(own, "", heads[own].members & recs.keys(), heads[own].category)
     from ..model import pens
     from .fills import INVISIBLE
     invisible = {sid for sid, (cat, _kind) in pens.style_categories(path).items() if cat == INVISIBLE}
@@ -198,12 +226,10 @@ def _documents(path):
         _build(recs, d, invisible)
     recs._graphs.clear()  # decoded on demand again: kept, every file's graphs outgrow the memory a print has
     out, first = {}, {}
-    for eid in recs.of(("Family",)):
-        g = recs.graph(eid)
-        key = _doc_key(g) if g is not None else None
+    for eid, h in heads.items():
+        key, name = h.doc, h.name
         if key not in docs:
             continue
-        name = g.objects[0].fields.get("m_name") or ""
         out[eid] = dataclasses.replace(docs[key], name=name)
         if key not in first or (eid in recs.project and first[key][0] not in recs.project):
             first[key] = (eid, name)  # the document's name: its first project family's, else its first nesting family's
