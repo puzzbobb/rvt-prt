@@ -146,6 +146,10 @@ def test_a_sheet_is_allowed_what_it_grew_by_last_time_or_a_heavy_sheets_share():
     task = (0, SimpleNamespace(number="A101"), None, "pdf")
     assert pool._needs(task, {}) == pool.ROOMY
     assert pool._needs(task, {"A101": 100e6}) == pytest.approx(350e6)
+    # not drawn before: as the most another sheet of the model grew by, up to ROOMY
+    assert pool._needs(task, {}, most=40e6) == pytest.approx(260e6)
+    assert pool._needs(task, {"A101": 100e6}, most=40e6) == pytest.approx(350e6)
+    assert pool._needs(task, {}, most=3e9) == pool.ROOMY
 
 
 def test_an_earlier_phase_is_meshed_where_elements_exist_only_before_the_last(monkeypatch):

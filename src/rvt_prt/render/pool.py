@@ -129,7 +129,9 @@ def _attempt(tasks, workers, light=False, bar=None, seconds=None, memory=None):
         # ... unless there is room for every sheet running and one more to grow as they did when
         # last drawn (_needs; ROOMY each where that is not known): sheets of a second or two each,
         # a second apart, kept four cores to two and a half, and would a laptop's eight to three
-        roomy = bool(pending) and avail - floor() > sum(_needs(v[1], expect) for v in running.values()) + _needs(pending[0], expect)
+        most = max(memory.values(), default=0) if memory is not None and not light else 0
+        roomy = bool(pending) and avail - floor() > (sum(_needs(v[1], expect, most) for v in running.values())
+                                                     + _needs(pending[0], expect, most))
         began = False
         if pending and len(running) < workers and (not running or roomy or (avail > 2 * floor() and time.monotonic() - started > RAMP)):
             began = True
@@ -181,12 +183,22 @@ RAMP = 1.0  # seconds between starting one sheet's process and the next (_attemp
 ROOMY = 2e9
 
 
-def _needs(task, expect):
+def _needs(task, expect, most=0):
     """Bytes a sheet's process is allowed for when starting it without the ramp: half as much
     again as it grew by when last drawn, and 0.2 GB (it was drawn from kept linework then, perhaps,
-    and is worked out now); ROOMY for a sheet not drawn before."""
+    and is worked out now). A sheet not drawn before is allowed so for the most any sheet of the
+    model has grown by, when last drawn or in this print (`most`), up to ROOMY; ROOMY before any
+    sheet of it has been drawn.
+
+    With ROOMY for each sheet not drawn before, a model's first print drew its sheets one at a
+    time while less than 2.5 GB was free (the ramp's), as a large MEP model with no links left it
+    with its caches just built: its 60 sheets, which grew by 8 to 92 MB each, took 30 s to draw,
+    and 3.5 s once their sizes were known. A sheet that grows by more than it was allowed is
+    stopped when memory runs low (floor()) and drawn again with fewer at once."""
     was = expect.get(task[1].number)
-    return 1.5 * was + 0.2e9 if isinstance(was, (int, float)) and was > 0 else ROOMY
+    if not (isinstance(was, (int, float)) and was > 0):
+        was = most
+    return min(1.5 * was + 0.2e9, ROOMY) if was > 0 else ROOMY
 # Seconds a sheet's process may take before it is stopped (None: no limit). A sheet stopped is
 # drawn again without its sections' model linework, and failing that left blank with a note, as
 # one short of memory is. For files that are not trusted: a file can be made to take for ever.
