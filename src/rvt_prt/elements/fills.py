@@ -43,13 +43,28 @@ def curve_info(rf, path):
     return out
 
 
+MODULES = ("fills", "annotations", "patterns", "pens", "objgraph", "registry")
+
+
 def invisible_curves(rf, path):
+    """The CurveElems drawn in <Invisible lines>, kept on disk."""
+    from ..core import diskcache
+    return diskcache.cached(path, "invisible_curves", MODULES, lambda: _invisible_curves(rf, path))
+
+
+def _invisible_curves(rf, path):
     from ..model import pens
     cats = pens.style_categories(str(path))
     return {c for c, (s, _k) in curve_info(rf, path).items() if s is not None and cats.get(s, (None,))[0] == INVISIBLE}
 
 
 def read(rf, path):
+    """[Region] of the model's filled regions, kept on disk."""
+    from ..core import diskcache
+    return diskcache.cached(path, "filled_regions", MODULES, lambda: _read(rf, path))
+
+
+def _read(rf, path):
     from ..core import objgraph
     from ..model import pens
     info = curve_info(rf, path)

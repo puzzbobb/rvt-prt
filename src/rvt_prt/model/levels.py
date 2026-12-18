@@ -7,6 +7,11 @@ import functools
 @functools.cache
 def read(rf, path):
     """{level name: elevation feet} for every Level in the model."""
+    from ..core import diskcache
+    return diskcache.cached(path, "levels", ("levels", "objgraph", "registry"), lambda: _read(path))
+
+
+def _read(path):
     from ..core import objgraph
     out = {}
     for _eid, g in objgraph.elements(path, ("Level",)):

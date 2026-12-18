@@ -280,15 +280,33 @@ def _param_spec(path, param):
     return next((o.fields.get("m_specTypeId", {}).get("m_typeId") for o in g.objects if o.name.startswith("ParamDef")), None)
 
 
+def _disk(name, fn):
+    """fn(path), kept on disk with the schedules' items (ITEM_MODULES), so that a warm print
+    reads none of the file's records."""
+    @functools.cache
+    def wrapper(path):
+        from ..core import diskcache
+        return diskcache.cached(path, name, ITEM_MODULES, lambda: fn(path))
+    wrapper.__doc__ = fn.__doc__
+    return wrapper
+
+
 def revisions(rf, path):
     """{revision id: (number, description, date, issued to, issued by)}: ProjectRevision
     m_numberStr, m_description, m_date, m_issuedTo, m_issuedBy."""
+    return _revisions(str(path))
+
+
+def _read_revisions(path):
     return {
         eid: (f.get("m_numberStr", ""), f.get("m_description", ""), f.get("m_date", ""), f.get("m_issuedTo", ""),
               f.get("m_issuedBy", ""))
         for eid, g in objgraph.elements(path, ("ProjectRevision",))
         for f in [g.objects[0].fields]
     }
+
+
+_revisions = _disk("revisions", _read_revisions)
 
 
 @functools.cache
@@ -299,6 +317,18 @@ def _numbering(path):
     m_revisionNumberingSequenceId and m_numberStr, and each RevisionNumberingSequence's settings:
     Alphanumeric (m_sequence, its values doubled, tripled, ... once used up: "0000" after "08"),
     Numeric (m_startNumber, m_incrementSize, m_minimumDigits)."""
+    per_sheet, revs, settings = _numbering_read(path)
+    seqs = {}
+    for eid, (values, suffix, a, d, n) in settings.items():
+        if values:
+            seqs[eid] = lambda k, v=values, sx=suffix: v[k % len(v)] * (k // len(v) + 1) + sx
+        else:
+            seqs[eid] = lambda k, a=a, d=d, n=n, sx=suffix: str(a + k * d).zfill(n) + sx
+    return per_sheet, revs, seqs
+
+
+def _read_numbering(path):
+    """_numbering's, each sequence's settings as (values, suffix, start, increment, digits)."""
     per_sheet = any(g.objects[0].fields.get("m_revisionNumbering") == 1
                     for _eid, g in objgraph.elements(path, ("AllProjectRevisions",)))
     revs = {eid: (f.get("m_sequenceNumber", 0), objgraph.ref(f.get("m_revisionNumberingSequenceId")), f.get("m_numberStr", ""))
@@ -310,12 +340,12 @@ def _numbering(path):
             continue
         suffix = st.get("m_suffixStr") or ""
         values = [v.get("m_str", "") for v in st.get("m_sequence", []) if isinstance(v, dict)]
-        if values:
-            seqs[eid] = lambda k, v=values, sx=suffix: v[k % len(v)] * (k // len(v) + 1) + sx
-        elif "m_startNumber" in st:
-            a, d, n = st.get("m_startNumber", 1), st.get("m_incrementSize", 1), st.get("m_minimumDigits", 1)
-            seqs[eid] = lambda k, a=a, d=d, n=n, sx=suffix: str(a + k * d).zfill(n) + sx
+        if values or "m_startNumber" in st:
+            seqs[eid] = (values, suffix, st.get("m_startNumber", 1), st.get("m_incrementSize", 1), st.get("m_minimumDigits", 1))
     return per_sheet, revs, seqs
+
+
+_numbering_read = _disk("revision_numbering", _read_numbering)
 
 
 def sheet_revision_numbers(path, ids):
@@ -337,7 +367,7 @@ def sheet_revision_numbers(path, ids):
     return out
 
 
-def _instances(path):
+def _read_instances(path):
     """[(instance id, owner view id, (x, y) top-left sheet feet, schedule id)]: ScheduleInstance
     m_ownerDBViewId, origin_XYZ, m_scheduleId."""
     out = []
@@ -347,6 +377,9 @@ def _instances(path):
         if xyz:
             out.append((eid, objgraph.ref(f.get("m_ownerDBViewId")), (xyz[0], xyz[1]), objgraph.ref(f.get("m_scheduleId"))))
     return out
+
+
+_instances = _disk("schedule_instances", _read_instances)
 
 
 def on_sheets(rf, path, sheets, elevations=None):

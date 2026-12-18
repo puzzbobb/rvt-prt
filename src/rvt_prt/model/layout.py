@@ -79,7 +79,19 @@ def _paper(title_block):
     return left, 0.0, (x1 - left, y1)
 
 
+# what sheets reads by: its own, the views', viewports' and title blocks' decoders (titleblock.MODULES)
+MODULES = ("layout", "views", "viewports", "titleblock", "images", "pens", "objgraph", "registry")
+
+
 def sheets(rf, path):
+    """The model's sheets, their viewports and paper, kept on disk: read from the file's records
+    on every print, they were most of what a warm one read them for (a warm print reads none:
+    tests/integration/test_warm_print.py)."""
+    from ..core import diskcache
+    return diskcache.cached(path, "sheets", MODULES, lambda: _sheets(rf, path))
+
+
+def _sheets(rf, path):
     all_views = views.read(rf, path)
     by_viewport = {vid: v for v in all_views if not v.sheet for vid in v.sheet_viewport_ids}
     vps = viewports.read(rf, path)

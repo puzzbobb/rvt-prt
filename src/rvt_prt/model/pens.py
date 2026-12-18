@@ -174,6 +174,11 @@ def _style_dashes(path):
 @functools.cache
 def category_dashes(path):
     """{category id: {PROJECTION / CUT: dash lengths (points)}}: Object Styles line patterns."""
+    from ..core import diskcache
+    return diskcache.cached(path, "category_dashes", ("pens", "objgraph", "registry"), lambda: _category_dashes(path))
+
+
+def _category_dashes(path):
     dashes = style_dashes(path)
     out = {}
     for eid, g in _records(path, "GStyleElem"):

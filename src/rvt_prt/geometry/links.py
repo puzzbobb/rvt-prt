@@ -75,6 +75,15 @@ class Host:
 @functools.cache
 def read(rf, path):
     """The model's links, in element id order (Link)."""
+    import dataclasses
+
+    from ..core import diskcache
+    # kept on disk without the folder they are looked for in, which is the model's where it is now
+    found = diskcache.cached(path, "links", ("geometry/links", "objgraph", "registry"), lambda: _read(path))
+    return [dataclasses.replace(k, folder=pathlib.Path(path).resolve().parent) for k in found]
+
+
+def _read(path):
     from ..core import objgraph
     files, instances = {}, []
     for eid, g in objgraph.elements(path, ("RvtLinkSymbol", "RvtLinkInstance")):
@@ -97,6 +106,5 @@ def read(rf, path):
         m = trf["m_3x3"]
         axes = tuple(tuple(float(m[r][c]) for r in range(3)) for c in range(3))
         file_name, phase_map = files[type_id]
-        out.append(Link(eid, type_id, name, file_name, tuple(float(x) for x in trf["m_or"]), axes,
-                        folder=pathlib.Path(path).resolve().parent, phase_map=phase_map))
+        out.append(Link(eid, type_id, name, file_name, tuple(float(x) for x in trf["m_or"]), axes, phase_map=phase_map))
     return out

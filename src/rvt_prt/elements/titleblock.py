@@ -474,6 +474,12 @@ def read_symbol(sid, g, styles=None, types=None):
 
 def project_params(rf, path, extra=()):
     """{BuiltInParameter id: value} of the project's string parameters (ProjectInfo)."""
+    out = dict(_project_strings(rf, path))
+    out[REVISION_NUMBERS] = path  # resolved per sheet by sheet_revision (schedules.sheet_revision_numbers)
+    return out
+
+
+def _read_project_strings(rf, path):
     from ..core import objgraph
     out = {}
     for _eid, g in objgraph.elements(path, ("ProjectInfo",)):
@@ -482,8 +488,10 @@ def project_params(rf, path, extra=()):
                 for e in o.fields.get("m_paramSet", []):
                     if isinstance(e.get("m_value"), str) and e["m_value"]:
                         out.setdefault(e["m_paramId"]["m_id"]["m_id64"], e["m_value"])
-    out[REVISION_NUMBERS] = path  # resolved per sheet by sheet_revision (schedules.sheet_revision_numbers)
     return out
+
+
+_project_strings = _disk("project_strings", _read_project_strings)
 
 
 def sheet_revision(path, ids):
@@ -495,9 +503,14 @@ def sheet_revision(path, ids):
 
 
 def sheet_views(path):
-    """{sheet number: the sheet's view id}: the DBView records with m_sheetNumber. Their roots
-    alone, not each view's whole graph: every print, warm too, decoded them all (a large MEP
-    model's 2,670 views, 2.4 s of a 14 s warm print)."""
+    """{sheet number: the sheet's view id}: the DBView records with m_sheetNumber, kept on disk."""
+    from ..core import diskcache
+    return diskcache.cached(path, "sheet_views", MODULES, lambda: _sheet_views(path))
+
+
+def _sheet_views(path):
+    """sheet_views' from the views' roots alone, not each view's whole graph (a large MEP model's
+    2,670 views, 2.4 s decoded whole)."""
     from ..core import objgraph
     bodies = objgraph.channel_bodies(path, 102)
     ids = [i for name, ids in objgraph._class_index(path).items() if name.startswith("DBView") for i in ids]
@@ -586,6 +599,15 @@ def images(rf, path, tb_symbol):
 
 def symbols_by_id(rf, path, ids):
     """Annotation family symbols (texts, labels, lines) for the given symbol ids, e.g. tag types."""
+    import hashlib
+
+    from ..core import diskcache
+    ids = sorted(i for i in ids if i is not None)
+    name = "symbols_" + hashlib.sha1(repr(ids).encode()).hexdigest()[:10]
+    return diskcache.cached(path, name, MODULES, lambda: _symbols_by_id(path, ids))
+
+
+def _symbols_by_id(path, ids):
     from ..core import objgraph
     from ..model import pens
     # the symbols asked for, not every FamilySymbol (_symbol_graphs): every print, warm too,
