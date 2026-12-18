@@ -733,9 +733,34 @@ def insert_text(page, point, text, fontname="helv", fontsize=11, color=None, rot
     if color is not None:
         ops += pymupdf.ColorCode(color, "c") + pymupdf.ColorCode(color, "f")
     ops += tj + "TJ" + "\nET\nQ\n"
+    # lines drawn one after another share a content stream, while it is still the page's last: a
+    # stream each, made, compressed and the page's balance counted again for each, was 7.7 s of an
+    # MEP model's 60 sheets' 42 s drawing them (18,077 lines, profiled). Left uncompressed while
+    # it grows; the file's writing compresses it (finished_bytes, joined_bytes).
+    run = st.get("run")
+    if run is not None and run[2] < TEXT_RUN_BYTES and _last_contents(doc, page) == run[0]:
+        run[1].append(ops)
+        run[2] += len(ops)
+        doc.update_stream(run[0], "".join(run[1]).encode(), compress=False)
+        return 1
     page.wrap_contents()
-    doc.update_stream(pymupdf.TOOLS._insert_contents(page, b" ", True), ops.encode())
+    xref = pymupdf.TOOLS._insert_contents(page, b" ", True)
+    st["run"] = [xref, [ops], len(ops)]
+    doc.update_stream(xref, ops.encode(), compress=False)
     return 1
+
+
+TEXT_RUN_BYTES = 32_000  # a run's stream rewritten whole for each line: kept short
+
+
+def _last_contents(doc, page):
+    """The xref of the page's last content stream, from its /Contents as text: page.get_contents
+    walks the array in Python, 0.2 ms a call (7.3 s of 60 sheets' 18,077 lines)."""
+    kind, value = doc.xref_get_key(page.xref, "Contents")
+    if kind == "xref":
+        return int(value.split()[0])
+    parts = value.rstrip("]").split() if kind == "array" else []
+    return int(parts[-3].lstrip("[")) if len(parts) >= 3 and parts[-1] == "R" else None
 
 
 _BF = re.compile(rb"<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>")
