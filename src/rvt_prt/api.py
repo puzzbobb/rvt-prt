@@ -44,6 +44,12 @@ def _model_caches(source, host_path):
     if not isinstance(source, links.Host):
         families.view_owned(source.path)
     patterns.link_cut_patterns(source.path)
+    # design options and worksets read every record body of the file: here, beside the other
+    # caches' reading, not in the print's process once the model's meshes are in (a cold Snowdon
+    # Architectural's 4.3 s, when nothing else was left to wait for)
+    options.source_options(source.path)
+    if isinstance(source, links.Host):
+        worksets.source_worksets(source.path)
     # rvt-rs's meshes taken up (waiting for its thread) and saved, before the saved graphics are
     # decoded: decoded beside it, they peaked while rvt-rs still held its memory (a cold Snowdon
     # Architectural: 3.36 GB by itself, 2.79 GB so; its print 86.3-87.8 s, 83.8-85.3 s so, the
