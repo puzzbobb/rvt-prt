@@ -367,9 +367,10 @@ def _formats(args):
 
 
 def _model_command(args):
+    """`list`, `schedules` and `print`: the model read, its sheets chosen (--where) and the
+    templates checked once, then the command's own part."""
     from .api import RevitModel
     from .core import progress
-    from .render import scale_text
     settings = None
     fmts = []
     if args.command == "print":
@@ -407,37 +408,77 @@ def _model_command(args):
         return _list_views(args, model)
     if args.command == "list" and args.sets:
         return _list_sets(args, model)
-
     if args.command == "list":
-        if not model.sheets:
-            print(f"rvt-prt: {args.model} has no sheets", file=sys.stderr)
-        params = model.sheet_parameters if args.params or args.csv or args.json else {}
-        if args.csv:
-            import csv
-            columns = list(dict.fromkeys(n for s in chosen for n in params[s.number]))
-            w = csv.writer(sys.stdout, lineterminator="\n")
-            w.writerow(columns)
-            for s in chosen:
-                w.writerow([params[s.number].get(c, "") for c in columns])
-            return 0
-        if args.json:
-            print(json.dumps([{"number": s.number, "name": s.name,
-                               "size_in": [round(s.size[0] * 12, 2), round((s.size[1] - s.bottom) * 12, 2)],
-                               "viewports": [{"detail": v.detail, "view": v.view_name, "scale": scale_text(v.scale)}
-                                             for v in s.viewports],
-                               "parameters": params[s.number]} for s in chosen], indent=2, ensure_ascii=False))
-            return 0
-        for s in chosen:
-            vps_str = "; ".join(f"{v.detail} {v.view_name} ({scale_text(v.scale)})" for v in s.viewports)
-            print(f"{s.number:6} {s.name:32} {s.size[0] * 12:.1f} x {(s.size[1] - s.bottom) * 12:.1f} in  viewports: {vps_str}")
-            for name, value in params.get(s.number, {}).items():
-                if value and name not in ("Sheet Number", "Sheet Name"):
-                    print(f"       {name}: {value}")
-        return 0
-
+        return _list_sheets(args, model, chosen)
     if args.command == "schedules":
         return _schedules(args, model, {s.number for s in chosen})
 
+    failed = _choose(args, model, chosen)
+    if failed:
+        return failed
+    return _print(args, model, fmts, settings)
+
+
+def _print(args, model, fmts, settings):
+    """`print` of the sheets and views chosen (args.sheets, args.views) in the formats `fmts`."""
+    if len(fmts) > 1 or fmts[0] in ("png", "jpg", "tif"):  # images: by render_formats, a file per sheet
+        output = args.output or "out/sheets"
+        summary = model.render_formats(fmts, output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
+                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
+        print(f"wrote {_printed(summary)} as {', '.join(f.upper() for f in fmts)} to {summary['output']}"
+              f" ({len(summary['files'])} files) in {summary['elapsed_s']:.1f} s")
+        return 0
+    fmt, = fmts
+    output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
+    if fmt == "pdf":
+        summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
+                                     geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
+                                     settings=settings, views=args.views)
+    elif fmt == "dwfx":
+        summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
+                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
+    else:
+        summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs, views=args.views)
+    print(f"wrote {_printed(summary)} to {summary['output']}"
+          + (f" ({len(summary['files'])} files)" if len(summary["files"]) > 1 or fmt == "dxf" else "")
+          + f" in {summary['elapsed_s']:.1f} s")
+    return 0
+
+
+def _list_sheets(args, model, chosen):
+    """`list`: the sheets chosen, as a table (with --params their parameters), CSV or JSON."""
+    from .render import scale_text
+    if not model.sheets:
+        print(f"rvt-prt: {args.model} has no sheets", file=sys.stderr)
+    params = model.sheet_parameters if args.params or args.csv or args.json else {}
+    if args.csv:
+        import csv
+        columns = list(dict.fromkeys(n for s in chosen for n in params[s.number]))
+        w = csv.writer(sys.stdout, lineterminator="\n")
+        w.writerow(columns)
+        for s in chosen:
+            w.writerow([params[s.number].get(c, "") for c in columns])
+        return 0
+    if args.json:
+        print(json.dumps([{"number": s.number, "name": s.name,
+                           "size_in": [round(s.size[0] * 12, 2), round((s.size[1] - s.bottom) * 12, 2)],
+                           "viewports": [{"detail": v.detail, "view": v.view_name, "scale": scale_text(v.scale)}
+                                         for v in s.viewports],
+                           "parameters": params[s.number]} for s in chosen], indent=2, ensure_ascii=False))
+        return 0
+    for s in chosen:
+        vps_str = "; ".join(f"{v.detail} {v.view_name} ({scale_text(v.scale)})" for v in s.viewports)
+        print(f"{s.number:6} {s.name:32} {s.size[0] * 12:.1f} x {(s.size[1] - s.bottom) * 12:.1f} in  viewports: {vps_str}")
+        for name, value in params.get(s.number, {}).items():
+            if value and name not in ("Sheet Number", "Sheet Name"):
+                print(f"       {name}: {value}")
+    return 0
+
+
+def _choose(args, model, chosen):
+    """What `print` prints, in args.sheets and args.views: a set's sheets and views (--set) with
+    those named besides, of the sheets those of `chosen` (--where); 1 with what is wrong said, for
+    a set or view the model has not or no sheet left, else None."""
     if args.sets:  # a set's sheets and views, with those named besides
         found = model.sheet_sets
         missing = [n for n in args.sets if n not in found and n.casefold() not in {k.casefold() for k in found}]
@@ -473,29 +514,7 @@ def _model_command(args):
             print(f"rvt-prt: no sheet of {args.model} numbered {', '.join(named or [])} matches "
                   + " and ".join(f'"{w}"' for w in args.where), file=sys.stderr)
             return 1
-
-    if len(fmts) > 1 or fmts[0] in ("png", "jpg", "tif"):  # images: by render_formats, a file per sheet
-        output = args.output or "out/sheets"
-        summary = model.render_formats(fmts, output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
-        print(f"wrote {_printed(summary)} as {', '.join(f.upper() for f in fmts)} to {summary['output']}"
-              f" ({len(summary['files'])} files) in {summary['elapsed_s']:.1f} s")
-        return 0
-    fmt, = fmts
-    output = args.output or {"pdf": "out/sheets", "dwfx": "out/sheets", "dxf": "out/dxf"}[fmt]
-    if fmt == "pdf":
-        summary = model.render_to_pdf(output_path=output, sheet_numbers=args.sheets, workers=args.jobs, benchmark=True,
-                                     geometry_jobs=args.geometry_jobs, sheet_timeout=args.sheet_timeout,
-                                     settings=settings, views=args.views)
-    elif fmt == "dwfx":
-        summary = model.render_to_dwfx(output, args.sheets, args.jobs, geometry_jobs=args.geometry_jobs,
-                                       sheet_timeout=args.sheet_timeout, settings=settings, views=args.views)
-    else:
-        summary = model.export_dxf(output, args.sheets, geometry_jobs=args.geometry_jobs, views=args.views)
-    print(f"wrote {_printed(summary)} to {summary['output']}"
-          + (f" ({len(summary['files'])} files)" if len(summary["files"]) > 1 or fmt == "dxf" else "")
-          + f" in {summary['elapsed_s']:.1f} s")
-    return 0
+    return None
 
 
 def _printed(summary):
