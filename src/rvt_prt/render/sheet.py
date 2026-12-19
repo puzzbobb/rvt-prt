@@ -60,7 +60,9 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
             for v in sheet.viewports + own:
                 draw_images(page, v, images)
     with layers.of(page, layers.DETAILS):
-        draw_details(page, sheet, state.REGIONS, curves, state.SHEET_ANNOTATIONS)
+        made = state.DETAILS_BY_VIEW  # made once for these curves before the sheets are drawn (pool.write)
+        draw_details(page, sheet, state.REGIONS, curves, state.SHEET_ANNOTATIONS,
+                     made[1] if made is not None and made[0] is curves else None)
     if notes:
         with layers.of(page, layers.TEXT):
             for v in sheet.viewports + own:

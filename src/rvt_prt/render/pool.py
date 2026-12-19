@@ -367,6 +367,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     for item in state.LINK_ITEMS:  # each model's plan boxes (linework.in_crop), once, before the sheets fork
         if item:
             _boxes(item[0])
+    from .annotate import details_by_view  # once, not for each sheet's views (draw_details)
+    state.DETAILS_BY_VIEW = (curves, details_by_view(state.REGIONS, curves, state.SHEET_ANNOTATIONS))
     state.GRIDS[:] = grids or []
     state.PLAN_VIEWS.clear()
     state.PLAN_VIEWS.update(plan_views or ())

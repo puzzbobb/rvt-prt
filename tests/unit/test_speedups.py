@@ -203,3 +203,16 @@ def test_strokes_written_in_the_extension_are_pythons_text(monkeypatch):
     native = primitives.stroke_ops(strokes)
     monkeypatch.setenv("RVT_PRT_PY_STROKES", "1")
     assert native == primitives.stroke_ops(strokes)
+
+
+def test_details_are_grouped_by_their_view_in_their_order():
+    from types import SimpleNamespace
+
+    from rvt_prt.render import annotate
+    regions = [SimpleNamespace(owner_view=v, element_id=i) for i, v in ((1, 10), (2, 20), (3, 10))]
+    curves = [SimpleNamespace(owner_view=v, element_id=i) for i, v in ((4, 20), (5, 10), (6, 20))]
+    items = [(v, None, [], [], -1, i) for i, v in ((7, 10), (8, 30), (9, 10))]
+    by_region, by_curve, by_item, by_id = annotate.details_by_view(regions, curves, items)
+    assert [r.element_id for r in by_region[10]] == [1, 3] and [c.element_id for c in by_curve[20]] == [4, 6]
+    assert [i[5] for i in by_item[10]] == [7, 9] and list(by_item) == [10, 30]
+    assert by_id[5] is curves[1] and annotate.details_by_view(None, None, None) == ({}, {}, {}, {})

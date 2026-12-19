@@ -224,6 +224,21 @@ def draw_notes(page, v, notes):
 LEADER_GAP_PT = 1.0  # between a note's text and its leader (measured: about 1 pt)
 
 
+def details_by_view(regions, curves, items):
+    """draw_details' `regions`, `curves` and family instances `items` by the view owning each, in
+    their order, and the curves by id (the regions' boundaries, draw_regions): every sheet is
+    handed the model's all, and each of its views went through them (a 60-sheet MEP model's
+    2,412 regions, 14,260 lines and 7,937 instances, each sheet: 6.3 s of its drawing)."""
+    by_view = ({}, {}, {})
+    for r in regions or []:
+        by_view[0].setdefault(r.owner_view, []).append(r)
+    for c in curves or []:
+        by_view[1].setdefault(c.owner_view, []).append(c)
+    for item in items or []:
+        by_view[2].setdefault(item[0], []).append(item)
+    return (*by_view, {c.element_id: c for c in curves or []})
+
+
 def _affine(m):
     """p -> (m @ (p, 1))[:3], a family instance's transform, in plain floats: through numpy, one
     point at a time (np.r_), it was 17 s of a 39-sheet MEP model's 121 s profiled print."""
@@ -232,7 +247,7 @@ def _affine(m):
                       c0 * p[0] + c1 * p[1] + c2 * p[2] + c3)
 
 
-def draw_details(page, sheet, regions, curves, items):
+def draw_details(page, sheet, regions, curves, items, grouped=None):
     """Each view's detail elements in the order Revit draws them (views.draw_order: back to front,
     those its list leaves out after, by id): filled regions (draw_regions), detail lines
     (draw_curves; a region's boundary with its region) and annotation and detail family instances
@@ -246,12 +261,18 @@ def draw_details(page, sheet, regions, curves, items):
     through the instance transform: on the sheet, family and sheet units are both paper feet; in a
     view, the transform carries the view's scale (x100 at 1:100), which the viewport takes off
     again. A text hangs from its origin by its anchor flags (0x40/0x80/0x100 left, centre, right;
-    0x200/0x400/0x800 top, middle, bottom), turned by its base vector."""
+    0x200/0x400/0x800 top, middle, bottom), turned by its base vector.
+
+    `grouped`: details_by_view of `regions`, `curves` and `items`, made once for all the sheets."""
     import itertools
     from ..model import views
+    if grouped is None:
+        grouped = details_by_view(regions, curves, items)
+    by_view_regions, by_view_curves, by_view_items, by_id = grouped
     placed = {v.view_id: v for v in sheet.viewports if v.view_basis and v.view_origin}
     instances = {}  # {view id: [(instance id, place, curves, texts)]}
-    for owner, m, fc, texts, category, iid in items:
+    shown = [sheet.view_id] + [o for o in placed if o != sheet.view_id]
+    for owner, m, fc, texts, category, iid in itertools.chain.from_iterable(by_view_items.get(o, ()) for o in shown):
         if category == -2000280:  # title blocks are drawn by draw_titleblock
             continue
         if owner == sheet.view_id:
@@ -267,18 +288,15 @@ def draw_details(page, sheet, regions, curves, items):
             continue
         instances.setdefault(owner, []).append((iid, place, fc, texts))
     n = 0
-    by_id = {c.element_id: c for c in curves or []}  # the regions' boundaries (draw_regions), once
     for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):
         order = getattr(v, "draw_order", None) or {}
         entries, boundary = [], {}
-        for r in regions or []:
-            if r.owner_view == v.view_id:
-                k = views.detail_rank(order, r.element_id, 0)
-                entries.append((k, 0, "region", r))
-                boundary.update(dict.fromkeys(r.curve_ids, k))
-        for c in curves or []:
-            if c.owner_view == v.view_id:
-                entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
+        for r in by_view_regions.get(v.view_id, ()):
+            k = views.detail_rank(order, r.element_id, 0)
+            entries.append((k, 0, "region", r))
+            boundary.update(dict.fromkeys(r.curve_ids, k))
+        for c in by_view_curves.get(v.view_id, ()):
+            entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
         for iid, place, fc, texts in instances.get(v.view_id, []):
             entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts)))
         entries.sort(key=lambda e: (e[0], e[1]))
