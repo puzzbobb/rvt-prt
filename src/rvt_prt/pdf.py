@@ -27,12 +27,14 @@ page_drawings, page_text_dict, rasterise, write_png.
 
 PDF space here is PyMuPDF's: points, y down from the page's top.
 """
+import bisect
 import contextlib
 import re
 
 import numpy as np
 
 import pymupdf
+from pymupdf import mupdf
 
 Point = pymupdf.Point
 Rect = pymupdf.Rect
@@ -105,7 +107,8 @@ def _subset_cff(doc):
             continue
         stream = int(ref.split()[0])
         try:
-            font = ttLib.TTFont(io.BytesIO(doc.xref_stream(stream)), lazy=True)
+            # its bounds not worked out again (the descriptor's FontBBox is the PDF's): 0.2 s of a page's 0.65
+            font = ttLib.TTFont(io.BytesIO(doc.xref_stream(stream)), lazy=True, recalcBBoxes=False)
             if used is None:  # {font name: glyph ids} of the text drawn, its fonts named as their PostScript names
                 used = {}
                 for page in doc:
@@ -116,6 +119,7 @@ def _subset_cff(doc):
                 continue
             options = subset.Options()
             options.retain_gids, options.notdef_outline, options.layout_features, options.name_IDs = True, True, [], []
+            options.drop_tables += LAYOUT_TABLES
             sub = subset.Subsetter(options)
             sub.populate(gids=sorted(gids))
             sub.subset(font)
@@ -125,6 +129,12 @@ def _subset_cff(doc):
             continue
         doc.update_stream(stream, out.getvalue())
         _tag_subset(doc, x, sorted(gids))
+
+
+
+# what a PDF's text does not read of an OpenType font (its glyphs are placed by the page, written
+# vertically by no text here): subset with the rest, 0.15 s of Noto Sans CJK's 0.65 and 20 KB
+LAYOUT_TABLES = ["GSUB", "GPOS", "GDEF", "BASE", "JSTF", "MATH", "VORG", "vhea", "vmtx"]
 
 
 def _tag_subset(doc, descriptor, gids):
@@ -735,32 +745,36 @@ def insert_text(page, point, text, fontname="helv", fontsize=11, color=None, rot
     ops += tj + "TJ" + "\nET\nQ\n"
     # lines drawn one after another share a content stream, while it is still the page's last: a
     # stream each, made, compressed and the page's balance counted again for each, was 7.7 s of an
-    # MEP model's 60 sheets' 42 s drawing them (18,077 lines, profiled). Left uncompressed while
-    # it grows; the file's writing compresses it (finished_bytes, joined_bytes).
+    # MEP model's 60 sheets' 42 s drawing them (18,077 lines, profiled). The stream holds a buffer
+    # each line is appended to, which reading it and writing the file see as it is: the run
+    # rewritten whole for each line, and the page's /Contents read as text to find its last, were
+    # 4.5 s of their 43 s. Left uncompressed while it grows; the file's writing compresses it
+    # (finished_bytes, joined_bytes).
     run = st.get("run")
-    if run is not None and run[2] < TEXT_RUN_BYTES and _last_contents(doc, page) == run[0]:
-        run[1].append(ops)
-        run[2] += len(ops)
-        doc.update_stream(run[0], "".join(run[1]).encode(), compress=False)
+    if run is not None and _last_contents(st, page) == run[0]:
+        mupdf.fz_append_string(run[1], ops)
+        mupdf.pdf_dict_put_int(run[2], mupdf.PDF_ENUM_NAME_Length, run[1].m_internal.len)
         return 1
     page.wrap_contents()
     xref = pymupdf.TOOLS._insert_contents(page, b" ", True)
-    st["run"] = [xref, [ops], len(ops)]
-    doc.update_stream(xref, ops.encode(), compress=False)
+    pdf = pymupdf._as_pdf_document(doc)
+    buf, obj = mupdf.fz_new_buffer(len(ops)), mupdf.pdf_new_indirect(pdf, xref, 0)
+    mupdf.fz_append_string(buf, ops)
+    mupdf.pdf_update_stream(pdf, obj, buf, 0)  # kept, not copied: later lines appended to it
+    st["run"] = (xref, buf, obj)
     return 1
 
 
-TEXT_RUN_BYTES = 32_000  # a run's stream rewritten whole for each line: kept short
-
-
-def _last_contents(doc, page):
-    """The xref of the page's last content stream, from its /Contents as text: page.get_contents
-    walks the array in Python, 0.2 ms a call (7.3 s of 60 sheets' 18,077 lines)."""
-    kind, value = doc.xref_get_key(page.xref, "Contents")
-    if kind == "xref":
-        return int(value.split()[0])
-    parts = value.rstrip("]").split() if kind == "array" else []
-    return int(parts[-3].lstrip("[")) if len(parts) >= 3 and parts[-1] == "R" else None
+def _last_contents(st, page):
+    """The xref of the page's last content stream, from its /Contents as MuPDF holds it: as text
+    (xref_get_key), the whole array written out for each line; page.get_contents walks it in
+    Python."""
+    contents = mupdf.pdf_dict_get(st.get("obj") or st.setdefault("obj", pymupdf._as_pdf_page(page).obj()),
+                                  mupdf.PDF_ENUM_NAME_Contents)
+    if mupdf.pdf_is_array(contents):
+        n = mupdf.pdf_array_len(contents)
+        return mupdf.pdf_to_num(mupdf.pdf_array_get(contents, n - 1)) if n else None
+    return mupdf.pdf_to_num(contents) or None
 
 
 _BF = re.compile(rb"<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]{4})>")
@@ -785,11 +799,11 @@ def _plain_text_map(doc, xref, font):
         if gid:
             wanted.setdefault(gid, cp)
     reads = {}  # of those glyphs, the character each reads back as now (the last entry naming it)
+    gids = sorted(wanted)  # each range's found by bisection: each range against each glyph was 1.4 s of 60 sheets' 43
     for lo, hi, uni in _BF.findall(stream):
         lo, hi, uni = int(lo, 16), int(hi, 16), int(uni, 16)
-        for gid in wanted:
-            if lo <= gid <= hi:
-                reads[gid] = uni + gid - lo
+        for k in range(bisect.bisect_left(gids, lo), bisect.bisect_right(gids, hi)):
+            reads[gids[k]] = uni + gids[k] - lo
     again = {gid: cp for gid, cp in wanted.items() if reads.get(gid) != cp}
     if not again:
         return
