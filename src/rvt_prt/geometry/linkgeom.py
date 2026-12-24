@@ -681,6 +681,51 @@ def _sharp_edges(v, fa):
     return np.stack([v[lo], v[hi]], axis=1)
 
 
+# BuiltInCategory OST_Rebar: what rvt-rs exports as IfcReinforcingBar (Snowdon Structural's, from 0.30.0)
+REBAR = -2009000
+
+
+def _inside(points, v, fa):
+    """Whether each of `points` (n, 3) is inside the closed mesh `v`, `fa`: the triangles a ray
+    from it straight up crosses, counted, odd inside. The ray is moved off the point by a
+    nanometre's worth in plan, in no axis's direction, so that it passes through no edge or vertex
+    of a mesh drawn on round coordinates (a box's diagonal), where a count is ambiguous."""
+    t = v[np.asarray(fa).reshape(-1, 3)]
+    a, b, c = t[:, 0], t[:, 1], t[:, 2]
+    out = np.zeros(len(points), bool)
+    for i, (x, y, z) in enumerate(points):
+        x, y = x + 3.1e-9, y + 4.7e-9
+        # barycentric coordinates of (x, y) in each triangle's plan
+        d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+        ok = np.abs(d) > 1e-12
+        with np.errstate(divide="ignore", invalid="ignore"):  # a triangle on edge in plan: not ok
+            l1 = ((b[:, 1] - c[:, 1]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (y - c[:, 1])) / d
+            l2 = ((c[:, 1] - a[:, 1]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (y - c[:, 1])) / d
+            l3 = 1 - l1 - l2
+            hit = ok & (l1 > 0) & (l2 > 0) & (l3 > 0)
+            zs = l1 * a[:, 2] + l2 * b[:, 2] + l3 * c[:, 2]
+        out[i] = np.count_nonzero(hit & (zs > z)) % 2 == 1
+    return out
+
+
+def _unobscured(edges, hosts):
+    """`edges` (m, 2, 3) of a rebar less those inside another element: Revit draws a bar its host
+    concrete hides as hidden, unless a view shows it unobscured (Rebar's View Visibility States),
+    and draws what of it stands out of the concrete. Snowdon HVAC's M200 shows 2 of its Structural
+    link's 14 bars, the dowels standing out of their footing; the 6 inside a grade beam drew 450
+    in of lines Revit has not. `hosts`: [(lo, hi, verts, faces)] of the elements a bar may be in.
+    An edge is tested at its midpoint."""
+    if not len(edges):
+        return edges
+    mid = edges.mean(axis=1)
+    hidden = np.zeros(len(mid), bool)
+    for lo, hi, v, fa in hosts:
+        near = ~hidden & (mid >= lo).all(axis=1) & (mid <= hi).all(axis=1)
+        if near.any():
+            hidden[near] = _inside(mid[near], v, fa)
+    return edges[~hidden]
+
+
 def beyond_any(zlo, zhi, cut, bottom, top, view_top, is_overhead):
     """Whether an element's height range reaches a plan's view range (looking down: below the cut
     plane to its bottom, or overhead elements up to the view top; a ceiling plan: above the cut)."""
@@ -872,6 +917,7 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     # reads here, so worked out once a pair, not once an element (369,000 tests over Snowdon HVAC's
     # plans of its six links, of a few dozen pairs)
     filtered = {}
+    hosts = None  # what a rebar may be inside (_unobscured), gathered at the first rebar
     for it in items:
         _cls, v, fa, mats, cat = it.cls, it.verts, it.faces, it.materials, it.category
         if record:
@@ -947,10 +993,16 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
                     regions.append((mats_eff, area))
         elif (zhi <= cut + 1e-6) if top is None else (zlo >= cut - 1e-6):
             into = coloured.setdefault(it.rgb, segs_list()) if it.rgb else proj
+            edges = _sharp_edges(v, fa)
+            if cat == REBAR or _cls == "IfcReinforcingBar":
+                if hosts is None:
+                    hosts = [(h.verts.min(axis=0), h.verts.max(axis=0), h.verts, h.faces) for h in items
+                             if h.category != REBAR and h.cls not in ("ModelCurve", "IfcReinforcingBar") and len(h.faces)]
+                edges = _unobscured(edges, hosts)
             if top is not None:
-                looked_at.append((into, _Owned.owner, None, _sharp_edges(v, fa)))
+                looked_at.append((into, _Owned.owner, None, edges))
                 continue
-            for p, q in _sharp_edges(v, fa):
+            for p, q in edges:
                 if np.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4:
                     into.append((p[:2], q[:2]))
     for owner, segs in _joined(walls):
