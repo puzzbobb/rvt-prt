@@ -119,6 +119,13 @@ All notable changes are listed here. The format follows
   built on GEOS 3.14, as the command line is, whose triangulation is far faster, and uses the
   browser's SIMD instructions (Chrome 91, Firefox 89, Safari 16.4 and later); its plans now
   draw the lines the command line draws.
+- rvt-rs 0.30.0 (`rvt = "=0.30.0"`, from 0.28.0). Snowdon's linked models mesh 349 more
+  elements (valves, flex ducts, spaces, rebar, site elements), 313 plumbing fixtures are exported
+  as IfcFlowTerminal rather than IfcSanitaryTerminal, and 411 structural beams and columns have
+  truer bodies. Site elements rvt-rs knows only by their record's box are left out, and rebar is
+  hidden inside its host concrete, as Revit draws it; with those, Snowdon HVAC's sheets score as
+  before or better (M101 ink precision 95.0% to 95.2%). `native/NOTICE-rvt-rs` unchanged.
+  `bench/rvtrs.md` has the comparison.
 
 ### Fixed
 
