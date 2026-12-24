@@ -18,7 +18,9 @@ use rvt::ifc::body_geometry::{
     Body, Mesh, Placement, Ring, body_mesh, element_body, extrusion_rings,
 };
 use rvt::ifc::entities::{IfcEntity, PropertyValue};
-use rvt::ifc::export_content::{FAMILY_NAME_PROPERTY, TYPE_NAME_PROPERTY};
+use rvt::ifc::export_content::{
+    BEAM_BOX_BODY_SOURCE, FAMILY_NAME_PROPERTY, RECORD_BBOX_BODY_SOURCE, TYPE_NAME_PROPERTY,
+};
 
 use crate::ifc_names::IFC_PRODUCTS;
 
@@ -32,6 +34,8 @@ pub struct Element {
     pub matrix: [f64; 16],
     pub verts: Vec<[f64; 3]>,
     pub faces: Vec<[u32; 3]>,
+    /// The body is only the element record's bounding box (`boxed`).
+    pub boxed: bool,
 }
 
 #[derive(Default)]
@@ -430,6 +434,29 @@ fn materials(model: &IfcModel, idx: usize, ent: &IfcEntity) -> String {
         .unwrap_or_default()
 }
 
+/// Whether `ent`'s body is only its record's bounding box, placed and sized right but not the
+/// element's shape: its `BodySource` the record's box (or a beam's box along its line) with no plan
+/// profile recovered (`ProfileResolved`), as rvt-rs's own `element_meshes` tells
+/// `GeometrySource::BoundingBox` (rvt 0.30.0, ifc/element_meshes.rs `geometry_source`).
+fn boxed(ent: &IfcEntity) -> bool {
+    let IfcEntity::BuildingElement {
+        property_set: Some(set),
+        ..
+    } = ent
+    else {
+        return false;
+    };
+    let (mut source, mut resolved) = (None, false);
+    for p in &set.properties {
+        match (p.name.as_str(), &p.value) {
+            ("BodySource", PropertyValue::Text(t)) => source = Some(t.as_str()),
+            ("ProfileResolved", PropertyValue::Boolean(true)) => resolved = true,
+            _ => {}
+        }
+    }
+    !resolved && matches!(source, Some(RECORD_BBOX_BODY_SOURCE | BEAM_BOX_BODY_SOURCE))
+}
+
 fn family(ent: &IfcEntity) -> String {
     let IfcEntity::BuildingElement {
         property_set: Some(set),
@@ -513,6 +540,7 @@ pub fn element_meshes(model: &IfcModel) -> (Vec<Element>, Stats) {
             class: class_name(ifc_type),
             tag: tag.and_then(|t| t.parse().ok()).unwrap_or(0),
             family: family(ent),
+            boxed: boxed(ent),
             materials: materials(model, idx, ent),
             matrix: [
                 p.cos,

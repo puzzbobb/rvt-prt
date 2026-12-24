@@ -57,7 +57,7 @@ fn export_ifc(py: Python<'_>, path: &str, out: &str, saved_meshes: bool) -> PyRe
 /// Every building element's mesh in `path`, its openings cut, in world feet: the arrays of
 /// linkgeom's `.npz` cache as bytes (`verts` f64 ×3, `faces` i32 ×3 indexing the element's own
 /// vertices, `index` i64 (v0, v1, f0, f1), `matrices` f64 ×16 row-major), the per-element lists
-/// `classes`, `tags`, `families`, `materials`, and `stats`.
+/// `classes`, `tags`, `boxed` (`mesh::boxed`), `families`, `materials`, and `stats`.
 ///
 /// rvt-rs's export shows one phase, the project's last, and leaves out an element that does not
 /// exist in it (#1074, RE-184): the Facades link's walls demolished in New Construction, which
@@ -149,6 +149,7 @@ fn element_meshes<'py>(py: Python<'py>, path: &str, phases: Vec<String>) -> PyRe
             .collect::<Vec<_>>(),
     )?;
     d.set_item("tags", elements.iter().map(|e| e.tag).collect::<Vec<_>>())?;
+    d.set_item("boxed", elements.iter().map(|e| e.boxed).collect::<Vec<_>>())?;
     d.set_item(
         "families",
         elements

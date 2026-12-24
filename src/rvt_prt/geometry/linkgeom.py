@@ -28,11 +28,12 @@ CACHE = paths.CACHE / "links"
 # (rvt_prt._native). A cache from another backend (the retired "ifc": ifcopenshell's
 # tessellation of rvt-rs's IFC export) is stale.
 BACKEND = "native"
-# what the .npz holds, recorded in it: 4, the system elements only (family instances: _family_items),
+# what the .npz holds, recorded in it: 5, the system elements only (family instances: _family_items),
 # those demolished before the project's last phase included (_earlier_phases), model text as its
-# letters (_model_text); a cache of an earlier format (3: model text as rvt-rs's box; 2: the last
-# phase's only; 1: rvt-rs's family boxes too) is stale
-FORMAT = 4
+# letters (_model_text), no site element whose body is only its record's box (_native_items); a
+# cache of an earlier format (4: those boxes too; 3: model text as rvt-rs's box; 2: the last phase's only;
+# 1: rvt-rs's family boxes too) is stale
+FORMAT = 5
 SHARP = np.cos(np.radians(30))
 # classes left out of plans: none by default (what a view hides is its visibility settings);
 # LINK_SKIP in the environment adds some, for experiments
@@ -406,7 +407,16 @@ def _earlier_phases(src):
 
 def _native_items(src, category):
     """[Item] from rvt-rs's model in-process (rvt_prt._native.element_meshes: its bodies placed
-    in world feet, openings cut), or from the meshing start_meshing began."""
+    in world feet, openings cut), or from the meshing start_meshing began.
+
+    A site element (IfcGeographicElement: a toposolid, a pad) whose body is only its record's
+    bounding box (`boxed`: rvt-rs found no profile for it) is left out: a box over terrain is not
+    its shape, and its cut crossed whole plans. rvt-rs exports such boxes from 0.30.0; drawn, they
+    took Snowdon HVAC's ceiling plans' ink precision down (M200 96.2% -> 91.7%, M202 93.5% ->
+    91.6%, M101 95.0% -> 93.6%), their lines 140 in matched to Revit's DXF and 536 in not over its
+    18 sheets. Other boxed elements stay: a compact element's box is close to its outline (over the
+    same sheets each other class's boxes matched more than they missed, Snowdon's 426 proxies 3,721
+    in to 600 in), and leaving out every box lost 0.1 to 0.4 points of ink recall on 11 sheets."""
     from .. import _native
     started = _started.pop(str(src), None)
     d = started.result() if started is not None else _native.element_meshes(str(src), _earlier_phases(src))
@@ -415,9 +425,9 @@ def _native_items(src, category):
     index = np.frombuffer(d["index"], "<i8").reshape(-1, 4)
     mtx = np.frombuffer(d["matrices"], "<f8").reshape(-1, 4, 4)
     return [Item(cls, verts[v0:v1], faces[f0:f1], mat, category.get(tag, 0), m, fam, tag)
-            for cls, tag, fam, mat, m, (v0, v1, f0, f1)
-            in zip(d["classes"], d["tags"], d["families"], d["materials"], mtx, index)
-            if cls not in SKIP and f1 > f0]
+            for cls, tag, boxed, fam, mat, m, (v0, v1, f0, f1)
+            in zip(d["classes"], d["tags"], d["boxed"], d["families"], d["materials"], mtx, index)
+            if cls not in SKIP and not (boxed and cls == "IfcGeographicElement") and f1 > f0]
 
 
 def _model_text(src, items):
