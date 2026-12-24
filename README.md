@@ -24,7 +24,7 @@ and print them to PDF or DWFx. The files are read on your own machine and never 
 rvt-prt is installed from a GitHub clone. One part is a native extension built on
 [rvt-rs](https://github.com/DrunkOnJava/rvt-rs), which is compiled on your machine, so you need a Rust
 toolchain as well as Python 3.10 or newer. The latest release is
-[0.2.0](https://github.com/puzzbobb/rvt-prt/releases/tag/v0.2.0); `git checkout v0.2.0` installs it
+[0.3.0](https://github.com/puzzbobb/rvt-prt/releases/tag/v0.3.0); `git checkout v0.3.0` installs it
 rather than the latest commit.
 
 ```bash

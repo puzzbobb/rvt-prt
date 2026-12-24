@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - `rvt-prt print --thin-lines` (`render_to_pdf(thin_lines=True)`, the browser's Thin lines box): every
