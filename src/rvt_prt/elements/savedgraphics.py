@@ -1268,8 +1268,8 @@ def _style_categories(path):
     return {sid: cat for sid, (cat, _kind) in pens.style_categories(str(path)).items()}
 
 
-# Processes a file's symbols are decoded in (_symbols): 1 here; a prefetch worker building the
-# largest model's caches, the print's critical path, is given more (linkgeom.prefetch)
+# Processes a file's symbols are decoded in (_symbols), or a function that says how many as they
+# are about to be: 1 here; a prefetch worker's as many as there are cores idle (linkgeom._helpers)
 PROCS = 1
 SYMBOLS_TIMEOUT = 900.0  # seconds a helper process may take before its symbols are decoded here
 
@@ -1367,7 +1367,7 @@ def _compute(path):
     syms = list(dict.fromkeys(hit[0] for hit in instances.values()))  # in the order first placed
     styles = _style_categories(path)
     prims, meshes = {}, {}
-    for sym, (ps, ms) in zip(syms, _symbols(link, syms, styles, PROCS)):
+    for sym, (ps, ms) in zip(syms, _symbols(link, syms, styles, PROCS() if callable(PROCS) else PROCS)):
         prims[sym] = ps
         meshes.update(ms)
     return instances, prims, meshes

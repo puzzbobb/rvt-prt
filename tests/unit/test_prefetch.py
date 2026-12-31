@@ -70,3 +70,13 @@ def test_prefetch_largest_that_fits(tmp_path, monkeypatch):
     assert len(done) == 3
     started = (tmp_path / "started.log").read_text().split()
     assert set(started[:2]) == {"large.rvt", "small.rvt"} and started[2] == "mid.rvt"  # the first two at once
+
+
+@pytest.mark.parametrize("busy, cores, want", [(7, 4, 1), (4, 4, 1), (3, 4, 2), (1, 4, 4), (1, 16, 6), (1, 1, 1)])
+def test_saved_graphics_are_decoded_on_the_cores_the_other_models_leave_idle(busy, cores, want):
+    assert linkgeom._helpers(busy, cores) == want
+
+
+@pytest.mark.parametrize("mb, peak_gb", [(5.9, 0.34), (15.7, 0.79), (31.7, 0.98), (28.5, 0.993), (41.7, 0.83), (97.8, 1.64)])
+def test_a_workers_memory_estimate_covers_what_models_took(mb, peak_gb):
+    assert linkgeom.CACHES_RSS_BASE + linkgeom.CACHES_RSS_PER_MB * mb >= peak_gb * 1e9

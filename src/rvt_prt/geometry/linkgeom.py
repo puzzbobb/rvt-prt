@@ -165,15 +165,13 @@ def _load(npz, src):
 # models, native backend, 4-core ARM64: 0.77 GB for HVAC's 22 MB to 1.49 GB for Architectural's 98 MB)
 VM_BASE, VM_PER_MB = 0.8e9, 8.5e6
 # a cold print's per-model caches built in one process (api._model_caches, rvt-rs meshing on a
-# thread beside), Snowdon's 7 models on the same machine: peak address space up to 2.90 GB (Architectural,
-# 98 MB); resident 0.59 GB (HVAC, 22 MB), 0.83 to 1.04 (Electrical, Plumbing, Facades, Site: 40 to
-# 54 MB), 2.25 (Architectural) and 1.31 for Structural's 28 MB, out of step with its size. The
-# resident line is fitted (through Architectural, Structural 0.3 GB over it: what reserve()
-# leaves, and a worker stopped at the floor is tried again), not a bound: a bound through
-# Structural put Site at 1.7 GB, twice its peak, and ran two workers where three fit. The
-# address space line is a bound, for the cap
+# thread beside), on the same machine: peak address space up to 2.4 GB (Snowdon Architectural, 98
+# MB), kept a loose bound, for the cap; resident 0.34 GB (rst_basic, 6 MB), 0.79 (rac_advanced, 16
+# MB), 1.01 (rme_basic, 31 MB), 0.7 to 0.9 (Snowdon's of 28 to 54 MB) and 1.6 (Architectural). The
+# resident line bounds the 29 models measured. It was 0.45 GB and 20 MB a MB, up to twice
+# what the larger models take now: on 8 GB three of Snowdon's were built at once, a core idle
 CACHES_VM_BASE, CACHES_VM_PER_MB = 1.45e9, 15e6
-CACHES_RSS_BASE, CACHES_RSS_PER_MB = 0.45e9, 20e6
+CACHES_RSS_BASE, CACHES_RSS_PER_MB = 0.68e9, 11e6
 
 
 # the niceness of every prefetch worker but the largest model's, the longest: Snowdon
@@ -239,6 +237,7 @@ def prefetch(link_list, jobs=None, task=None, current=None, need=None, on_done=N
     ctx = multiprocessing.get_context(method)
     budget = _available() - reserve()
     pending, running, done = list(stale), {}, []
+    busy = ctx.Value("i", 0)  # the models being built or waiting to be (_helpers)
     stopped = set()  # file names of the workers stopped at the floor: tried again once, alone
     while pending or running:
         held = sum(n for _p, _l, n in running.values())
@@ -252,17 +251,11 @@ def prefetch(link_list, jobs=None, task=None, current=None, need=None, on_done=N
                 r, w = ctx.Pipe(duplex=False)
                 # the largest (the longest, the print's critical path) ahead of the others for the cores
                 nice = 0 if l.path == stale[0].path else NICE
-                # and with helper processes for its saved graphics, most of its time: half the
-                # cores, where there are six or more (the other models' workers have the rest, and
-                # done before it leave them idle; by itself Snowdon Architectural's decoding went
-                # from 33 s to 16 s in four). Not on four cores, all busy with the models: there
-                # the helpers only took from the others (a cold Snowdon print 133 s against 130 s)
-                cores = os.cpu_count() or 1
-                procs = min(6, cores // 2) if cores >= 6 and l.path == stale[0].path else 1
-                proc = ctx.Process(target=_warm, args=(l, CACHE, BACKEND, task, int(1.5 * vm), w, nice, procs))
+                proc = ctx.Process(target=_warm, args=(l, CACHE, BACKEND, task, int(1.5 * vm), w, nice, busy))
                 proc.start()
                 w.close()
                 running[r] = (proc, l, n)
+                busy.value = len(running) + len(pending)
                 progress.step(f"  {l.file_name}: building (about {n / 1e9:.1f} GB)")
                 continue
         killed = None
@@ -271,6 +264,7 @@ def prefetch(link_list, jobs=None, task=None, current=None, need=None, on_done=N
             running[killed][0].kill()
         for r in multiprocessing.connection.wait(list(running), timeout=0.5):
             proc, l, _n = running.pop(r)
+            busy.value = len(running) + len(pending)
             try:
                 why = r.recv()
             except EOFError:
@@ -318,15 +312,25 @@ def _cap(limit):
         pass
 
 
-def _warm(link, cache, backend, task, cap, conn, nice=0, procs=1):
+def _helpers(busy, cores=None):
+    """The processes a prefetch worker decodes its saved graphics in, asked as it begins to: the
+    cores the other models leave idle, six at most, `busy` those being built or waiting to be,
+    this one's among them. Snowdon Architectural, the longest, gets there with most of the others
+    done: its 13 s take 9 in two processes, 7.4 in three. While every core has a model the
+    helpers would only take from the others (a cold Snowdon print 133 s against 130 s)."""
+    return max(1, min(6, (cores or os.cpu_count() or 1) - busy + 1))
+
+
+def _warm(link, cache, backend, task, cap, conn, nice=0, busy=None):
     """A prefetch worker: `task(link)` (else meshes()) for its caches, in the parent's CACHE and
     BACKEND, under the address space `cap` and at `nice` (os.nice); None to `conn` when done, else
-    what failed. Nothing large returns through the pipe. `procs`: the processes its saved graphics
-    are decoded in (savedgraphics.PROCS)."""
+    what failed. Nothing large returns through the pipe. `busy`: the shared count of the models being
+    built or waiting to be, for its saved graphics' helper processes (_helpers)."""
     global CACHE, BACKEND
     CACHE, BACKEND = cache, backend
     from ..elements import savedgraphics
-    savedgraphics.PROCS = procs
+    if busy is not None:
+        savedgraphics.PROCS = lambda: _helpers(busy.value)
     _cap(cap)
     if nice:
         try:
