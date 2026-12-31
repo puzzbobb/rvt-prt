@@ -87,7 +87,7 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   Architectural sheets in about 18 s), and after one linked model is edited only that model's
   work is redone. [Performance](docs/performance.md) has the numbers.
 
-What it does not draw yet (spot dimensions, legends, shaded views, compound wall
+What it does not draw yet (spot dimensions, shaded views, compound wall
 layers and more) is in [Limitations](docs/limitations.md).
 
 ## How close it is

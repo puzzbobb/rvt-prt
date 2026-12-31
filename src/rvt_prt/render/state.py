@@ -50,6 +50,7 @@ DETAILS_BY_VIEW = None  # (curves, annotate.details_by_view of REGIONS, curves, 
 TAG_SYMBOLS = {}  # {tag family symbol id: TitleBlock-like symbol}
 ROOM_TAGS = []  # roomtags.read()
 DIMENSIONS = []  # dimensions.read()
+LEGENDS = {}  # legends.read(): {legend view id: its components}
 ROOM_TAG_STYLE = None  # roomtags.TagStyle
 
 RECORD = None  # [drawing.Prim] while a sheet is drawn for export: link linework is recorded, not stroked

@@ -5,7 +5,7 @@ from ..model import pens
 from . import colours, layers, state
 from .primitives import PT
 from .text import put_text, scale_text, text_len
-from .linework import draw_links, draw_model, draw_model_3d, draw_section
+from .linework import draw_legend, draw_links, draw_model, draw_model_3d, draw_section
 from .annotate import draw_datums, draw_details, draw_dimensions, draw_grids, draw_notes, draw_room_tags, draw_tags
 from .paper import draw_images, draw_titleblock
 from .tables import draw_schedule
@@ -38,6 +38,8 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
                 draw_section(page, v, state.LINK_ITEMS)
         else:
             draw_links(page, v, state.LINK_ITEMS)
+    for v in sheet.viewports:
+        draw_legend(page, v, state.LEGENDS)
     with layers.of(page, layers.GRIDS):
         draw_datums(page, model)
         draw_grids(page, model, state.GRIDS)

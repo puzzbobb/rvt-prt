@@ -13,6 +13,10 @@ All notable changes are listed here. The format follows
   points; the other 9 are left out as Revit leaves them out. No reference shows an angular one.
   Feet and fractional inches are written as Revit does (`5' - 6 1/2"`). Spot dimensions are still
   not drawn.
+- Legend components: a legend's doors, devices and fittings, in elevation or plan, with hidden lines
+  removed. The one kind with a Revit print to check, an MEP model's pipe elbow on six sheets, has
+  its ends within 0.05 points of Revit's, at Revit's line weight. The text inside a symbol (a
+  receptacle's "GFCI") is not drawn.
 
 ### Fixed
 

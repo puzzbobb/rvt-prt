@@ -239,6 +239,7 @@ again.
 | `elements/gelements.py` | Each element's category and box, from the header of its saved graphics |
 | `elements/images.py` | Raster images placed on sheets and in views |
 | `geometry/links.py` | Geometry sources: the open model (`Host`) and its linked models (`Link`) |
+| `geometry/legends.py` | Legend components: the family types a legend shows, from their saved graphics |
 | `geometry/linkgeom.py` | Meshes per model, plan cut and projection linework, wall joins, model curves |
 | `geometry/sections.py` | Sections and elevations: cut at the view plane, hidden lines removed |
 | `geometry/model2d.py` | The host model's MEP footprints |

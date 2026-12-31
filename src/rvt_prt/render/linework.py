@@ -382,6 +382,37 @@ def draw_section(page, v, link_items):
     source = getattr(getattr(link_items[0][2], "saved", None), "path", None)  # the host's (sections draw the first source)
     lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
     lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
+    return _draw_lines(page, v, lines)
+
+
+def draw_legend(page, v, components):
+    """A legend's components (geometry.legends) of the viewport's view, each line in its graphics
+    style's pen, or its type's category's. What the view hides, by category or one by one, is left out."""
+    from ..geometry import linkgeom
+    mine = components.get(v.view_id)
+    if not (mine and v.view_basis and v.view_origin and v.crop and v.scale):
+        return 0
+    hidden = state.HIDDEN.get(v.view_id, frozenset())
+    categories = pens.style_categories(state.PEN_PATH) if state.PEN_PATH and hidden else {}
+    right, up, origin = (np.asarray(a, dtype=float)[:2] for a in (v.view_basis[0], v.view_basis[1], v.view_origin))
+    segs = linkgeom._Owned()
+    for c in mine:
+        if c.category in hidden or c.element_id in v.hidden_elements:
+            continue
+        linkgeom._Owned.owner = (c.element_id, "", c.category)
+        for piece, style in zip((c.segments - origin) @ np.stack([right, up], axis=1), c.styles):
+            if categories.get(style, (None,))[0] in hidden:
+                continue  # a subcategory the view hides
+            linkgeom._Owned.style = style
+            segs.extend([(piece[0], piece[1])])
+    linkgeom._Owned.style = None
+    return _draw_lines(page, v, [(s, w, c, d, "") for s, w, c, d in
+                                 _by_pen(segs, pens.PROJECTION, v.scale, LINK_PROJ_PT, state.PEN_PATH, (0.0, 0.0, 0.0))])
+
+
+def _draw_lines(page, v, lines):
+    """Strokes `lines` [(segments, width, colour, dashes, export layer suffix)], view feet, clipped
+    to the viewport's crop, or records them for an export."""
     n, ops, names = 0, [], []
     for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop):  # view feet
         n += int(keep.sum())
