@@ -14,6 +14,7 @@ TagReferenceWithLeader (m_referenceIdKey: the tagged element; m_isLeaderEnabled;
 m_endOffset from the head). Revit 2022 to 2024 write TaggedElem (m_taggedId) in its place (2022's
 leader flag the tag's own m_leader); before 2022 the tag's own fields hold them all (m_absHeadPos,
 m_taggedElementId, m_leader, m_elbowOffset, m_endOffset).
+A tag's label names parameters of what it tags (TagNoteData.m_paramDataFormattingArr); _labelled.
 """
 import functools
 import re
@@ -22,7 +23,7 @@ from dataclasses import dataclass
 
 RTF = b"{\\rtf"
 CAP_HEIGHT = 0.716  # Arial's cap height per em: Revit's text size is the cap height
-MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens")
+MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens", "families", "roomtags", "filters")
 
 
 def _disk(name, fn):
@@ -171,8 +172,11 @@ class Tag:
     text: str | None = None
     angle: float = 0.0  # degrees, counter-clockwise in view coordinates (set when placed)
     leader: tuple | None = None  # (elbow, end) model points, when the leader is enabled
+    level: bool = True  # drawn horizontal (TagOrientationCell.m_orientation 0)
     symbol_id: int | None = None  # IndependentTag.m_symbolId: the tag family type
     values: dict | None = None  # {BuiltInParameter id: text} of the tagged element
+    graphics: tuple | None = None  # its type's family's curves and labels (roomtags._graphics), of
+    category: int | None = None  # that BuiltInCategory: a tag labelled by `values` alone (_labelled)
 
 
 def string_params(rf, path, element_ids, param):
@@ -234,6 +238,7 @@ def _tags(rf, path):
             continue
         tagged = objgraph.ref(item["m_linkInstOrHostId"])
         tag = Tag(eid, objgraph.ref(f.get("m_ownerDBViewId")), head, tagged, symbol_id=objgraph.ref(f.get("m_symbolId")))
+        tag.level = not (orient or f).get("m_orientation") and not (orient or f).get("m_rotationAngle")
         if leader:
             el, en = leader
             # plan offsets only: the third component is not a height (181.0 on tag 1490313)
@@ -251,7 +256,31 @@ def _tags(rf, path):
         elif t.tagged in marks:
             t.text = marks[t.tagged]
             t.values = {ALL_MODEL_MARK: t.text}
+    _labelled(path, [t for t in out if t.text is None and t.tagged is not None and t.symbol_id is not None])
     return out
+
+
+def _labelled(path, tags):
+    """The tags that have neither a size nor a Mark: what their type's labels name, from the tagged
+    element and its type (filters.texts), such as a luminaire's Type Mark: an MEP model's 214
+    lighting tags, "L1" on 152, "S1" on 46 and "L2" on 16, as Revit prints them. A tag one of
+    whose labels names a parameter that is no text here (a cable tray's width) is left without:
+    part of its label would read as all of it. So is one that is not horizontal: none to
+    compare with."""
+    from ..core import objgraph
+    from ..model import filters
+    from . import families, roomtags
+    if not tags:
+        return
+    docs, recs = families.documents(path), families.records(path)
+    graphics = {s: roomtags._graphics(path, docs, recs, s) for s in {t.symbol_id for t in tags}}
+    names = {s: {p.param for _t, parts in g[1] for p in parts} for s, g in graphics.items() if g is not None}
+    values = filters.texts(path, frozenset().union(*names.values()), sorted({t.tagged for t in tags}))
+    known = {p for v in values.values() for p in v}  # the parameters that are texts: empty where not stored
+    for t in tags:
+        if names.get(t.symbol_id) and names[t.symbol_id] <= known and t.level:
+            t.values, t.graphics = values.get(t.tagged, {}), graphics[t.symbol_id]
+            t.category = families.element_id(recs.fields(objgraph.ref(recs.fields(t.symbol_id).get("m_familyId"))).get("m_categoryId"))
 
 
 tags = _disk("tags", _tags)

@@ -24,6 +24,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Tags labelled by any text parameter of what they tag, or of its type, print: an MEP model's 214
+  lighting tags show their luminaire's type mark, as Revit's do. Only ducts' sizes and Marks did.
 - In mechanical, electrical and plumbing views the building prints pale and the services do not,
   whether they are the model's own or a link's, as Revit does by the view's discipline. Links were
   always grey, a linked plumbing model's ducts too, and the model's own walls and generic models

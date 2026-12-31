@@ -483,11 +483,16 @@ def draw_tags(page, v, tags, axes):
     (bx, by, _bz) = v.view_basis
     n = 0
     for t in tags:
-        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not t.text or not in_crop(v, t.head):
+        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not (t.text or t.graphics) or not in_crop(v, t.head):
+            continue
+        if t.graphics and t.category in state.HIDDEN.get(v.view_id, ()):
             continue
         if t.leader:
             draw_leader(page, v, [t.head, t.leader[0], t.leader[1]])
         x, y = to_sheet(v, t.head)
+        if t.graphics:
+            n += _draw_tag_family(page, t.graphics, (x, y), t.values or {}, t.category in v.halftones)
+            continue
         vertical = False
         if t.tagged in axes:
             (x0, y0), (x1, y1) = axes[t.tagged].coords[:2] if hasattr(axes[t.tagged], "coords") else axes[t.tagged]
@@ -783,7 +788,8 @@ def draw_room_tags(page, v, tags, style=None):
             base = pdf.Point(end.x, end.y + st.box_y_offset)
         drawn = st.graphics.get(t.symbol)
         if drawn is not None:  # its type's family, its origin box_y_offset above the box's foot
-            n += _draw_tag_family(page, drawn, (base.x / PT, (H - base.y + st.box_y_offset) / PT), t, category in v.halftones)
+            n += _draw_tag_family(page, drawn, (base.x / PT, (H - base.y + st.box_y_offset) / PT),
+                                  {roomtags.ROOM_NAME: t.name, roomtags.ROOM_NUMBER: t.number}, category in v.halftones)
             continue
         shape = page.new_shape()
         shape.draw_rect(pdf.Rect(base.x - st.box_half_w, base.y - st.box_h, base.x + st.box_half_w, base.y))
@@ -796,13 +802,11 @@ def draw_room_tags(page, v, tags, style=None):
     return n
 
 
-def _draw_tag_family(page, drawn, origin, t, pale=False):
-    """A room tag's family graphics (roomtags._graphics) with its origin at `origin`, sheet feet:
-    each label's parts filled with the room's number and name, a label left with none not drawn."""
-    from ..elements import roomtags
+def _draw_tag_family(page, drawn, origin, values, pale=False):
+    """A tag's family graphics (roomtags._graphics) with its origin at `origin`, sheet feet: each
+    label's parts filled from `values` ({parameter id: text}), a label left with none not drawn."""
     from ..elements.titleblock import label_lines
     curves, labels = drawn
-    values = {roomtags.ROOM_NAME: t.name, roomtags.ROOM_NUMBER: t.number}
     texts = []
     for ft, parts in labels:
         if parts:

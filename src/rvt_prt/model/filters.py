@@ -131,10 +131,10 @@ def _texts(g, params):
     return out
 
 
-def _values(path, params, categories):
+def texts(path, params, element_ids):
+    """{element id: {parameter id: text}} of the elements of a type among `element_ids`: their
+    type's name, its family's name and the text parameters of `params`, their own and the type's."""
     from ..core import objgraph
-    from ..elements import gelements
-    of = gelements.categories(path)
     bodies = objgraph.channel_bodies(path, 102)
     dec = objgraph.decoder(path)
     families, types, shared, out = {}, {}, {}, {}
@@ -159,8 +159,8 @@ def _values(path, params, categories):
             types[tid] = got
         return types[tid]
 
-    for eid, category in of.items():
-        if category not in categories or eid not in bodies:
+    for eid in element_ids:
+        if eid not in bodies:
             continue
         g = dec.graph(bodies[eid])
         if g is None:
@@ -173,6 +173,11 @@ def _values(path, params, categories):
         if got:  # one dict for all with the same: thousands of trays are of a few types
             out[eid] = shared.setdefault(tuple(sorted(got.items())), got)
     return out
+
+
+def _values(path, params, categories):
+    from ..elements import gelements
+    return texts(path, params, [e for e, category in gelements.categories(path).items() if category in categories])
 
 
 def values(rf, path, source=None):

@@ -40,8 +40,7 @@ def test_tag_family_labels(monkeypatch):
     area = FamilyText((0, -0.04, 0), (0, 1, 0), (1, 0, 0), [("150 SF",)], 7.0, "Verdana", 0x2481, "centre", param=-1006902)
     labels = [(both, [LabelPart(roomtags.ROOM_NAME), LabelPart(roomtags.ROOM_NUMBER, line_break=True)]),
               (area, [LabelPart(-1006902)])]
-    tag = roomtags.RoomTag(1, 9, None, (0, 0, 0), number="P04", name="Storage")
-    annotate._draw_tag_family(None, ([], labels), (1.0, 2.0), tag)
+    annotate._draw_tag_family(None, ([], labels), (1.0, 2.0), {roomtags.ROOM_NUMBER: "P04", roomtags.ROOM_NAME: "Storage"})
     (where, texts), = drawn
     assert where == (1.01, 2.02)
     assert [t.lines for t in texts] == [[("Storage", True, False, 0, 0, None), ("P04", False, False, 0, 0, None)]]
