@@ -83,7 +83,7 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
 - **Heavy models on small machines**: sheets are drawn in parallel, each in its own process
   under a memory cap, and a sheet short of memory is retried with more of it.
 - **Fast reprints**: each model's meshes, graphics and every view's linework are kept on disk, so
-  a print after the first reads them back (Snowdon Towers' 18 HVAC sheets in about 7 s, its 55
+  a print after the first reads them back (Snowdon Towers' 18 HVAC sheets in about 5.5 s, its 55
   Architectural sheets in about 18 s), and after one linked model is edited only that model's
   work is redone. [Performance](docs/performance.md) has the numbers.
 
@@ -98,8 +98,8 @@ Measured against Revit's own exports of the same sheets:
 |---|---:|---:|
 | Test family sheet, lines against Revit's DXF | 100.0% | 100.0% |
 | Test room sheet (plan, ceiling plan, elevations, sections), lines against Revit's DXF | 98.7% | 99.5% |
-| Sample project, floor and ceiling plans, ink against Revit's PDF | 94 to 98% | 93 to 97% |
-| Sample project, every family instance against Revit's DXF blocks | 90.5% | 83.6% |
+| Sample project, floor and ceiling plans, ink against Revit's PDF | 95 to 98% | 94 to 98% |
+| Sample project, every family instance against Revit's DXF blocks | 91.0% | 83.6% |
 
 Recall is how much of Revit's drawing is also in ours. Precision is how much of ours is also in
 Revit's. [Accuracy](docs/accuracy.md) has every score with its date, how each is measured, and

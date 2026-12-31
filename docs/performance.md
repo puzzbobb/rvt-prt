@@ -13,7 +13,7 @@ A print has two parts: reading the model, and drawing the sheets.
 
 | Model | Sheets | Cold | Warm |
 |---|---:|---:|---:|
-| Snowdon Towers Sample HVAC (6 linked models) | 18 | 84–85 s | 7.2–7.3 s |
+| Snowdon Towers Sample HVAC (6 linked models) | 18 | 70–73 s | 5.3–5.5 s |
 | `test02` (a room, one sheet) | 1 | 5 s | 1 s |
 
 Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
@@ -26,7 +26,8 @@ Heavy models, warm, default jobs (2026-10-17, `bench/versions.md`):
 | Autodesk structure sample (basic), 2027 | 8 | 48 s |
 
 Snowdon Architectural now (2026-12-08): 87–97 s when its sections' and elevations' linework is
-worked out, then 17.5 s on a reprint, which reads it back. Snowdon HVAC's reprint: 7.2–7.3 s.
+worked out, then 17.5 s on a reprint, which reads it back. Snowdon HVAC (2026-12-31): 70–73 s
+cold, 5.3–5.5 s on a reprint.
 
 Where the time goes on a warm print of Snowdon HVAC: 21 s of drawing over 4 cores, the heaviest
 sheets (plans) under 2 s each, then 1 s joining the pages. In sections and elevations of a whole
@@ -82,11 +83,13 @@ building, removing hidden lines is the largest part.
   once if there is room for it to grow as it did when last drawn (2 GB for a sheet not drawn
   before); otherwise they start a second apart. Sheets of two or three seconds each, a second
   apart, kept four cores to two and a half.
-- **The largest model's saved graphics decoded on several cores**, on machines with six cores
-  or more: its symbols are shared out among helper processes (half the cores, six at most).
+- **A model's saved graphics decoded on the cores the other models leave idle**: its symbols are
+  shared out among helper processes, six at most, as many as there are idle cores when it begins.
   It is the longest single job of a cold print. By itself, Snowdon Architectural's went from
-  33 s to 16 s in four processes. On four cores it is not used: they are all busy with the
-  other models, and it made nothing faster.
+  33 s to 16 s in four processes. While every core has a model there are no helpers: they would
+  only take from the others. With the workers' memory estimated closer to what they take, so that
+  four models are built at once on 8 GB and not three (2026-12-31): a first print of Snowdon HVAC
+  73.7 s to 71.3 s, the least memory left free during it 3.4 GB to 2.7 GB.
 - **A view's linework drawn in few calls.** A plan's lines, one stroke per element and pen (as
   Revit's PDF draws them), are clipped to the crop in one go and written to the page as one
   content stream, not 19,000 clips and streams of a few dozen lines each over Snowdon's 18
@@ -187,7 +190,7 @@ building, removing hidden lines is the largest part.
 |---|---|
 | Warm print | About 1 GB, plus each sheet's own. Snowdon HVAC's 18 sheets: 0.6 GB in the main process |
 | A sheet with a section or elevation of a whole building | 1.5 to 2 GB of its own |
-| Cold print, 8 GB machine | Three or four models' caches built at once. The largest worker (Snowdon's Architectural link) peaks at about 2.3 GB, the printing process at 0.8 GB |
+| Cold print, 8 GB machine | Three or four models' caches built at once. The largest worker (Snowdon's Architectural link) peaks at about 1.6 GB, the printing process at 0.8 GB |
 | Cold print, 4 GB machine | Caches built one at a time. About 3 GB free is needed for the largest |
 
 4 GB works and 8 GB is recommended. With less memory, fewer sheets are drawn at once and the
@@ -304,6 +307,7 @@ Cold: about 553 s, then 193 s (2026-10-24: each model's caches in a process of i
 137 s with v0.23.0.
 
 At release 0.1.0 (2026-11-15, rvt-rs 0.24.0): 126 s cold into an empty cache, then 20 s warm.
+At release 0.4.0 (2026-12-31, rvt-rs 0.30.0): 70 to 73 s cold, then 5.3 to 5.5 s warm.
 
 ## Benchmarks
 

@@ -6,12 +6,6 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- A first print of a model with several links is a little faster (Snowdon Towers HVAC on four
-  cores and 8 GB: 73.7 s to 71.3 s): more models are read at once, and the longest one's family
-  graphics are decoded on the cores the others leave idle.
-
 ## [0.4.0] - 2026-12-31
 
 ### Changed
@@ -32,6 +26,9 @@ All notable changes are listed here. The format follows
   Snowdon Towers HVAC against Revit's PDF: ink recall and precision up on every plan (recall 0.1
   to 1.6 points, precision 0.8 to 2.8); its plans' lines against Revit's DXF 96.5% to 97.6%
   recall, 95.7% to 97.2% precision.
+- A first print of a model with several links is a little faster (Snowdon Towers HVAC on four
+  cores and 8 GB: 73.7 s to 71.3 s): more models are read at once, and the longest one's family
+  graphics are decoded on the cores the others leave idle.
 
 ## [0.3.0] - 2026-12-24
 

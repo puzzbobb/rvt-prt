@@ -96,8 +96,8 @@ whatever their workset. Worksets hidden in a view are not taken into account.
 
 ## Accuracy
 
-On the reference models, plans and ceiling plans reach 93 to 97% recall and 89 to 96% precision
-against Revit's PDF, and family symbols 90% and 84% ([Accuracy](accuracy.md)). A print is good
+On the reference models, plans and ceiling plans reach 95 to 98% recall and 94 to 98% precision
+against Revit's PDF, and family symbols 91% and 84% ([Accuracy](accuracy.md)). A print is good
 for reading, checking and comparing. It is **not** a substitute for Revit's print where the
 drawing is a contract document: check it against Revit's before you rely on it.
 

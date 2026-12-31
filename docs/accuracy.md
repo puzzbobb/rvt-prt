@@ -61,47 +61,50 @@ projects and their exports are not redistributed with rvt-prt.
 | `testfamily`, sheet A101 | 100.0% | 100.0% | |
 | `test02`, sheet A101 | 98.7% | 99.5% | 90.0% |
 
-`test02`'s ink against Revit's PDF: 99.2% recall, 92.9% precision. These are checked on every
+`test02`'s ink against Revit's PDF: 100.0% recall, 93.1% precision. These are checked on every
 change (`pytest -m oracle`), each against a floor at its current value.
 
 ### Snowdon Towers HVAC, ink against Revit's PDF
 
-Recall / precision in percent, 50 dpi, 2026-11-15 (release 0.1.0).
+Recall / precision in percent, 50 dpi, 2026-12-31 (release 0.4.0).
 
 | Sheet | Recall | Precision | | Sheet | Recall | Precision |
 |---|---:|---:|---|---|---:|---:|
-| M100 parking plan | 94.2 | 96.6 | | M200 ceiling plan | 96.2 | 96.2 |
-| M101 floor plan | 95.2 | 95.0 | | M201 ceiling plan | 97.5 | 95.5 |
-| M102 floor plan | 94.4 | 95.8 | | M202 ceiling plan | 96.5 | 93.5 |
-| M103 floor plan | 95.4 | 96.6 | | M203 ceiling plan | 97.0 | 94.7 |
-| M104 floor plan | 94.7 | 96.2 | | M204 ceiling plan | 96.7 | 93.4 |
-| M105 floor plan | 94.2 | 93.2 | | M205 ceiling plan | 97.3 | 93.9 |
-| M106 roof plan | 94.5 | 92.7 | | M206 ceiling plan | 95.6 | 95.5 |
+| M100 parking plan | 96.5 | 98.3 | | M200 ceiling plan | 97.9 | 97.8 |
+| M101 floor plan | 95.8 | 96.4 | | M201 ceiling plan | 98.4 | 96.4 |
+| M102 floor plan | 95.6 | 96.7 | | M202 ceiling plan | 97.4 | 95.3 |
+| M103 floor plan | 96.0 | 97.5 | | M203 ceiling plan | 97.6 | 96.1 |
+| M104 floor plan | 95.2 | 97.2 | | M204 ceiling plan | 96.9 | 96.2 |
+| M105 floor plan | 94.9 | 94.9 | | M205 ceiling plan | 97.3 | 95.4 |
+| M106 roof plan | 95.4 | 93.9 | | M206 ceiling plan | 97.1 | 97.1 |
 
 The cover sheet M000 scores 89.3 / 99.6, and the schedule sheets M001 and M002 score
-99.5 / 99.4 and 99.3 / 99.2.
+100.0 / 100.0 and 100.0 / 99.9.
 
-Text, all 18 sheets, words placed within 0.1 in of Revit's: 3,066 of our 3,136 (97.8%); Revit
+Text, all 18 sheets, words placed within 0.1 in of Revit's: 3,025 of our 3,084 (98.1%); Revit
 prints 3,237.
 
 ### Snowdon Towers HVAC, lines
 
-Sheet M101, 0.03 in tolerance, 2026-11-15:
+The 14 plans and ceiling plans, lines within the sheet against Revit's DXF: 97.6% recall, 97.2%
+precision (release 0.3.0: 96.5% and 95.7%).
+
+Sheet M101, 0.03 in tolerance, 2026-12-31:
 
 | Reference | Recall | Precision | Text |
 |---|---:|---:|---:|
-| Revit's DWFx | 95.4% | 93.3% | 95.3% |
-| Revit's DXF | 98.3% | 93.2% | 95.3% |
+| Revit's DWFx | 95.3% | 96.6% | 92.3% |
+| Revit's DXF | 98.3% | 96.5% | 92.3% |
 
 Revit's own DXF and DWFx of M101 agree with each other at 99.9% recall and 98.8% precision, which
 checks both readers.
 
 ### Snowdon Towers HVAC, family blocks
 
-All sheets, 2026-11-15: **90.5% recall, 83.6% precision**. 9,911 instances matched, 333 missed,
-54 drawn as loose lines, 2,917 extra.
+All sheets, 2026-12-31: **91.0% recall, 83.6% precision**. 9,913 instances matched, 329 missed,
+54 drawn as loose lines, 2,687 extra.
 
-How it got there:
+How it got there, to release 0.1.0:
 
 | Step | Recall | Precision |
 |---|---:|---:|
