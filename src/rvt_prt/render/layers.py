@@ -55,12 +55,26 @@ def of(page, name):
         yield
 
 
-def stroke(page, ops, names):
-    """stroke_ops of `ops` (render.primitives strokes) on the page, each on the layer of its name
-    in `names` (one per stroke), a layer's in the order first met; without state.LAYERS, all at once."""
+def _operators(ops):
+    """The operators of `ops` in order: strokes (render.primitives.stroke_ops), and fills between
+    them, which are operators already."""
     from .primitives import stroke_ops
+    out, run = [], []
+    for op in ops:
+        if isinstance(op, str):
+            out += [stroke_ops(run), op]
+            run = []
+        else:
+            run.append(op)
+    return "".join([*out, stroke_ops(run)])
+
+
+def stroke(page, ops, names):
+    """_operators of `ops` (render.primitives strokes, and fills) on the page, each on the layer of
+    its name in `names` (one per stroke or fill), a layer's in the order first met; without
+    state.LAYERS, all at once."""
     if not state.LAYERS:
-        text = stroke_ops(ops)
+        text = _operators(ops)
         if text:
             pdf.stroke_raw(page, text)
         return
@@ -68,7 +82,7 @@ def stroke(page, ops, names):
     for op, name in zip(ops, names):
         by.setdefault(name, []).append(op)
     for name, group in by.items():
-        text = stroke_ops(group)
+        text = _operators(group)
         if text:
             pdf.stroke_raw(page, pdf.layer_ops(page, name, text))
 

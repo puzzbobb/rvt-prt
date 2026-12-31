@@ -1,5 +1,7 @@
 """Model linework in a viewport: the host's footprints, linked models' and the host's plan lines
 (linkgeom), sections and elevations (sections.py), each line in its pen, cut patterns hatched."""
+import math
+
 import numpy as np
 
 from .. import pdf
@@ -255,7 +257,20 @@ def draw_links(page, v, link_items):
         if dashed:
             lines.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
         lines += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
+        # a halftone link keeps its grey: whether a filter's colours show in one has not been seen
+        changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ())) if grey == (0.0, 0.0, 0.0) else {}
+        fills = {}
+        if changed:
+            lines, fills = _relooked(lines, changed, items, v.reflected)
         for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
+            if id(segs) in fills:
+                area, rgb = fills[id(segs)]
+                area = affine_transform(area, to_paper).intersection(crop_paper)
+                if state.RECORD is not None:
+                    _record_fill(area, segs.table[segs.codes[0]], rgb)
+                elif text := _fill_ops(affine_transform(area, [PT, 0, 0, PT, 0, 0]), rgb):
+                    ops.append(text)
+                    names.append(layers.category(segs.table[segs.codes[0]][2]) if state.LAYERS else None)
             n += int(keep.sum())
             colour, width = look(colour, width)
             if state.RECORD is not None:
@@ -293,6 +308,89 @@ def draw_links(page, v, link_items):
             names.append(layers.HATCHING)
     layers.stroke(page, ops, names)
     return n
+
+
+def _changed(items, looks):
+    """{element id: filters.Look} of the elements the view's filters draw otherwise."""
+    if not looks:
+        return {}
+    from ..geometry import linkgeom
+    from ..model import filters
+    known, out = {}, {}
+    for it in items:
+        category = it.category or linkgeom.IFC_CATEGORY.get(it.cls, 0)
+        key = (category, it.classification, id(it.values))
+        if key not in known:
+            known[key] = filters.look(looks, category, it.classification, it.values)
+        if known[key] is not None:
+            out[it.tag] = known[key]
+    return out
+
+
+def _relooked(lines, changed, items, up):
+    """(lines, {id of a layer's segments: (area, rgb)}): draw_links' layers with the elements
+    `changed` (_changed) in their filters' colours, and the solid fill (model XY) that goes under
+    an element's first layer. The layers are put in the order of the elements' tops (bottoms,
+    looking `up`), so that a fill hides what lies under its element and not what lies over it, as
+    in Revit's prints of an MEP model's cable trays."""
+    heights = {it.tag: -it.verts[:, 2].min() if up else it.verts[:, 2].max() for it in items if len(it.verts)}
+    split = []
+    for segs, width, colour, dashes, suffix in lines:
+        if not len(segs):
+            continue
+        if not hasattr(segs, "codes"):
+            c = viewlines.coded(segs)
+            segs = _Segs(c.arr, c.owner_codes, c.owner_table)
+        codes = np.asarray(segs.codes)
+        arr, idx = np.asarray(segs.arr), np.argsort(codes, kind="stable")
+        for take in np.split(idx, np.nonzero(np.diff(codes[idx]))[0] + 1):
+            owner = segs.table[codes[take[0]]]
+            tag = owner[0] if owner else None
+            look = changed.get(tag)
+            if look is not None:
+                colour_ = (look.line if look.line and not suffix else None) or colour
+                colour_ = halftone(colour_) if look.halftone else colour_
+            else:
+                colour_ = colour
+            split.append((heights.get(tag, -math.inf), tag or 0, (_Segs(arr[take], codes[take], segs.table), width, colour_, dashes, suffix)))
+    split.sort(key=lambda s: s[:2])  # an element's layers together, in the order they had
+    fills, own = {}, {}
+    for _z, tag, layer in split:
+        if tag in changed and changed[tag].fill:
+            own.setdefault(tag, []).append(layer[0])
+    for tag, layers_ in own.items():
+        area = _enclosed(np.concatenate([segs.arr for segs in layers_]))
+        if not area.is_empty:
+            look = changed[tag]
+            fills[id(layers_[0])] = area, halftone(look.fill) if look.halftone else look.fill
+    return [layer for _z, _tag, layer in split], fills
+
+
+def _enclosed(segs):
+    """The area an element's plan lines enclose, their inner lines (a ladder's rungs) included.
+    Not its mesh's shadow: a fitting drawn from its saved graphics may have only a box for one."""
+    import shapely
+    ends = np.round(np.asarray(segs, float), 4)  # to 0.0001 ft: lines meant to meet do
+    ends = ends[(ends[:, 0] != ends[:, 1]).any(axis=1)]
+    if not len(ends):
+        return shapely.Polygon()
+    noded = shapely.union_all(shapely.linestrings(ends), grid_size=1e-4)
+    return shapely.union_all(shapely.get_parts(shapely.polygonize(shapely.get_parts(noded))))
+
+
+def _rings(area):
+    """The rings of an area's polygons: none where it lies outside the crop or only touches it."""
+    return [list(ring.coords) for part in getattr(area, "geoms", [area]) if part.geom_type == "Polygon" and not part.is_empty
+            for ring in (part.exterior, *part.interiors)]
+
+
+def _fill_ops(area, rgb):
+    """The operators that fill `area` (sheet points, y up), its holes left out."""
+    out = [f"q {rgb[0]:.4g} {rgb[1]:.4g} {rgb[2]:.4g} rg\n"]
+    for ring in _rings(area):
+        pts = [f"{x:.2f} {y:.2f}" for x, y in ring[:-1]]
+        out.append(f"{pts[0]} m\n" + "".join(f"{p} l\n" for p in pts[1:]) + "h\n")
+    return "".join(out) + "f* Q\n" if len(out) > 1 else ""
 
 
 LINK_BLUE = (0.0, 0.0, 1.0)
@@ -536,6 +634,16 @@ class _Segs:
     @property
     def owners(self):
         return [self.table[c] for c in self.codes.tolist()]
+
+
+def _record_fill(area, owner, rgb):
+    """An element's fill (sheet feet) as a Prim of the recorded drawing, as record_segments' lines."""
+    from ..core import categories
+    from ..formats.drawing import Prim
+    rings = [[(x * 12, y * 12) for x, y in ring] for ring in _rings(area)]
+    if rings:
+        eid, _family, cat = owner
+        state.RECORD.append(Prim(rings, categories.name(cat), f"E{eid}", None, 0.0, True, rgb))
 
 
 def record_segments(owners, keep, x, y, suffix, colour, width):

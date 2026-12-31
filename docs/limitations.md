@@ -82,8 +82,10 @@ drawn. A linked model's worksets are not taken into account.
   filter's graphic overrides are not applied. A demolished element that the filter shows
   overridden (dashed, say) is drawn as it is.
 - **View filters and visibility overrides**: categories and filters that *hide* elements are
-  applied. Overrides that change an element's colour, weight or pattern in one view are applied
-  for MEP systems only.
+  applied, and so are categories in halftone and, in plans, a filter's projection line colour,
+  solid surface fill and halftone. Its line weights, line patterns, hatched fills, transparency and
+  cut overrides are not, nor are the colours a view gives a whole category or a single element. A
+  filter's colours are not applied to a linked model drawn halftone.
 - **Linked models** are always drawn halftone. A view that sets a link to a different display
   ("By Linked View", custom) is not followed. A link's own annotations and view-specific elements
   are never drawn. Nested links are not followed.

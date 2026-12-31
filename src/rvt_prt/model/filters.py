@@ -9,6 +9,12 @@ object graphs (channel 102).
 - A view lists its filters in FilterOverrides.m_oaSettings -> FilterGraphicSettings
   (m_filterElemId, m_bVisibilityFlag, m_bEnabledFlag). Snowdon's HVAC views hide Domestic,
   Sanitary and Vent: those piping systems are not printed, linked or not.
+- The graphics a shown filter gives: FilterGraphicSettings.m_pOverrideGraphicSettings ->
+  OverrideGraphicSettings, m_bHalftone and an object per override set: m_oProjPenColor
+  (m_color, 0x00BBGGRR, 0x1000000 none), the surface's foreground pattern m_oProjFillPattern
+  (m_fillPatternId) and m_oProjFillColor, and its background's m_oSurfaceBackgroundPatternId-
+  Overrider and m_oSurfaceBackgroundPatternColorOverrider. The first filter of the view's list
+  that sets one has it.
 An element matches a filter when its category is one of the filter's and its parameter value
 satisfies the rule; the value of the system classification is taken from its system type's name,
 the others from its own and its type's records (values): the type's name (SymbolInfo.m_name), its
@@ -234,3 +240,74 @@ def hidden_in_view(rf, path, view_id):
 def hidden(filters, category, classification):
     """True when any of the (hidden) filters matches the element."""
     return any(f.matches(category, classification) for f in filters)
+
+
+NO_COLOUR = 0x1000000
+
+
+@dataclass(frozen=True)
+class Look:
+    """What a view's filters change in how an element is drawn; None as without them."""
+    line: tuple | None = None  # its projection lines' rgb
+    fill: tuple | None = None  # the rgb of its surfaces' solid fill
+    halftone: bool = False
+
+
+def _rgb(value):
+    if not isinstance(value, int) or not 0 <= value < NO_COLOUR:
+        return None
+    return tuple((value >> s & 255) / 255 for s in (0, 8, 16))
+
+
+def _look(g, i, solid):
+    """The Look of the OverrideGraphicSettings object `i`; `solid` the ids of the solid patterns."""
+    f = g.objects[i].fields
+
+    def of(key, name):
+        j = g.target(i, f.get(key))
+        return g.objects[j].fields.get(name) if j is not None else None
+    fill = None
+    for pattern, colour, shown in (("m_oProjFillPattern", "m_oProjFillColor", "m_bProjFillPatternVisible"),
+                                   ("m_oSurfaceBackgroundPatternIdOverrider", "m_oSurfaceBackgroundPatternColorOverrider",
+                                    "m_bSurfaceBackgroundFillPatternVisible")):  # the foreground covers the background
+        pid = of(pattern, "m_fillPatternId")
+        if fill is None and f.get(shown, True) and pid is not None and pid["m_id"]["m_id64"] in solid:
+            fill = _rgb(of(colour, "m_color"))
+    return Look(_rgb(of("m_oProjPenColor", "m_color")), fill, bool(f.get("m_bHalftone")))
+
+
+def _all_looks(rf, path):
+    from ..core import objgraph
+    fs = read(rf, path)
+    solid = {eid for eid, g in objgraph.elements(path, ("FillPatternElem",))
+             if any(o.name == "FillPattern" and not o.fields.get("m_gridsArr") for o in g.objects)}
+    out = {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        res = []
+        for i, o in enumerate(g.objects):
+            if o.name != "FilterGraphicSettings" or not o.fields.get("m_bVisibilityFlag") or not o.fields.get("m_bEnabledFlag"):
+                continue
+            fid, j = objgraph.ref(o.fields.get("m_filterElemId")), g.target(i, o.fields.get("m_pOverrideGraphicSettings"))
+            if fid in fs and j is not None and (look := _look(g, j, solid)) != Look():
+                res.append((fs[fid], look))
+        if res:
+            out[eid] = res
+    return out
+
+
+all_looks = _disk("filter_looks", _all_looks)
+
+
+def looks_in_view(rf, path, view_id, template_id=None):
+    """[(Filter, Look)] of the filters a view shows and draws otherwise, in its order; its
+    template's where it has none."""
+    every = all_looks(rf, path)
+    return every.get(view_id) or every.get(template_id) or []
+
+
+def look(looks, category, classification, values=None):
+    """The Look of an element: each part the first matching filter's that sets it; None if none does."""
+    got = [k for f, k in looks if f.matches(category, classification, values)]
+    if not got:
+        return None
+    return Look(next((k.line for k in got if k.line), None), next((k.fill for k in got if k.fill), None), any(k.halftone for k in got))

@@ -219,7 +219,7 @@ again.
 | `model/phases.py` | Which elements a view shows, by the phase they were created and demolished in |
 | `model/options.py` | Which elements a view shows, by the design option they belong to |
 | `model/worksets.py` | Which elements a view shows, by the workset they are on |
-| `model/filters.py` | View filters and their visibility rules |
+| `model/filters.py` | View filters: their rules, the values they test, what they hide and the colours they give |
 | `model/systems.py` | MEP system classification and override colours |
 | `model/levels.py` | Levels and their elevations |
 | `model/spaces.py` | Rooms and MEP spaces, room boundaries |

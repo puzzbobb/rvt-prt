@@ -24,6 +24,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- The line colours, solid surface fills and halftone a view's filters give the elements they match, in
+  plans: an MEP model's cable ducts and trays print in their service's orange and blue, hiding what
+  lies under them, as in Revit's prints.
 - View filters that test a type's name, its family's name, its mark, its comments or another text
   parameter hide what they match; only rules on a system's classification did.
 - Categories a view draws in halftone (Visibility/Graphics) print pale, in their own colour: grids,
