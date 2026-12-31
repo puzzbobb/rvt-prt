@@ -48,6 +48,7 @@ class FamilyText:
     param: int | None = None  # a label's parameter (TagNote m_paramDataFormattingArr m_paramId); None for a text note
     element_id: int | None = None  # its element in the family document (visibility looks it up)
     colour: tuple | None = None  # its type's Color (titleblock.type_colour), None for black
+    width_factor: float = 1.0  # its type's Width Factor (titleblock.TEXT_WIDTH_SCALE): its text squeezed to it
 
 
 @dataclass
@@ -538,8 +539,21 @@ def _family_texts(path, family_id, standalone):
                       if isinstance(d, dict) and "m_paramId" in d), None)
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
                               titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
-                              _type_colour(path, recs, objgraph.ref(f.get("m_attrId")))))
+                              _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId")))))
     return out
+
+
+def _width_factor(recs, type_id):
+    """A text or label type's Width Factor, 1 where it sets none (titleblock.width_factors reads
+    the project's own types; a family document's are among its records)."""
+    from . import titleblock
+    g = recs.graph(type_id) if type_id is not None else None
+    for o in g.objects if g is not None else ():
+        for e in (o.fields.get("m_paramSet") or []) if o.name == "ParamValueSetDouble" else ():
+            w = e.get("m_value")
+            if e["m_paramId"]["m_id"]["m_id64"] == titleblock.TEXT_WIDTH_SCALE and isinstance(w, float) and 0.01 <= w <= 100:
+                return w
+    return 1.0
 
 
 def _type_colour(path, recs, type_id):
@@ -945,7 +959,7 @@ def _symbol_texts(path, sid):
             continue
         bx, by = t.base
         out.append(FamilyText((*t.origin[:2], 0.0), (-by, bx, 0.0), (bx, by, 0.0), t.lines, t.size_pt, t.family,
-                              t.flags, None, colour=_type_colour(path, recs, t.type_id)))
+                              t.flags, None, colour=_type_colour(path, recs, t.type_id), width_factor=_width_factor(recs, t.type_id)))
     return out
 
 

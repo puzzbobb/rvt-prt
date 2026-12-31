@@ -28,6 +28,9 @@ All notable changes are listed here. The format follows
   between the view's cut plane and its top, as Revit does; high-level containment plans had none. On
   the nine sheets with Revit's prints this changes, neither recall nor precision falls: a containment
   plan's recall goes from 35.3% to 80.1%, its precision from 93.5% to 97.3%.
+- Room, space and element tags are as wide as Revit's: their text type's Width Factor is applied, and
+  where Verdana is not installed the font drawn in its place is widened to Verdana's own widths. An
+  MEP model's 0.8 factor tags printed a quarter too wide.
 - Tag leaders reach what they tag, start at the label's edge and end in their type's arrowhead or
   heavy bar; most ended in an arrow on their own label. On Snowdon Towers HVAC's M101 to M104, M201
   and M203 all 331 heavy ends are where Revit's are. A tag of a linked model's element, whose leader

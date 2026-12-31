@@ -6,7 +6,7 @@ import math
 import numpy as np
 
 from .. import pdf
-from ..model import pens
+from ..model import fonts, pens
 from . import state
 from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
 from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, draw_underline, put_text, tb_font, text_len, wrap, wrap_runs
@@ -409,7 +409,8 @@ def _draw_family(page, place, curves, texts, pale=False):
         turn = lambda lx, ly: pdf.Point(o[0] * PT + lx * c + ly * s_, H - o[1] * PT - lx * s_ + ly * c)
         if t.boxed and src:
             # a boxed note: white-filled border, the width of its widest line, 1.257 x size a line
-            widest = max(text_len(text, (t.family, bold, italic), size) for text, bold, italic, *_r in src)
+            widest = max(text_len(text, f, size) * fonts.widening(text, f) for text, bold, italic, *_r in src
+                         for f in ((t.family, bold, italic),)) * t.width_factor
             left = {"left": 0, "centre": -widest / 2, "right": -widest}[t.align or h_anchor]
             bh = len(src) * 1.257 * size
             btop = {"top": 0, "middle": -bh / 2, "bottom": -bh}[v_anchor]
@@ -419,12 +420,14 @@ def _draw_family(page, place, curves, texts, pale=False):
             shape.commit()
         for k, (text, bold, italic, *_r) in enumerate(src):
             font = (t.family, bold, italic)
-            w = text_len(text, font, size)
+            wide = t.width_factor * fonts.widening(text, font)
+            w = text_len(text, font, size) * wide
             lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
             colour = shade(getattr(t, "colour", None) or (0, 0, 0))
-            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)), color=colour)
+            put_text(page, pt, text, fontsize=size, fontname=font, color=colour,
+                     morph=(pt, pdf.Matrix(wide, 0, 0, 1, 0, 0) * pdf.Matrix(ang)))
             if len(_r) > 3 and _r[3]:
                 draw_underline(page, lambda along, down, lx=lx, ly=ly: turn(lx + along, ly + down), w, size, bold, colour)
         n += 1
@@ -503,7 +506,8 @@ def _label_box(v, t, axes):
 
 def _text_box(t, lines):
     """(x0, y0, x1, y1) of a level family text's `lines` about the family's origin, points, y down (_draw_family)."""
-    w = max(text_len(line, (t.family, False, False), t.size_pt) for line in lines)
+    font = (t.family, False, False)
+    w = max(text_len(line, font, t.size_pt) * fonts.widening(line, font) for line in lines) * t.width_factor
     h = len(lines) * NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * t.size_pt
     anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
     x = t.origin[0] * PT + {"left": 0, "centre": -w / 2, "right": -w}[t.align or anchor]

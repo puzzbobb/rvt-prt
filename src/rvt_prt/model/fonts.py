@@ -167,6 +167,7 @@ def warn_substituted():
     file_for.cache_clear()
     font_object.cache_clear()
     _advances.cache_clear()
+    widening.cache_clear()
 
 
 @functools.cache
@@ -238,6 +239,33 @@ def text_length(text, font, size):
 def _advances(font):
     """{character: advance at size 1} of `font` (a spec), filled as text_length meets them."""
     return {}
+
+
+# {characters: advance, thousandths of the size} of a font seldom installed off Windows, whose text a
+# substitute is widened to: medians over an MEP model's Revit prints (61 sheets, 290,000 characters)
+_VERDANA = {
+    '’': 262, "'": 269, 'il': 274, ' f': 352, ',.': 364, 't': 394, 'I': 421, 'r': 427, '“”': 450, '()-/:': 454,
+    'J': 455, 'cs': 521, 'L': 557, 'F': 575, 'vxy': 592, 'e': 596, 'a': 601, 'P': 603, 'o': 607, 'Y': 615, 'T':
+    616, 'bdgp': 623, 'E': 632, 'hnu': 633, '0123456789': 636, 'ASV': 684, 'BXZ': 685, 'K': 693, 'R': 695, 'C':
+    698, '&': 727, 'U': 732, 'N': 748, 'H': 751, 'D': 771, 'G': 775, 'OQØ': 787, 'w': 818, 'M': 843, 'm': 973,
+    'W': 989}
+WIDTHS = {"verdana": {c: w / 1000 for cs, w in _VERDANA.items() for c in cs}}
+
+
+@functools.lru_cache(maxsize=65536)
+def widening(text, font):
+    """How much wider `text` is in `font` than in the font drawn in its place (file_for), from the
+    characters whose WIDTHS are known; 1 where the font itself is found. Verdana's names are 1.14 of
+    Arial's, its capitals 1.03."""
+    known = WIDTHS.get(spec(font)[0].lower())
+    if not known:
+        return 1.0
+    family, bold, italic = spec(font)
+    if (_find(family, bold, italic)[1] or "").lower() == family.lower():
+        return 1.0
+    drawn = [c for c in text if c in known]
+    ours = text_length("".join(drawn), font, 1.0) if drawn else 0.0
+    return sum(known[c] for c in drawn) / ours if ours > 0 else 1.0
 
 
 def alias(font):
