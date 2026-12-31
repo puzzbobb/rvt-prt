@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import pens
 from . import state
 from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, put_text, tb_font, text_len, wrap, wrap_runs
+from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, draw_underline, put_text, tb_font, text_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 SECTIONS = -2000200  # the category view filters on section marks name ("Doc Section" filters, a 156 MB MEP model)
@@ -139,6 +139,26 @@ NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 1.101}
 NOTE_SLACK = 0.055  # points of a note's box a line may run over, x its size (draw_notes)
 
 
+def _placer(page, origin, angle, width_factor, size, colour):
+    """put(x, y, text, font, underline=0) for a note's text: at a point of the page as if the note
+    were level, turned with it by `angle` (radians, counter-clockwise) about `origin`, squeezed to
+    `width_factor`, and underlined over `underline` points of its line."""
+    c, s = math.cos(angle), math.sin(angle)
+    morph = pdf.Matrix(width_factor, 0, 0, 1, 0, 0) * pdf.Matrix(math.degrees(angle)) if angle else pdf.Matrix(width_factor, 0, 0, 1, 0, 0)
+
+    def at(x, y):
+        dx, dy = x - origin.x, y - origin.y
+        return pdf.Point(origin.x + dx * c + dy * s, origin.y - dx * s + dy * c) if angle else pdf.Point(x, y)
+
+    def put(x, y, text, font, underline=0.0):
+        point = at(x, y)
+        put_text(page, point, text, fontsize=size, fontname=font, color=colour,
+                 **({"morph": (point, morph)} if angle or width_factor != 1.0 else {}))
+        if underline:
+            draw_underline(page, lambda along, down: at(x + along, y + down), underline, size, font[1], colour)
+    return put
+
+
 def draw_notes(page, v, notes):
     """Text notes owned by the viewport's view, hung from m_orig, wrapped at their width, in the
     RTF's font with its bold, italic and indented lines, in their type's colour."""
@@ -156,14 +176,18 @@ def draw_notes(page, v, notes):
         size = t.size_pt
         wf = t.width_factor  # its type's Width Factor: every width below x it
         colour = t.colour or (0, 0, 0)  # its type's Color
-        squeeze = (lambda pt: {"morph": (pt, pdf.Matrix(wf, 0, 0, 1, 0, 0))}) if wf != 1.0 else (lambda pt: {})
+        # the way it reads in the view: the note is laid out level, and each piece turned about its origin
+        along = [sum(a * b for a, b in zip(t.base, axis)) for axis in v.view_basis[:2]]
+        angle = math.atan2(along[1], along[0]) if math.hypot(*along) > 1e-6 else 0.0
+        put = _placer(page, pdf.Point(x * PT, H - y * PT), angle if abs(angle) > 1e-4 else 0.0, wf, size, colour)
         src = t.lines if t.lines else [(line, False, False, 0, 0) for line in t.text.split("\n")]
         while src and not src[-1][0].strip():
             src = src[:-1]
-        lines = []  # (text, font, indent pt, hanging prefix, runs [(text, font)] or None)
+        lines = []  # (text, font, indent pt, hanging prefix, runs [(text, font)] or None, underlined)
         for text, bold, italic, indent, *rest in src:
             first = rest[0] if rest else 0
             runs = rest[1] if len(rest) > 1 else None
+            under = len(rest) > 2 and rest[2]
             font = (t.family, bold, italic)
             ind = indent / 20.0 * wf  # the indents squeezed with the text (a list's items 3.9 pt right of Revit's at 0.8)
             prefix = None
@@ -181,12 +205,12 @@ def draw_notes(page, v, notes):
                 factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
                 for k, part in enumerate(wrap_runs(pieces, width - ind + slack, size, factor)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
-                                  (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part))
+                                  (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under))
                 continue
             fits = text_len(text, font, size) * wf <= width - ind + slack  # a box fitted to its text
             factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
             for k, part in enumerate(wrap(text, width - ind + slack, size, font, factor) if text else [""]):
-                lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None))
+                lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under))
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
@@ -194,17 +218,16 @@ def draw_notes(page, v, notes):
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
         baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
         ends = []  # each printed line's left and right, page points
-        for line, font, ind, hang, part in lines:
+        for line, font, ind, hang, part, under in lines:
             if hang:
-                put_text(page, (left + hang[1], baseline), hang[0], fontsize=size, fontname=font, color=colour,
-                         **squeeze(pdf.Point(left + hang[1], baseline)))
+                put(left + hang[1], baseline, hang[0], font)
             if line:
                 pieces = part or [(line, font)]
                 w = sum(text_len(rt, f, size) for rt, f in pieces) * wf
                 lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
-                    put_text(page, (lx, baseline), rt, fontsize=size, fontname=f, color=colour, **squeeze(pdf.Point(lx, baseline)))
+                    put(lx, baseline, rt, f, text_len(rt, f, size) * wf if under else 0.0)
                     lx += text_len(rt, f, size) * wf
             baseline += pitch
         # a leader starts at the text, not at the box: its stored anchor is on the box's side,
@@ -214,7 +237,9 @@ def draw_notes(page, v, notes):
         for end, elbow, anchor in t.leaders or []:
             ax, ay = to_sheet(v, anchor)
             px = ax * PT
-            if hi is not None and px > hi + LEADER_GAP_PT:
+            if angle:
+                pass  # turned: from its stored anchor, on the box's side
+            elif hi is not None and px > hi + LEADER_GAP_PT:
                 px = hi + LEADER_GAP_PT
             elif lo is not None and px < lo - LEADER_GAP_PT:
                 px = lo - LEADER_GAP_PT
@@ -384,7 +409,10 @@ def _draw_family(page, place, curves, texts):
             lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
-            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)), color=getattr(t, "colour", None) or (0, 0, 0))
+            colour = getattr(t, "colour", None) or (0, 0, 0)
+            put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)), color=colour)
+            if len(_r) > 3 and _r[3]:
+                draw_underline(page, lambda along, down, lx=lx, ly=ly: turn(lx + along, ly + down), w, size, bold, colour)
         n += 1
     return n
 

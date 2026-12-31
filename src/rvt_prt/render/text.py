@@ -183,6 +183,18 @@ def tb_font(bold, italic, family="Trebuchet MS"):
     return (family, bool(bold), bool(italic))
 
 
+# An underline's depth under the baseline and its thickness, regular and bold, x the text's size:
+# measured on 14 Verdana notes of an MEP model's prints, 9 and 12 pt (each font may have its own)
+UNDERLINE_DROP, UNDERLINE_PT, UNDERLINE_BOLD_PT = 0.098, 0.066, 0.105
+
+
+def draw_underline(page, at, length, size, bold, colour=(0, 0, 0)):
+    """A text's underline, `length` points long from its start: at(along, down) is the page point
+    so far along the text and down from its baseline."""
+    line = [(p.x, p.y) for p in (at(0.0, UNDERLINE_DROP * size), at(length, UNDERLINE_DROP * size))]
+    pdf.stroke_raw(page, pdf.polyline_ops(page, [line], colour, size * (UNDERLINE_BOLD_PT if bold else UNDERLINE_PT)))
+
+
 def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuchet MS", base=(1.0, 0.0), nominal=None,
                     width_factor=1.0, tab=None, box_height=None, label=False):
     """Lines hung from a TextData anchor (m_flags: 0x40/0x80/0x100 left/centre/right,
@@ -201,9 +213,10 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
-    wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text)
+    wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text, underlined)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
+        under = len(rest) > 3 and rest[3]
         pre, lead = [], 0.0
         if "\t" in text and tab and h == "left" and width > 0:  # a list item: its number, then its text at a tab stop
             font = tb_font(bold, italic, family)
@@ -218,12 +231,12 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             runs = [(t.replace("\t", " "), b, i) for t, b, i in runs] if runs else None
         if runs and text and width > 0:  # words of mixed style, wrapped across their runs
             for k, part in enumerate(wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size, wf, lead)):
-                wrapped.append(("".join(t for t, _f in part), bold, italic, part, pre if k == 0 else [], lead if k == 0 else 0.0))
+                wrapped.append(("".join(t for t, _f in part), bold, italic, part, pre if k == 0 else [], lead if k == 0 else 0.0, under))
             continue
         parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 else [text]
         for k, part in enumerate(parts):
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
-                            pre if k == 0 else [], lead if k == 0 else 0.0))
+                            pre if k == 0 else [], lead if k == 0 else 0.0, under))
     lines = wrapped
     if box_height and family.lower() not in BOX_PITCH_RULED:
         pitch = box_pitch(box_height, None if label else len(lines), pitch)
@@ -238,6 +251,10 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
 
     squeeze = pdf.Matrix(wf, 0, 0, 1, 0, 0)
 
+    def at_page(lx, at_y):
+        dx, dy = lx - x, at_y - y  # along the text, and down from it, from the anchor
+        return pdf.Point(x + dx * ux - dy * uy, y + dx * uy + dy * ux)
+
     def put(lx, at_y, text, font):
         if not turned:
             if wf == 1.0:
@@ -245,8 +262,7 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             else:
                 put_text(page, (lx, at_y), text, fontsize=size, fontname=font, morph=(pdf.Point(lx, at_y), squeeze))
             return
-        dx, dy = lx - x, at_y - y  # along the text, and down from it, from the anchor
-        pt = pdf.Point(x + dx * ux - dy * uy, y + dx * uy + dy * ux)
+        pt = at_page(lx, at_y)
         quarter = round(angle / 90) * 90
         if wf != 1.0:  # squeezed along the text, then turned
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, squeeze * pdf.Matrix(angle)))
@@ -255,7 +271,7 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
         else:
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(angle)))
 
-    for text, bold, italic, runs, pre, lead in lines:
+    for text, bold, italic, runs, pre, lead, under in lines:
         font = tb_font(bold, italic, family)
         for t, f, at in pre:
             if t:
@@ -264,6 +280,8 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             pieces = runs or [(text, font)]
             w = sum(text_len(t, f, size) for t, f in pieces) * wf
             lx = {"left": left + lead, "centre": x - w / 2, "right": x - w}[h]
+            if under:
+                draw_underline(page, lambda along, down, lx=lx, y0=base_y: at_page(lx + along, y0 + down), w, size, bold)
             for t, f in pieces:
                 put(lx, base_y, t, f)
                 lx += text_len(t, f, size) * wf

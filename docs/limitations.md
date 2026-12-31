@@ -100,7 +100,8 @@ drawn. A linked model's worksets are not taken into account.
   Date/Time Stamps). A label whose text type is not found falls back to its box's height, which
   can be a few percent small.
 - **Text of mixed style in one line** (a regular heading with an italic colon, a bold name in a
-  sentence) is drawn in each run's style. Underline is not drawn.
+  sentence) is drawn in each run's style. Underline is
+  drawn on a line whose words are all underlined, not on part of one.
 - **Raster images** placed on sheets are drawn. Images that Revit generates at print time
   (rendered views, shaded views) are not.
 

@@ -54,6 +54,7 @@ class TextNote:
     lines: list | None = None  # [(text, bold, italic, indent twips)] per RTF paragraph
     width_factor: float = 1.0  # its text type's Width Factor: the text's width, x its font's
     colour: tuple | None = None  # its text type's Color (titleblock.type_colour), None for black
+    base: tuple = (1.0, 0.0, 0.0)  # the way it reads, in the model (m_baseVec): turned about its origin
 
     def anchor(self):
         """(horizontal, vertical) anchor of m_orig on the text box, from m_flags as measured on
@@ -94,6 +95,17 @@ def rtf_to_text(rtf: str):
     return "\n".join(line.strip() for line in body.strip("\n").split("\n")).strip(), size
 
 
+def _styled(line, bold, italic, underlined):
+    """A line (titleblock.rtf_lines) in its text type's Bold, Italic and Underline besides its own:
+    an MEP model's notes of a bold type, their RTF without a \\b, print bold."""
+    text, b, i, indent, first, runs, under = line
+    if runs:
+        runs = [(t, rb or bold, ri or italic) for t, rb, ri in runs]
+        if len({r[1:] for r in runs}) == 1:
+            runs = None
+    return text, b or bold, i or italic, indent, first, runs, under or underlined
+
+
 def _text_notes(rf, path):
     """Every TextNote."""
     from ..core import objgraph
@@ -101,6 +113,12 @@ def _text_notes(rf, path):
     fonts = TYPE_FONTS(rf, path)
     widths = _tb.width_factors(path)
     colours = _tb.type_colours(path)
+    styles = {}  # {text type id: its Bold, Italic, Underline}, where any is set
+    for eid, g in objgraph.elements(path, ("TextNoteAttributes",)):
+        attr = g.objects[0].fields.get("m_lineAndTextAttr") or {}
+        style = tuple(bool(attr.get(k)) for k in ("m_bBold", "m_bItalic", "m_bUnderline"))
+        if any(style):
+            styles[eid] = style
     out = []
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields
@@ -120,6 +138,10 @@ def _text_notes(rf, path):
                         f.get("m_lineWidth"), align, f.get("m_flags", 0x2240) & 0xFFFF)
         note.family = _tb.rtf_family(rtf)
         note.lines, _ = _tb.rtf_lines(rtf)
+        style = styles.get(objgraph.ref(f.get("m_attrId")))
+        if style:
+            note.lines = [_styled(line, *style) for line in note.lines]
+        note.base = tuple(f.get("m_baseVec") or (1.0, 0.0, 0.0))
         note.width_factor = widths.get(objgraph.ref(f.get("m_attrId")), 1.0)
         note.colour = colours.get(objgraph.ref(f.get("m_attrId")))
         note.leaders = []

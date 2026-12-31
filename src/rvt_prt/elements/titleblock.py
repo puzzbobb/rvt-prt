@@ -186,17 +186,19 @@ def _runs(text, start, marks):
 
 
 def rtf_lines(rtf):
-    """[(text, bold, italic, indent twips, first-line indent twips, runs)] per RTF paragraph (`\\par`), with the size
+    """[(text, bold, italic, indent twips, first-line indent twips, runs, underlined)] per RTF paragraph (`\\par`), with the size
     (half-points) of the first `\\fs`. Only \\b, \\i, \\caps (and their 0 forms), \\li and \\pard
     are followed: \\caps prints its run in capitals (a 156 MB MEP model's notes family stores its
     paragraphs in sentence case inside \\caps ... \\caps0, and Revit's PDFs print them in capitals).
     bold and italic are those of the line's first word; `runs` is None, or the line's
     [(text, bold, italic)] where its words differ (Snowdon's title block: a heading in regular with
-    an italic colon)."""
+    an italic colon). `underlined`: all of the line's words are (\\ul to \\ulnone or \\ul0; a word
+    underlined within a line is not told)."""
     m = re.search(r"\\fs(\d+)", rtf)
     size = int(m.group(1)) / 2 if m else 12.5
     body = rtf[rtf.find("\\pard"):] if "\\pard" in rtf else rtf
     out, cur, bold, italic, caps = [], "", False, False, False
+    under, plain = False, False  # whether what is read is underlined; whether the line has words that are not
     began, marks = (False, False), []  # the style at the line's start, and where it changes (_runs)
     indent = first = 0
     line_style = None
@@ -211,8 +213,8 @@ def rtf_lines(rtf):
             if m:
                 word, arg = m.group(1), m.group(2)
                 if word == "par":
-                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks)))
-                    cur, line_style = "", None
+                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
+                    cur, line_style, plain = "", None, False
                     began, marks = (bold, italic), []
                 elif word == "pard":
                     indent = first = 0
@@ -225,8 +227,8 @@ def rtf_lines(rtf):
                 elif word in RTF_CHARS:
                     cur += RTF_CHARS[word].upper() if caps else RTF_CHARS[word]
                 elif word == "line":  # a line break within the paragraph: a new line at its indent
-                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks)))
-                    cur, line_style = "", None
+                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
+                    cur, line_style, plain = "", None, False
                     began, marks = (bold, italic), []
                 elif word == "b":
                     bold = arg != "0"
@@ -234,6 +236,8 @@ def rtf_lines(rtf):
                 elif word == "i":
                     italic = arg != "0"
                     marks.append((len(cur), (bold, italic)))
+                elif word in ("ul", "ulnone"):
+                    under = word == "ul" and arg != "0"
                 elif word == "caps":
                     caps = arg != "0"
                 elif word == "uc" and arg:
@@ -275,10 +279,11 @@ def rtf_lines(rtf):
             continue
         if line_style is None and ch.strip():
             line_style = (bold, italic)
+        plain = plain or (not under and ch.isalnum())
         cur += ch.upper() if caps else ch
         i += 1
     if cur.strip():
-        out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks)))
+        out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), not plain))
     return out, size
 
 
