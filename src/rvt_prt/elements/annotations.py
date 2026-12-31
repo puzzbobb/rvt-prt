@@ -20,10 +20,12 @@ import functools
 import re
 from dataclasses import dataclass
 
+from ..model import units
 
 RTF = b"{\\rtf"
 CAP_HEIGHT = 0.716  # Arial's cap height per em: Revit's text size is the cap height
-MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens", "families", "roomtags", "filters")
+MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens", "families", "roomtags", "filters",
+           "units", "dimensions")
 
 
 def _disk(name, fn):
@@ -160,7 +162,18 @@ text_notes = _disk("text_notes", _text_notes)
 
 ALL_MODEL_MARK = -1001203  # Autodesk BuiltInParameter
 RBS_SIZE = -1114240  # a duct's Size ("8\"ø"), the label of Snowdon's duct tag 162121
+TRAY_WIDTH, TRAY_HEIGHT = -1140122, -1140121  # a cable tray's
+LEADER_ARROWHEAD = -1006315  # a tag type's: its LeaderStyle
 RBS_DIAMETER = -1114103  # a round duct's diameter ("6\""), the flex-duct tag 313476's label
+
+
+@dataclass
+class LeaderEnd:
+    """A LeaderStyle: what a leader ends in, `size` and `angle` in paper feet and radians."""
+    kind: int  # m_tickType: 7 a heavy end, 8 an arrow
+    size: float = 0.0
+    angle: float = 0.0
+    filled: bool = False
 
 
 @dataclass
@@ -172,6 +185,9 @@ class Tag:
     text: str | None = None
     angle: float = 0.0  # degrees, counter-clockwise in view coordinates (set when placed)
     leader: tuple | None = None  # (elbow, end) model points, when the leader is enabled
+    end: LeaderEnd | None = None  # what its leader ends in, its type's
+    attached: bool = False  # its leader ends on what it tags (m_endOffset 0): on its centreline,
+    outlined: bool = False  # or, a family instance's, at the outline met on the way to its origin
     level: bool = True  # drawn horizontal (TagOrientationCell.m_orientation 0)
     symbol_id: int | None = None  # IndependentTag.m_symbolId: the tag family type
     values: dict | None = None  # {BuiltInParameter id: text} of the tagged element
@@ -243,28 +259,92 @@ def _tags(rf, path):
             el, en = leader
             # plan offsets only: the third component is not a height (181.0 on tag 1490313)
             tag.leader = ((head[0] + el[0], head[1] + el[1], head[2]), (head[0] + en[0], head[1] + en[1], head[2]))
+            tag.attached = not any(abs(x) > 1e-9 for x in en)
         out.append(tag)
     sizes = mep_sizes(path)
     marks = string_params(rf, path, {t.tagged for t in out if t.tagged is not None and t.tagged not in sizes}, ALL_MODEL_MARK)
-    inch = lambda v: f"{round(v * 12, 2):g}\""
+    formats = units.project_formats(str(path))
+    size = lambda v, spec="hvac:ductSize": units.format_number(v, formats.get(f"autodesk.spec.aec.{spec}") or ("inches", "inchDoubleQuote", 0.01), True)
     for t in out:
         t.values = {}
         if t.tagged in sizes:
             w, h, rnd = sizes[t.tagged]
-            t.text = f"{inch(w)}ø" if rnd else f"{inch(w)}x{inch(h)}"
-            t.values = {RBS_SIZE: t.text, RBS_DIAMETER: inch(w)}
+            t.text = f"{size(w)}ø" if rnd else f"{size(w)}x{size(h)}"
+            t.values = {RBS_SIZE: t.text, RBS_DIAMETER: size(w)}
         elif t.tagged in marks:
             t.text = marks[t.tagged]
             t.values = {ALL_MODEL_MARK: t.text}
-    _labelled(path, [t for t in out if t.text is None and t.tagged is not None and t.symbol_id is not None])
+    trays = {e: {TRAY_WIDTH: size(w, "electrical:cableTraySize"), TRAY_HEIGHT: size(h or 0.0, "electrical:cableTraySize")}
+             for e, (w, h, _round) in mep_sizes(path, ("CableTray",)).items()}
+    _labelled(path, [t for t in out if t.text is None and t.tagged is not None and t.symbol_id is not None], trays)
+    _leaders(path, [t for t in out if t.leader])
     return out
 
 
-def _labelled(path, tags):
+def nearest(p, a, b):
+    """The point of the segment a-b nearest to p, in plan."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = dx * dx + dy * dy
+    u = min(1.0, max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n)) if n else 0.0
+    return a[0] + u * dx, a[1] + u * dy
+
+
+def _leaders(path, tags):
+    """The leaders' ends: what they end in, and an attached one's point on what it tags. Of a duct,
+    pipe or tray that is its centreline's nearest to the elbow (Snowdon's M201 and M102: a straight
+    leader, one with a corner, and one to the end of a duct); of a family instance its origin."""
+    from ..core import objgraph
+    bodies, dec = objgraph.channel_bodies(path, 102), objgraph.decoder(path)
+    ends, curves = {None: None}, {}
+    for t in tags:
+        if t.symbol_id not in ends:
+            ends[t.symbol_id] = _leader_end(dec, bodies, t.symbol_id)
+        t.end = ends[t.symbol_id]
+        if not t.attached:
+            continue
+        if t.tagged not in curves:
+            g = dec.graph(bodies[t.tagged]) if t.tagged in bodies else None
+            curves[t.tagged] = _centreline(g) if g is not None else None
+        line = curves[t.tagged]
+        if line is None:
+            t.leader = None  # an element of a linked model, say: where it lies is not read
+        else:
+            t.leader, t.outlined = (t.leader[0], (*nearest(t.leader[0], *line), t.head[2])), line[0] == line[1]
+
+
+def _centreline(g):
+    """(end, end) of a duct's, pipe's or tray's line; a family instance's origin twice."""
+    for o in g.objects:
+        f = o.fields
+        if o.name == "GLine" and g.objects[0].name in CURVES:
+            return tuple(tuple(c + s * d for c, d in zip(f["m_origin"], f["m_dirVec"])) for s in f["m_endParams"])
+        if o.name == "InstanceInfo" and g.objects[0].name == "FamilyInstance":
+            return (tuple(f["m_Trf"]["m_or"]),) * 2
+    return None
+
+
+CURVES = ("RbsDuctCurve", "RbsPipeCurve", "CableTray", "RbsConduitCurve")
+
+
+def _leader_end(dec, bodies, symbol):
+    from ..core import objgraph
+    from .dimensions import TICK_ANGLE, TICK_SIZE, _doubles
+    g = dec.graph(bodies[symbol]) if symbol in bodies else None
+    for o in g.objects if g is not None else ():
+        for e in (o.fields.get("m_paramSet") or []) if o.name == "ParamValueSetElementId" else ():
+            style = objgraph.ref(e["m_value"]) if e["m_paramId"]["m_id"]["m_id64"] == LEADER_ARROWHEAD else None
+            if style in bodies:
+                s = dec.graph(bodies[style])
+                f, q = s.objects[0].fields, _doubles(s)
+                return LeaderEnd(f.get("m_tickType"), q.get(TICK_SIZE, 0.0), q.get(TICK_ANGLE, 0.0), bool(f.get("m_arrowFilled")))
+    return None
+
+
+def _labelled(path, tags, sizes):
     """The tags that have neither a size nor a Mark: what their type's labels name, from the tagged
-    element and its type (filters.texts), such as a luminaire's Type Mark: an MEP model's 214
+    element and its type (filters.texts) and `sizes` ({element id: {parameter id: text}}), such as a luminaire's Type Mark: an MEP model's 214
     lighting tags, "L1" on 152, "S1" on 46 and "L2" on 16, as Revit prints them. A tag one of
-    whose labels names a parameter that is no text here (a cable tray's width) is left without:
+    whose labels names a parameter that is not read (a pipe's system abbreviation) is left without:
     part of its label would read as all of it. So is one that is not horizontal: none to
     compare with."""
     from ..core import objgraph
@@ -276,6 +356,7 @@ def _labelled(path, tags):
     graphics = {s: roomtags._graphics(path, docs, recs, s) for s in {t.symbol_id for t in tags}}
     names = {s: {p.param for _t, parts in g[1] for p in parts} for s, g in graphics.items() if g is not None}
     values = filters.texts(path, frozenset().union(*names.values()), sorted({t.tagged for t in tags}))
+    values = {t.tagged: {**values.get(t.tagged, {}), **sizes.get(t.tagged, {})} for t in tags}
     known = {p for v in values.values() for p in v}  # the parameters that are texts: empty where not stored
     for t in tags:
         if names.get(t.symbol_id) and names[t.symbol_id] <= known and t.level:

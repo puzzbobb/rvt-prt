@@ -474,6 +474,105 @@ def draw_family_texts(page, head, angle, symbol, values):
     return n
 
 
+def _upright(v, t, axes):
+    """Whether a tag reads bottom-to-top: along a duct that runs up the sheet more than across it."""
+    if t.tagged not in axes:
+        return False
+    (bx, by, _bz) = v.view_basis
+    (x0, y0), (x1, y1) = axes[t.tagged].coords[:2] if hasattr(axes[t.tagged], "coords") else axes[t.tagged]
+    return abs((x1 - x0) * by[0] + (y1 - y0) * by[1]) > abs((x1 - x0) * bx[0] + (y1 - y0) * bx[1])
+
+
+LEADER_PT = 0.24  # Snowdon's tag leaders
+HEAVY_END, HEAVY_PT = 7, 2.52  # LeaderStyle.m_tickType of "Heavy End 1/8"", its bar's width there
+
+
+def _label_box(v, t, axes):
+    """(x0, y0, x1, y1) of a tag's label about its head, points, y down, which its leader starts
+    from: a line's box 1.144 of its size (5.1 pt over and under Snowdon's 9.5 pt labels), hung from
+    each text's own origin and anchors where the tag type's family draws it. None without a text."""
+    if t.graphics:
+        from ..elements.titleblock import label_lines
+        boxes = [_text_box(ft, lines) for ft, parts in t.graphics[1] if parts and (lines := label_lines(parts, (t.values or {}).get))]
+        return (*np.min(boxes, axis=0)[:2], *np.max(boxes, axis=0)[2:]) if boxes else None
+    w, h = text_len(t.text, "helv", TAG_SIZE_PT) / 2, TAG_SIZE_PT * ARIAL_LINE / 2
+    if _upright(v, t, axes):
+        w, h = h, w
+    return -w, -h, w, h
+
+
+def _text_box(t, lines):
+    """(x0, y0, x1, y1) of a level family text's `lines` about the family's origin, points, y down (_draw_family)."""
+    w = max(text_len(line, (t.family, False, False), t.size_pt) for line in lines)
+    h = len(lines) * NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * t.size_pt
+    anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
+    x = t.origin[0] * PT + {"left": 0, "centre": -w / 2, "right": -w}[t.align or anchor]
+    y = -t.origin[1] * PT + (-h / 2 if t.flags & 0x400 else -h if t.flags & 0x800 else 0)
+    return x, y, x + w, y + h
+
+
+def _host_box(tag):
+    """(x0, y0, x1, y1) plan box, model feet, of the model's own element `tag`; None where it has no mesh."""
+    if not state.LINK_ITEMS:
+        return None
+    for it in state.LINK_ITEMS[0][0]:
+        if it.tag == tag and len(it.verts):
+            return (*it.verts[:, :2].min(axis=0), *it.verts[:, :2].max(axis=0))
+    return None
+
+
+def _enters(p, q, box):
+    """Where the segment p-q first meets the box (x0, y0, x1, y1), as a fraction of it: 0 from
+    inside, None where it misses."""
+    lo, hi = 0.0, 1.0
+    for a, d, b0, b1 in ((p[0], q[0] - p[0], box[0], box[2]), (p[1], q[1] - p[1], box[1], box[3])):
+        if abs(d) < 1e-12:
+            if not b0 <= a <= b1:
+                return None
+            continue
+        u, w = sorted(((b0 - a) / d, (b1 - a) / d))
+        lo, hi = max(lo, u), min(hi, w)
+    return lo if lo <= hi else None
+
+
+def _draw_tag_leader(page, v, t, axes):
+    """A tag's leader from its label's box, by its elbow, to its end, in what its type ends one in
+    (annotations.LeaderEnd): nothing where the label covers it all."""
+    H = page.rect.height
+    at = lambda p: np.array([to_sheet(v, p)[0] * PT, H - to_sheet(v, p)[1] * PT])
+    head, elbow, end = at(t.head), at(t.leader[0]), at(t.leader[1])
+    if t.attached and (box := _host_box(t.tagged)) is not None and t.outlined:
+        u = _enters(t.leader[0], t.leader[1], box)  # an instance: to its outline, not into it
+        if not u:
+            return
+        end = elbow + (end - elbow) * u
+    box, pts = _label_box(v, t, axes), [head, elbow, end]
+    if box is None:
+        return
+    label = (head[0] + box[0], head[1] + box[1], head[0] + box[2], head[1] + box[3])
+    while len(pts) > 1 and label[0] <= pts[1][0] <= label[2] and label[1] <= pts[1][1] <= label[3]:
+        pts = [head, *pts[2:]]  # a corner under the label
+    if len(pts) < 2:
+        return
+    out = _enters(pts[1], pts[0], label)
+    pts[0] = pts[1] + (pts[0] - pts[1]) * (1.0 if out is None else out)  # to the head, where the label lies beside it
+    from .linework import halftone
+    ink = halftone((0.0, 0.0, 0.0)) if t.category is not None and t.category in v.halftones else (0.0, 0.0, 0.0)
+    ops = pdf.polyline_ops(page, [[tuple(p) for p in pts]], ink, LEADER_PT, cap=1)
+    way = pts[-1] - pts[-2]
+    length = math.hypot(*way)
+    if t.end is not None and t.end.size and length > 1e-6:
+        way, size = way / length, t.end.size * PT
+        back = pts[-1] - way * size
+        if t.end.kind == HEAVY_END:
+            ops += pdf.polyline_ops(page, [[tuple(pts[-1]), tuple(back)]], ink, HEAVY_PT, cap=1)
+        else:
+            across = np.array([-way[1], way[0]]) * size * math.tan(t.end.angle / 2)
+            ops += pdf.polyline_ops(page, [[tuple(back + across), tuple(pts[-1]), tuple(back - across)]], ink, LEADER_PT,
+                                    **(dict(fill=ink, close=True) if t.end.filled else {}))
+    pdf.stroke_raw(page, ops)
+
+
 def draw_tags(page, v, tags, axes):
     """Tag labels centred on their head; a duct's label turns with the duct (orientation 2,
     'align with element'), kept readable: horizontal or reading bottom-to-top."""
@@ -487,18 +586,13 @@ def draw_tags(page, v, tags, axes):
             continue
         if t.graphics and t.category in state.HIDDEN.get(v.view_id, ()):
             continue
-        if t.leader:
-            draw_leader(page, v, [t.head, t.leader[0], t.leader[1]])
         x, y = to_sheet(v, t.head)
+        if t.leader:
+            _draw_tag_leader(page, v, t, axes)
         if t.graphics:
             n += _draw_tag_family(page, t.graphics, (x, y), t.values or {}, t.category in v.halftones)
             continue
-        vertical = False
-        if t.tagged in axes:
-            (x0, y0), (x1, y1) = axes[t.tagged].coords[:2] if hasattr(axes[t.tagged], "coords") else axes[t.tagged]
-            dx = (x1 - x0) * bx[0] + (y1 - y0) * bx[1]
-            dy = (x1 - x0) * by[0] + (y1 - y0) * by[1]
-            vertical = abs(dy) > abs(dx)
+        vertical = _upright(v, t, axes)
         symbol = (state.TAG_SYMBOLS or {}).get(t.symbol_id)
         if symbol is not None and (symbol.texts or symbol.labels):
             if draw_family_texts(page, (x, y), 90 if vertical else 0, symbol, t.values or {}):

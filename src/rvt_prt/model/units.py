@@ -18,6 +18,7 @@ UNITS = {
     "percentage": 100.0, "fixed": 1.0, "general": 1.0,
 }
 FEET_INCHES = "feetFractionalInches"  # 5' - 6 1/2", see feet_inches
+FRACTIONAL_INCHES = "fractionalInches"  # 18 1/2", its accuracy in inches (Snowdon's duct and pipe sizes)
 # symbol type -> its text
 SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "ft": "'", "inchDoubleQuote": "\"",
            "percent": "%", "degree": "°"}
@@ -69,6 +70,8 @@ def format_number(value, fmt, no_trailing=False):
     number where the unit is not known. `no_trailing` leaves out the decimals' last zeros (82.5
     to the hundredth, not 82.50: m_bSuppressTrailingZeros)."""
     unit, symbol, accuracy = fmt if fmt else ("", "", 1.0)
+    if unit == FRACTIONAL_INCHES:
+        return _fractional(value * 12, accuracy) + SYMBOLS.get(symbol, "")
     factor = UNITS.get(unit)
     if factor is None:
         return f"{value:g}"
@@ -80,6 +83,17 @@ def format_number(value, fmt, no_trailing=False):
         text = text.rstrip("0").rstrip(".")
     sym = SYMBOLS.get(symbol, "")
     return f"{text} {sym}" if sym and sym not in CLOSE else text + sym
+
+
+def _fractional(value, accuracy):
+    """A number to the nearest `accuracy` (a half, a quarter, ...) as a whole and a fraction: 1 1/2."""
+    parts = max(1, round(1 / accuracy)) if accuracy else 1
+    step = accuracy if accuracy and accuracy > 1 else 1  # over a whole: steps of it
+    n = round(abs(value) / step) * round(step) if parts == 1 else round(abs(value) * parts)
+    whole, over = divmod(n, parts)
+    shared = math.gcd(over, parts)
+    text = " ".join(([str(whole)] if whole or not over else []) + ([f"{over // shared}/{parts // shared}"] if over else []))
+    return f"-{text}" if value < 0 and n else text
 
 
 def feet_inches(value, accuracy, no_zero=False, tight=False):

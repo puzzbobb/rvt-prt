@@ -15,7 +15,8 @@ TYPE_MARK, WIDTH, TAGS = -1001405, -1140122, -2005008
 def model(monkeypatch):
     """Two tag types: 20 labels the Type Mark, 21 a width (a number, which `texts` gives none of) and the mark."""
     graphics = {20: ([], [("text", [LabelPart(TYPE_MARK)])]), 21: ([], [("text", [LabelPart(WIDTH), LabelPart(TYPE_MARK)])])}
-    records = {20: {"m_familyId": {"m_id": {"m_id64": 30}}}, 30: {"m_categoryId": {"m_id": {"m_id64": TAGS}}}}
+    family = {"m_familyId": {"m_id": {"m_id64": 30}}}
+    records = {20: family, 21: family, 30: {"m_categoryId": {"m_id": {"m_id64": TAGS}}}}
     monkeypatch.setattr(families, "documents", lambda path: {})
     monkeypatch.setattr(families, "records", lambda path: SimpleNamespace(fields=lambda e: records[e]))
     monkeypatch.setattr(roomtags, "_graphics", lambda path, docs, recs, symbol: graphics.get(symbol))
@@ -29,14 +30,14 @@ def tag(symbol, tagged=5, **kw):
 
 def test_a_tag_takes_its_labels_parameters_from_the_tagged_type(model):
     tags = [tag(20), tag(20, tagged=6)]
-    annotations._labelled("m", tags)
+    annotations._labelled("m", tags, {})
     assert tags[0].values == {TYPE_MARK: "L1"} and tags[0].graphics is model[20] and tags[0].category == TAGS
     assert tags[1].values == {}  # its type has no mark: an empty label
 
 
 def test_a_label_naming_a_number_and_a_turned_tag_are_left_out(model):
     tags = [tag(21), tag(20, level=False), tag(22)]
-    annotations._labelled("m", tags)
+    annotations._labelled("m", tags, {})
     assert [t.graphics for t in tags] == [None, None, None]
 
 
@@ -51,3 +52,9 @@ def test_the_tag_draws_where_its_view_shows_its_category(monkeypatch):
     assert annotate.draw_tags(page, v, [t], {}) == 1 and put == [((0.1, 0.2), {TYPE_MARK: "L1"}, True)]
     monkeypatch.setattr(state, "HIDDEN", {9: {TAGS}})
     assert annotate.draw_tags(page, v, [t], {}) == 0
+
+
+def test_a_trays_size_fills_its_label(model):
+    t = tag(21)
+    annotations._labelled("m", [t], {5: {WIDTH: "150 mm"}})
+    assert t.values == {TYPE_MARK: "L1", WIDTH: "150 mm"} and t.graphics is model[21]

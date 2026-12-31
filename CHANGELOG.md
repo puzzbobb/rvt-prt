@@ -28,6 +28,12 @@ All notable changes are listed here. The format follows
   between the view's cut plane and its top, as Revit does; high-level containment plans had none. On
   the nine sheets with Revit's prints this changes, neither recall nor precision falls: a containment
   plan's recall goes from 35.3% to 80.1%, its precision from 93.5% to 97.3%.
+- Tag leaders reach what they tag, start at the label's edge and end in their type's arrowhead or
+  heavy bar; most ended in an arrow on their own label. On Snowdon Towers HVAC's M101 to M104, M201
+  and M203 all 331 heavy ends are where Revit's are. A tag of a linked model's element, whose leader
+  would be a guess, has none.
+- Cable tray tags print their size, and duct, pipe and tray sizes are in the project's units (`200 mm`,
+  `1 1/2"`), not always decimal inches.
 - Tags labelled by any text parameter of what they tag, or of its type, print: an MEP model's 214
   lighting tags show their luminaire's type mark, as Revit's do. Only ducts' sizes and Marks did.
 - In mechanical, electrical and plumbing views the building prints pale and the services do not,

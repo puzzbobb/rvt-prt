@@ -51,8 +51,10 @@ drawn. A linked model's worksets are not taken into account.
   dimension of elements the view does not show is still drawn. Its text lies up to 0.9 points nearer
   to or further from its line than Revit's.
 - **Elements hidden one by one** in a view are left out, but not those of a linked model, nor a
-  link hidden whole. A hidden element's tag is drawn unless it is hidden too, and a hidden stair's
-  treads can still show.
+  link hidden whole. A hidden element's tag is drawn unless it is hidden too, and so is the tag of an
+  element outside the view's range; a hidden stair's treads can still show.
+- **Tags** of a linked model's elements have no leader, and can show the link's Mark in place of the
+  element's size. A tag whose label names a parameter not read yet is left out.
 - **Text with mixed formatting**: bold or italic changing within a line is not drawn as such.
 - **Section heads, level heads and elevation marker symbols** are drawn simply. The families
   Revit uses for them are not.
