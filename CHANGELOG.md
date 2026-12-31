@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Changed
 
 - Ceiling plans hide beams, joists, floors and walls behind the walls, roofs, curtain panels and
