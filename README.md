@@ -75,6 +75,8 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   and equipment in their system colours; stair runs, landings and railings.
 - **Annotation**: text notes, dimensions, tags, room and space tags, grids, levels,
   elevation markers, section lines, detail lines, filled regions, images, and schedules.
+- **Imported CAD**: DWG, DXF and DGN files, imported or linked, in their layers' colours, line
+  weights and patterns. The CAD file itself is not needed.
 - **Linked models**: drawn through the same pipeline and printed halftone.
 - **Revit 2014 to 2027 files**, read by one code path, because a Revit file carries its own
   catalog of record layouts. Older files stop with a message naming their release.

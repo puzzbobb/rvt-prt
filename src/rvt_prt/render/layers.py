@@ -19,12 +19,14 @@ MODEL = "Model"  # the host's elements drawn as footprints (draw_model, draw_mod
 HATCHING = "Hatching"
 SCHEDULES = "Schedules"
 IMAGES = "Images"
+IMPORTS = "Imported CAD"
+IMPORTED = -2000196  # the category every MasterImportSymbol gives: what draws on IMPORTS
 DETAILS = "Details and symbols"
 TEXT = "Text"
 TAGS = "Tags"
 DIMENSIONS = "Dimensions"
 TITLES = "Viewport titles"
-SHEET = (TITLE_BLOCK, GRIDS, MODEL, HATCHING, SCHEDULES, IMAGES, DETAILS, DIMENSIONS, TEXT, TAGS, TITLES)
+SHEET = (TITLE_BLOCK, GRIDS, MODEL, HATCHING, SCHEDULES, IMAGES, IMPORTS, DETAILS, DIMENSIONS, TEXT, TAGS, TITLES)
 CATEGORIES = "Model categories"  # the label the categories are listed under
 
 
@@ -36,6 +38,8 @@ def category(cat):
     core.categories does not name (the model stores no names of built-in categories, nor do
     Revit's DWFx prints of Snowdon: 28 of its categories so)."""
     from ..core import categories
+    if cat == IMPORTED:
+        return IMPORTS
     if cat not in categories.MODEL and cat not in categories.OST:
         return OTHER
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", categories.name(cat))

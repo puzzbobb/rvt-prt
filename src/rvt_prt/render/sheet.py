@@ -3,6 +3,7 @@
 from .. import pdf
 from ..model import pens
 from . import colours, layers, state
+from .cad import draw_imports
 from .primitives import PT
 from .text import put_text, scale_text, text_len
 from .linework import draw_legend, draw_links, draw_model, draw_model_3d, draw_section
@@ -32,6 +33,8 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     # a drafting view shows no model: drawn as a plan at the origin, a schematic's had the whole
     # building's pipework across its sheet at 1:1 (an MEP model's 41 schematics)
     model = [v for v in sheet.viewports if not v.drafting]
+    for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):  # behind the model (m_background)
+        draw_imports(page, v, state.IMPORTS)
     for v in model:  # linked models first, under the host's elements
         if sections.is_section(v):
             if not state.NO_SECTION_LINES:

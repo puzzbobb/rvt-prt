@@ -340,7 +340,7 @@ def sheet_drawing(s, footprints, notes, tags, axes, curves, tb, project, images,
     return d
 
 
-def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titleblock=None, project=None, images=None, tag_symbols=None, schedules=None, link_items=None, grids=None, plan_views=None, regions=None, invisible=None, room_tags=None, dimensions=None, legends=None, hidden=None, grid_types=None, sheet_annotations=None, hidden_filters=None, tag_style=None, workers=None, fmt="pdf", pen_path=None,
+def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titleblock=None, project=None, images=None, tag_symbols=None, schedules=None, link_items=None, grids=None, plan_views=None, regions=None, invisible=None, room_tags=None, dimensions=None, legends=None, imports=None, hidden=None, grid_types=None, sheet_annotations=None, hidden_filters=None, tag_style=None, workers=None, fmt="pdf", pen_path=None,
           separate=False, pages=False, all_sheets=None):
     """Draw the sheets to the PDF `out`, or with `separate` each to its own PDF in the directory
     `out` (sheet_file) and return their paths; with fmt "drawings", return them as
@@ -362,6 +362,7 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     state.DIMENSIONS[:] = dimensions or []
     state.LEGENDS.clear()
     state.LEGENDS.update(legends or {})
+    state.IMPORTS[:] = imports or []
     state.REGIONS[:] = regions or []
     state.INVISIBLE.clear()
     state.INVISIBLE.update(invisible or ())

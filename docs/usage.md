@@ -471,6 +471,7 @@ Bluebeam and most other PDF readers list in a Layers panel and can turn on and o
 | Hatching | Cut patterns of elements' materials |
 | Schedules | Schedules placed on the sheet |
 | Images | Raster images |
+| Imported CAD | Imported and linked DWG, DXF and DGN files |
 | Details and symbols | Filled regions, detail lines, detail components and annotation symbols |
 | Text | Text notes |
 | Tags | Element tags and room tags |

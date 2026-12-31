@@ -8,7 +8,7 @@ from .elements import annotations, dimensions, families, fills, grids, images, p
 from .metrics import bench
 from .core import container, memory, progress
 from .model import filters, layout, levels, options, phases, views, worksets
-from .geometry import legends, linkgeom, links, model2d
+from .geometry import imports, legends, linkgeom, links, model2d
 from . import render
 from .settings import PrintSettings
 
@@ -631,6 +631,9 @@ class RevitModel:
         with timer.stage("legends"):
             legend_components = legends.read(self.rf, self.path)
 
+        with timer.stage("CAD imports"):
+            cad = imports.read(self.rf, self.path)
+
         with timer.stage("visibility"):
             hidden = {
                 v.view_id: views.hidden_categories(self.rf, self.path, v.view_id)
@@ -683,7 +686,7 @@ class RevitModel:
             footprints=footprints, notes=notes, tags=tag_list, curves=curves, titleblock=tbs, project=project,
             images=placed_images, tag_symbols=tag_symbols, schedules=scheds, link_items=link_items, grids=grid_list,
             plan_views=plan_ids, regions=regions, invisible=invisible, room_tags=room_tags,
-            dimensions=placed_dimensions, legends=legend_components, hidden=hidden,
+            dimensions=placed_dimensions, legends=legend_components, imports=cad, hidden=hidden,
             grid_types=grid_types, sheet_annotations=sheet_annotations, hidden_filters=hidden_filters, tag_style=tag_style,
             pen_path=self.path,
         )

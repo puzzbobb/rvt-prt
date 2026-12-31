@@ -87,8 +87,11 @@ drawn. A linked model's worksets are not taken into account.
 - **Linked models** are always drawn halftone. A view that sets a link to a different display
   ("By Linked View", custom) is not followed. A link's own annotations and view-specific elements
   are never drawn. Nested links are not followed.
-- **Design options, groups, parts, assemblies, point clouds, imported CAD (DWG) and topography**:
-  not measured against any reference. Assume they are missing or drawn as plain geometry.
+- **Design options, groups, parts, assemblies, point clouds and topography**: not measured against
+  any reference. Assume they are missing or drawn as plain geometry.
+- **Imported CAD** is drawn in plans, drafting views, legends and sheets, not in sections, elevations
+  or 3D views. A linked model's CAD files and 3D face meshes are not drawn. AutoCAD's stroke fonts
+  (`simplex.shx`) print in a substitute, heavier than Revit's.
 - **Extensible Storage** data is not read.
 
 ### Pages

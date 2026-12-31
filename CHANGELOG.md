@@ -17,9 +17,14 @@ All notable changes are listed here. The format follows
   removed. The one kind with a Revit print to check, an MEP model's pipe elbow on six sheets, has
   its ends within 0.05 points of Revit's, at Revit's line weight. The text inside a symbol (a
   receptacle's "GFCI") is not drawn.
+- Imported and linked CAD files (DWG, DXF, DGN) in plans, drafting views, legends and sheets: lines,
+  hatches, fills and text, from the graphics Revit saved, so the CAD file is not needed. Four files
+  linked in an MEP model, against Revit's prints: its level 1 plans' ink recall goes from 17-37% to
+  93-96%, precision from 81-85% to 93-95%.
 
 ### Fixed
 
+- A filled region's hatching hides what is under it where its type's background is opaque.
 - Elements hidden one by one in a view (Hide in View > Elements) are no longer drawn: model
   elements, notes, tags, dimensions, detail lines, regions, images, grids, levels, section lines and
   elevation markers.

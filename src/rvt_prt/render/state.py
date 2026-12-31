@@ -51,6 +51,7 @@ TAG_SYMBOLS = {}  # {tag family symbol id: TitleBlock-like symbol}
 ROOM_TAGS = []  # roomtags.read()
 DIMENSIONS = []  # dimensions.read()
 LEGENDS = {}  # legends.read(): {legend view id: its components}
+IMPORTS = []  # imports.read(): CAD files
 ROOM_TAG_STYLE = None  # roomtags.TagStyle
 
 RECORD = None  # [drawing.Prim] while a sheet is drawn for export: link linework is recorded, not stroked
