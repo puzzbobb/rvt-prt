@@ -4,7 +4,7 @@ import numpy as np
 from rvt_prt.elements import savedgraphics
 from rvt_prt.geometry import linkgeom, sections
 
-ROOF, WALL = -2000035, -2000011
+ROOF, WALL, CONDUIT = -2000035, -2000011, -2008132
 
 
 def _box(lo, hi):
@@ -83,3 +83,28 @@ def test_a_cracked_solid_replaces_a_box_only_or_a_roof_when_the_crack_is_a_hairl
     v, f, whole = linkgeom._solid_of(wide, wall)
     assert not whole
     assert linkgeom._true_solids([wall], {7: (v, f, whole)})[0].boxed
+
+
+def _rod(n=48, radius=0.5, length=20.0, degrees=25.0):
+    """A round bar lying at an angle in plan, open at its ends, as saved."""
+    t = np.arange(n) * 2 * np.pi / n
+    ring = np.column_stack([np.zeros(n), radius * np.cos(t), radius * np.sin(t)])
+    v = np.vstack([ring, ring + [length, 0, 0]])
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    i, j = np.arange(n), (np.arange(n) + 1) % n
+    return v @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]), np.vstack([np.column_stack([i, j, j + n]), np.column_stack([i, j + n, i + n])])
+
+
+def test_a_conduit_at_an_angle_is_drawn_by_its_two_sides():
+    box = _item("IfcCableCarrierSegment", CONDUIT, boxed=True)
+    assert CONDUIT in linkgeom.TRUE_SOLIDS
+    got, = linkgeom._true_solids([box], {7: linkgeom._solid_of(_Link((*_rod(), ())), box)})
+    proj = np.array(linkgeom.plan_lines([got], -5.0, 5.0)[1])
+    d = proj[:, 1] - proj[:, 0]
+    sides = proj[np.hypot(*d.T) > 5]
+    assert len(sides) == 2  # its outline, not the edges of its facets
+    d = sides[:, 1] - sides[:, 0]
+    np.testing.assert_allclose(np.hypot(*d.T), 20)
+    np.testing.assert_allclose(np.abs(d[:, 1] / d[:, 0]), np.tan(np.radians(25)))
+    across = sides[:, 0] @ [-np.sin(np.radians(25)), np.cos(np.radians(25))]
+    np.testing.assert_allclose(np.sort(across), [-0.5, 0.5], atol=0.005)

@@ -476,10 +476,13 @@ def _model_text(src, items):
 
 
 # categories whose elements are drawn from the solids Revit saved for them (_true_solids): walls (and
-# their sweeps), floors (and their edges), roofs, ceilings, foundations and ramps. Measured, not taken:
-# stringers (-2000952), whose boxes lie on railing lines Revit draws (188 in of recall lost over
-# Snowdon HVAC's 14 plans); conduits and stair landings changed no line of them
-TRUE_SOLIDS = {-2000011, -2000032, -2001392, -2000035, -2000038, -2001300, -2000180}
+# their sweeps), floors (and their edges), roofs, ceilings, foundations and ramps; cable trays,
+# conduits and pipe and duct insulation, which rvt-rs gives as boxes square to the model (an MEP
+# model's building stands at 25 degrees to it: its 2,581 trays were rectangles strewn over their
+# plans). Measured, not taken: stringers (-2000952), whose boxes lie on railing lines Revit draws
+# (188 in of recall lost over Snowdon HVAC's 14 plans); stair landings changed no line of them
+TRUE_SOLIDS = {-2000011, -2000032, -2001392, -2000035, -2000038, -2001300, -2000180,
+               -2008130, -2008132, -2008122, -2008123}
 CRACK = 0.02  # feet: a solid whose faces meet to within this is whole (_true_solids)
 
 
@@ -811,8 +814,9 @@ def _cut(v, fa, z):
 
 
 def _sharp_edges(v, fa):
-    """Edges between faces meeting at more than 30 degrees, and boundary edges: (m, 2, 3), each
-    edge once, in the order the faces first list it. Sorted keys, not a dict of edges: an
+    """Edges between faces meeting at more than 30 degrees, boundary edges, and a rounded body's
+    outline seen along z (where its faces turn from facing up to not: a conduit's sides, which are
+    no crease): (m, 2, 3), each edge once, in the order the faces first list it. Sorted keys, not a dict of edges: an
     imported mesh of 2.5M vertices (Golden Nugget's) has millions of them."""
     fa = np.asarray(fa).reshape(-1, 3)
     if not len(fa):
@@ -835,7 +839,8 @@ def _sharp_edges(v, fa):
     f0 = order[first] // 3
     f1 = order[np.minimum(first + 1, len(ks) - 1)] // 3
     smooth = (count == 2) & ((n[f0] * n[f1]).sum(axis=1) > SHARP)
-    keep = first[~smooth]
+    up = n[:, 2] > 1e-6
+    keep = first[~smooth | (up[f0] != up[f1])]
     keep = keep[np.argsort(order[keep])]  # in the order of first use
     lo, hi = ks[keep] // len(v), ks[keep] % len(v)
     return np.stack([v[lo], v[hi]], axis=1)

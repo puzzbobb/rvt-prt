@@ -27,6 +27,11 @@ All notable changes are listed here. The format follows
 - A workset not "Visible in all views" is hidden in the views that do not say they show it. An MEP
   model's lighting plans had another discipline's pipes and ducts across them: on the five sheets
   with Revit's prints, precision goes from 63.9% to 79.7%.
+- Cable trays, conduits and pipe and duct insulation are drawn from the solids Revit saved, not as
+  boxes square to the model: in a building at an angle to its model's axes they were strewn across
+  the sheet. An MEP model's external services plan against Revit's print: recall 56.3% to 68.2%,
+  precision 81.1% to 88.5%.
+- Round conduits, ducts and pipes show the outline of their sides where only their ends were drawn.
 - Text notes turned in their view print turned, about their origin, and take the bold, italic and
   underline of their text type as well as their own. Underlined lines are underlined, in notes,
   title blocks and families.
