@@ -224,8 +224,9 @@ def draw_links(page, v, link_items):
         nonlocal hiders
         if hiders is None:
             hiders = [t for it in link_items for t in
-                      linkgeom.ceiling_plan_hiders(in_view(in_crop(it[0], v), v), cut, max(depth, _top), *view_hides,
-                                                    symbols=it[2], right=tuple(bx), detail=v.detail_level)] if v.reflected else []
+                      (linkgeom.ceiling_plan_hiders(in_view(in_crop(it[0], v), v), cut, max(depth, _top), *view_hides,
+                                                    symbols=it[2], right=tuple(bx), detail=v.detail_level) if v.reflected
+                       else linkgeom.cut_areas(in_view(in_crop(it[0], v), v), cut, *view_hides))]
         return hiders
     others = [_placed(it[2]) for it in link_items]
     for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
@@ -237,7 +238,7 @@ def draw_links(page, v, link_items):
         hidden, filters = view_hides
         compute = lambda: linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, filters, view_top=_top,  # noqa: E731, B023
                                               record=True, right=tuple(bx), detail=v.detail_level,
-                                              occluder_items=all_items, hiders=hide())
+                                              occluder_items=all_items, **{"hiders" if v.reflected else "cut_over": hide()})
         # where none of the model's elements reach the crop, its stairs' lines at most: no file
         # (worked out again at no cost; most models in most views of a job of many links)
         res = viewlines.kept(_view_key(k, symbols, v, min(bottom, depth), cut, hidden, top, filters, _top, tuple(bx), others), compute,

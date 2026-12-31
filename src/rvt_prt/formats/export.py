@@ -69,12 +69,13 @@ def view_drawing(v, link_items, footprints=(), hidden=frozenset(), hidden_filter
     hiders = [] if top is None else [t for it in link_items for t in
                                      linkgeom.ceiling_plan_hiders(in_view(it[0], v), cut, top, hidden, hidden_filters, symbols=it[2],
                                                                    right=tuple(bx), detail=v.detail_level)]
+    cut_over = [] if v.reflected else [a for it in link_items for a in linkgeom.cut_areas(in_view(it[0], v), cut, hidden, hidden_filters)]
     for items, _cut_patterns, symbols, stair_edges, grey in link_items:
         items = in_view(items, v)
         inserts = []
         res = linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, hidden_filters,
                                   view_top=top_clip, record=True, inserts=inserts, right=tuple(bx), detail=v.detail_level,
-                                  hiders=hiders)
+                                  hiders=hiders, cut_over=cut_over)
         cuts, proj, _regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
         layers = [(proj, "", grey, render.LINK_PROJ_PT), (cuts, " cut", grey, render.LINK_CUT_PT),

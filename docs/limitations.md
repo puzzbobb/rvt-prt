@@ -59,7 +59,8 @@ whatever their workset. Worksets hidden in a view are not taken into account.
 - **Sloped roofs, sloped floors and some angled walls** can come out as their bounding boxes,
   which draws wrong outlines and hides the wrong things in ceiling plans. This is the main
   reason roof plans score lowest.
-- **Hidden lines in plans**: a plan hides nothing behind floors or other elements below the cut.
+- **Hidden lines in plans**: a floor plan hides what lies under the walls and columns it cuts, but
+  nothing behind floors or other elements below the cut.
   A chair under a table, or a wall under a slab, is drawn where Revit hides it. Ceiling plans do
   hide what is above the floors and roofs over the cut, and the building's elements above the
   walls and curtain walls there. A sloped roof rvt-rs gives as a flat slab hides too much: some

@@ -738,7 +738,7 @@ def beyond_any(zlo, zhi, cut, bottom, top, view_top, is_overhead):
     """Whether an element's height range reaches a plan's view range (looking down: below the cut
     plane to its bottom, or overhead elements up to the view top; a ceiling plan: above the cut)."""
     if top is None:
-        return zhi >= bottom - 0.05 and (zlo <= cut + 1e-6 or (view_top is not None and is_overhead and zlo <= view_top + 0.05))
+        return zhi >= bottom - 0.05 and (zlo <= cut + 1e-6 or (view_top is not None and is_overhead and zlo < view_top - BEYOND_TOL))
     return zhi >= cut - 1e-6 and zlo <= top + 0.05
 
 
@@ -847,6 +847,10 @@ MEP_ABOVE_CUT = {-2008000, -2008010, -2008013, -2001140}
 # of beams and 96 of ceilings Revit draws went
 CEILING_PLAN_HIDERS = {-2000011, -2000035, -2000170, -2000171}
 
+# what hides, where a floor plan cuts it, what of the building lies under it, in every model:
+# walls and columns (Snowdon's M100: base plates and columns' feet under the parking's walls)
+CUT_HIDERS = {-2000011, -2000100, -2001330}
+
 # what these leave showing: MEP elements, fixtures and lights, which Revit's plans of a mechanical
 # model draw through the building (hidden behind walls and floors too, M202 and M204 lost 580 in
 # of pipes and 70 of ducts), and ceilings
@@ -855,6 +859,12 @@ SHOWS_THROUGH = {
     -2008020, -2008044, -2008049, -2008050, -2008055, -2008081, -2008083, -2008085, -2008087, -2008099, -2008126,
     -2008128, -2008130, -2008132, -2008234,
 }
+
+# categories a floor plan leaves out where they end at its view range's bottom, not only below it:
+# framing, columns and fixtures. Snowdon's M101 has the Structural link's beams up to each
+# of its three views' bottom planes (-5.92, -3.5 and 0 ft): 222 in of lines Revit has not. (Walls
+# are left out so too; floors are not: a storey's stands on its bottom plane.)
+NOT_AT_BOTTOM = {-2001320, -2001330, -2000100, -2001160}
 
 BEYOND_TOL = 1e-3  # feet: an element from this far below a ceiling plan's top is beyond it (plan_lines)
 
@@ -924,6 +934,87 @@ def ceiling_plan_hiders(items, cut, top, hidden=frozenset(), filters=(), symbols
     return [t for t in (_above(t, cut) for t in out) if len(t)]
 
 
+def cut_areas(items, cut, hidden=frozenset(), filters=()):
+    """[polygon]: the sections at a floor plan's cut plane of the walls and columns (CUT_HIDERS)
+    among `items` the view shows: what they stand on lies hidden under them."""
+    out = []
+    for it in items:
+        cat = it.category or IFC_CATEGORY.get(it.cls, 0)
+        if cat not in CUT_HIDERS or it.boxed or it.cls in PLAN_SKIP or it.cls == "IfcBuildingElementProxy" or cat in hidden or not len(it.faces):
+            continue
+        if filters and any(f.matches(cat, it.classification) for f in filters):
+            continue
+        z = it.verts[:, 2]
+        if z.min() < cut < z.max():
+            segs = _cut(it.verts, it.faces, cut)
+            area = _section_area(segs) if segs else None
+            if area is not None and not area.is_empty:
+                out.append(area)
+    return out
+
+
+def _outside(segs, region):
+    """[[(p, q)]]: the parts of each 2D segment of `segs` (n, 2, 2) outside `region` (prepared),
+    split where they cross its outline's edges, found by an index of them. shapely.difference walks
+    the whole outline for every line: 61 s of a first print of Snowdon HVAC, 55 of them M105's."""
+    import shapely
+    polygons = shapely.get_parts(region)
+    rings = shapely.get_rings(polygons)
+    c, r = shapely.get_coordinates(rings, return_index=True)
+    on = r[1:] == r[:-1]
+    a, b = c[:-1][on], c[1:][on]
+    k, e = shapely.STRtree(shapely.linestrings(np.stack([a, b], axis=1))).query(shapely.linestrings(segs), predicate="intersects")
+    p, d = segs[:, 0], segs[:, 1] - segs[:, 0]
+    along, off = b[e] - a[e], a[e] - p[k]
+    across = d[k, 0] * along[:, 1] - d[k, 1] * along[:, 0]
+    ok = np.abs(across) > 1e-15  # an edge along the line: its neighbours cross it at its ends
+    t = np.clip((off[ok, 0] * along[ok, 1] - off[ok, 1] * along[ok, 0]) / across[ok], 0.0, 1.0)
+    n = np.arange(len(segs))
+    k, t = np.concatenate([n, n, k[ok]]), np.concatenate([np.zeros(len(n)), np.ones(len(n)), t])
+    order = np.lexsort((t, k))
+    k, t = k[order], t[order]
+    piece = np.flatnonzero((k[1:] == k[:-1]) & (t[1:] > t[:-1]))
+    owner, t0, t1 = k[piece], t[piece], t[piece + 1]
+    mid = p[owner] + ((t0 + t1) / 2)[:, None] * d[owner]
+    out = ~shapely.contains_xy(region, mid[:, 0], mid[:, 1])
+    spans = [[] for _ in segs]
+    for o, lo, hi in zip(owner[out].tolist(), t0[out].tolist(), t1[out].tolist()):
+        if spans[o] and spans[o][-1][1] == lo:
+            spans[o][-1][1] = hi  # it only touched the outline there
+        else:
+            spans[o].append([lo, hi])
+    return [[(p[o] + lo * d[o], p[o] + hi * d[o]) for lo, hi in sp] for o, sp in enumerate(spans)]
+
+
+def _under_cuts(proj, areas, inset=1e-3):
+    """`proj` (an _Owned list) less what of the building's own elements (not SHOWS_THROUGH's) lies
+    under the cut sections `areas`, their outlines left."""
+    import shapely
+    if not len(proj) or not areas:
+        return proj
+    region = shapely.union_all(areas).buffer(-inset)
+    if region.is_empty:
+        return proj
+    shapely.prepare(region)
+    segs = np.asarray([np.asarray(s, dtype=float) for s in proj])
+    lines = shapely.linestrings(segs)
+    meets = shapely.intersects(region, lines)
+    meets &= np.array([not (o and o[2] in SHOWS_THROUGH) for o in proj.owners], bool)
+    if not meets.any():
+        return proj
+    out, rest = _Owned(), iter(_outside(segs[meets], region))
+    for seg, owner, style, m in zip(proj, proj.owners, proj.styles, meets.tolist()):
+        _Owned.owner, _Owned.style = owner, style
+        if not m:
+            out.append(seg)
+            continue
+        for p, q in next(rest):
+            if np.hypot(*(q - p)) > 1e-3:
+                out.append((p, q))
+    _Owned.style = None
+    return out
+
+
 def _ceiling_plan_visible(looked_at, occluders, cut):
     """Add each ceiling-plan line of `looked_at` [(list, owner, style, 3D segments)] to its list,
     in its owner and style, where no occluding triangle wholly above the cut lies between it and
@@ -959,7 +1050,7 @@ def _ceiling_plan_visible(looked_at, occluders, cut):
 
 
 def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, stair_edges=(), filters=(), view_top=None,
-               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None, hiders=()):
+               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None, hiders=(), cut_over=()):
     """(cut segments, projected segments, cut regions [(materials, polygon)], {rgb: segments} of the
     elements a system colours) in model XY feet for
     a view range, leaving out the categories the view hides. With `top` set (a ceiling plan, looking
@@ -1013,6 +1104,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
             continue
         if top is None and _cls in ("IfcWall", "IfcWallStandardCase") and zhi <= bottom + 1e-3:
             continue  # a wall wholly below the view range, its top on the bottom plane (Snowdon's foundation walls up to L1 - Block 35's -5.92 ft)
+        if top is None and zhi <= bottom + 1e-3 and (cat or IFC_CATEGORY.get(_cls, 0)) in NOT_AT_BOTTOM:
+            continue
         # looking up, what the floors, walls and roofs above the cut may hide
         may_hide = top is not None and (view_top is None or zlo < view_top - BEYOND_TOL)
         if _cls == "ModelCurve":
@@ -1031,7 +1124,13 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
         if vis is not None and vis != -1 and not vis & 0x08:
             continue  # a nested family its parent hides in plans (savedgraphics.nested_visibility)
         if saved is not None and it.tag in saved.instances and beyond_any(zlo, zhi, cut, bottom, top, view_top, is_overhead):
-            res_s = saved.plan(it.tag, symbols.place, cut, bottom, top, (view_top + 0.05) if (view_top is not None and is_overhead and top is None) else None, right, detail)
+            over = None
+            if view_top is not None and is_overhead and top is None:
+                # an overhead family reaching the view range is drawn whole, its parts above the
+                # range's top too (Snowdon's M105: a bandstand canopy and dome pendants, M102: a
+                # chandelier, 527 in of Revit's lines), but for a column (its capital there is not)
+                over = view_top + 0.05 if cat == -2000100 or _cls == "IfcColumn" else np.inf
+            res_s = saved.plan(it.tag, symbols.place, cut, bottom, top, over, right, detail)
             if res_s is not None:  # the type's regenerated graphics, as Revit saved them (savedgraphics.py)
                 M, groups = res_s
                 style_cats = getattr(saved, "style_categories", {})
@@ -1092,6 +1191,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
         through = [not hiders or cat in SHOWS_THROUGH for _into, _owner, _style, _segs, cat in looked_at]
         _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if t], above, cut)
         _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if not t], above + hiders, cut)
+    if top is None and record:
+        proj = _under_cuts(proj, cut_over)
     dashed = segs_list()
     if top is None and stair_edges:
         if isinstance(stair_edges, tuple) and len(stair_edges) == 2:

@@ -13,8 +13,17 @@ All notable changes are listed here. The format follows
   ceilings still show through, as in Revit's prints.
 - Ceiling plans draw what lies between the view range's top and its view depth without hiding it
   behind the floor (the fixtures of the storey above).
+- Floor plans draw a light, a canopy or other overhead family that reaches the view range whole,
+  not only its parts below the range's top.
+- Floor plans leave out framing, columns and fixtures that end at the view range's bottom, and
+  columns, casework and other overhead elements that start at its top.
+- Floor plans hide what lies under the walls and columns they cut (base plates, footings).
 - A revision table's rows are as far apart as Revit's: they follow the text type's size, not the
   size printed.
+
+  Snowdon Towers HVAC against Revit's PDF: ink recall and precision up on every plan (recall 0.1
+  to 1.6 points, precision 0.8 to 2.8); its plans' lines against Revit's DXF 96.5% to 97.6%
+  recall, 95.7% to 97.2% precision.
 
 ## [0.3.0] - 2026-12-24
 
