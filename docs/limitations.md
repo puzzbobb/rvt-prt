@@ -84,10 +84,9 @@ drawn. A linked model's worksets are not taken into account.
 - **View filters and visibility overrides**: categories and filters that *hide* elements are
   applied, and so are categories in halftone and, in plans, a filter's projection line colour,
   solid surface fill and halftone. Its line weights, line patterns, hatched fills, transparency and
-  cut overrides are not, nor are the colours a view gives a whole category or a single element. A
-  filter's colours are not applied to a linked model drawn halftone.
-- **Linked models** are always drawn halftone. A view that sets a link to a different display
-  ("By Linked View", custom) is not followed. A link's own annotations and view-specific elements
+  cut overrides are not, nor are the colours a view gives a whole category or a single element.
+- **Linked models**: a view that sets a link to a display of its own ("By Linked View", custom) is
+  not followed, nor is one that hides a link in sections. A link's own annotations and view-specific elements
   are never drawn. Nested links are not followed.
 - **Design options, groups, parts, assemblies, point clouds and topography**: not measured against
   any reference. Assume they are missing or drawn as plain geometry.

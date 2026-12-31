@@ -150,7 +150,7 @@ def halftones(path, view_id, template_id=None):
     return every.get(view_id) or every.get(template_id) or frozenset()
 
 
-VIEW_DETAIL_LEVEL = -1011002  # BuiltInParameter: 1 coarse, 2 medium, 3 fine
+VIEW_DETAIL_LEVEL, VIEW_DISCIPLINE = -1011002, -1005163  # BuiltInParameter: 1 coarse, 2 medium, 3 fine
 
 
 def _int_params(rf, path):
@@ -179,18 +179,55 @@ def int_params(rf, path):
     return diskcache.cached(path, "view_int_params", MODULES + ("objgraph", "registry"), lambda: _int_params(rf, path))
 
 
-def detail_level(rf, path, view_id):
-    """A view's detail level (1 coarse, 2 medium, 3 fine), its template's where the template sets
-    it, else None when not stored."""
+def _int_param(rf, path, view_id, param):
+    """A view's integer parameter, its template's where the template sets it, else None when not stored."""
     views = int_params(rf, path)
     hit = views.get(view_id)
     if hit is None:
         return None
     params, template, own = hit
     t = views.get(template) if template is not None else None
-    if t is not None and VIEW_DETAIL_LEVEL not in t[2] and VIEW_DETAIL_LEVEL in t[0]:
-        return t[0][VIEW_DETAIL_LEVEL]
-    return params.get(VIEW_DETAIL_LEVEL)
+    if t is not None and param not in t[2] and param in t[0]:
+        return t[0][param]
+    return params.get(param)
+
+
+def detail_level(rf, path, view_id):
+    """A view's detail level (1 coarse, 2 medium, 3 fine), None when not stored."""
+    return _int_param(rf, path, view_id, VIEW_DETAIL_LEVEL)
+
+
+def discipline(rf, path, view_id):
+    """A view's discipline, one of ViewDiscipline's values (Architectural 1, Structural 2,
+    Mechanical 4, Electrical 8, Plumbing 16, Coordination 4095), None when not stored."""
+    return _int_param(rf, path, view_id, VIEW_DISCIPLINE)
+
+
+def _all_link_sets(path):
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        for o in g.objects:
+            if o.name == "RvtLinkOverrides":
+                sets = tuple(frozenset(objgraph.ref(e) for e in o.fields.get(k) or []) for k in ("m_invisibleSet", "m_halftoneSet"))
+                if any(sets):
+                    out[eid] = sets
+                break
+    return out
+
+
+@functools.cache
+def all_link_sets(path):
+    from ..core import diskcache
+    return diskcache.cached(path, "view_link_sets", MODULES, lambda: _all_link_sets(path))
+
+
+def link_sets(path, view_id, template_id=None):
+    """(hidden, halftone): the linked models (RvtLinkSymbol ids) a view hides, and those it draws
+    in halftone (Visibility/Graphics > Revit Links: RvtLinkOverrides), its template's where it
+    has neither."""
+    every = all_link_sets(str(path))
+    return every.get(view_id) or every.get(template_id) or (frozenset(), frozenset())
 
 
 def hidden_elements(path, view_id):

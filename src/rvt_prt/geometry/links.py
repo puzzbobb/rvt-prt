@@ -37,8 +37,6 @@ class Link:
     folder: pathlib.Path | None = None  # the linking model's folder
     phase_map: dict | None = None  # {link phase id: model phase id} (RvtLinkSymbol.m_phaseMap)
 
-    halftone = True  # Revit's default display for a link in a host view (By Host View: halftone not decoded)
-
     @property
     def folders(self):
         """Where the linked file is looked for, in order: beside the model, in `links/` beside it,
@@ -61,11 +59,10 @@ class Link:
 @dataclass
 class Host:
     """The open model itself, as a source of model geometry beside its links: in its own
-    coordinates and printed in full pen (a link is placed and halftone)."""
+    coordinates."""
     path: pathlib.Path
     origin: tuple = (0.0, 0.0, 0.0)
     axes: tuple = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-    halftone = False
 
     @property
     def file_name(self):

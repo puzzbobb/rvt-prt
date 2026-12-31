@@ -93,8 +93,8 @@ PDF output does not.
 
 A Revit model can link other models, and its views show them. The host file records each link's
 file name and where it is placed, but not the linked model's contents. rvt-prt reads each
-linked file and draws it through the same pipeline as the model itself. Links print halftone,
-as Revit prints them by default.
+linked file and draws it through the same pipeline as the model itself. As in Revit's prints, its
+building elements are halftone in mechanical, electrical and plumbing views.
 
 **Where a linked file is looked for**, by its file name, in order:
 

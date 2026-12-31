@@ -25,16 +25,16 @@ def test_a_setting_misnamed_or_out_of_range_is_said():
 
 def test_halftone_thin_lines_and_links_in_blue(monkeypatch):
     monkeypatch.setattr(state, "PEN_PATH", None)
-    grey = linework.LINK_GREY
+    grey = linework.HALFTONE
     monkeypatch.setattr(state, "HALFTONE_THIN", False)
     monkeypatch.setattr(state, "LINKS_BLUE", False)
-    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == (grey, 0.58)
+    assert linework._print_look(1, 0.01)(grey, 0.58) == (grey, 0.58)
     monkeypatch.setattr(state, "HALFTONE_THIN", True)
-    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == ((0.0, 0.0, 0.0), 0.18)
-    assert linework._print_look(0, (0.0, 0.0, 0.0), 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # not halftone: as drawn
+    assert linework._print_look(1, 0.01)(grey, 0.58) == ((0.0, 0.0, 0.0), 0.18)
+    assert linework._print_look(0, 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # not halftone: as drawn
     monkeypatch.setattr(state, "LINKS_BLUE", True)
-    assert linework._print_look(1, grey, 0.01)(grey, 0.58) == (linework.LINK_BLUE, 0.18)
-    assert linework._print_look(0, (0.0, 0.0, 0.0), 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # the host's not blue
+    assert linework._print_look(1, 0.01)(grey, 0.58) == (linework.LINK_BLUE, 0.18)
+    assert linework._print_look(0, 0.01)((1, 0, 0), 0.58) == ((1, 0, 0), 0.58)  # the host's not blue
 
 
 def test_hidden_unreferenced_view_tags(monkeypatch):

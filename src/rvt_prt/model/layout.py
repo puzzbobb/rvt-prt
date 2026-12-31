@@ -24,6 +24,9 @@ class Placed:
     template_id: int | None = None  # the view's template (m_viewTemplateId)
     reflected: bool = False  # a ceiling plan (looks up)
     halftones: frozenset = frozenset()  # categories drawn in halftone: views.halftones
+    discipline: int | None = None  # views.discipline
+    hidden_links: frozenset = frozenset()  # linked models (RvtLinkSymbol ids) not shown, and
+    halftone_links: frozenset = frozenset()  # those drawn in halftone: views.link_sets
     detail_level: int | None = None  # VIEW_DETAIL_LEVEL (1 coarse, 2 medium, 3 fine): views.detail_level
     phase: tuple | None = None  # (phase index, phase filter's presentations): phases.view_table
     options: frozenset | None = None  # the design options it shows: options.view_shows

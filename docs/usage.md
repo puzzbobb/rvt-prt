@@ -526,7 +526,8 @@ print also reports its stage times against the previous print of the same model.
 
 ### Linked models
 
-A model's linked models are drawn too, halftone, as Revit prints them by default. They are found
+A model's linked models are drawn too, their building elements halftone in mechanical, electrical
+and plumbing views, as Revit prints them. They are found
 by file name: beside the model, in a `links/` folder beside it, then in the folders
 `RVT_PRT_LINKS` names. A link that is not found is left out of the print, with a warning that
 names the file and the folders searched. See

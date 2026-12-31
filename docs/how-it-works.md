@@ -132,7 +132,8 @@ whole.
 
 The open model and each of its linked models is a geometry source of the same kind
 (`geometry/links.py`: `Host` and `Link`). A link is the same pipeline run on another file, placed
-by the link's transform and drawn halftone.
+by the link's transform. In a mechanical, electrical or plumbing view the building's elements,
+linked or not, are drawn halftone, and the services' in full (`linework.Pale`).
 
 From these, per view:
 

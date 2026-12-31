@@ -40,7 +40,7 @@ HIDDEN = {}  # {view id: BuiltInCategory ids the view hides}
 FILTER_LOOKS = {}  # {view id: [(filters.Filter, filters.Look)] of the filters it draws otherwise}
 HIDDEN_FILTERS = {}  # {view id: [filters.Filter] the view hides}
 
-LINK_ITEMS = []  # [(linkgeom.meshes(source), {material: cut pattern grids}, symbols, stair edges, pen colour)] per source (host, links)
+LINK_ITEMS = []  # [(linkgeom.meshes(source), {material: cut pattern grids}, symbols, stair edges)] per source (host, links)
 GRIDS = []  # grids.read()
 GRID_TYPES = {}  # grids.grid_types()
 PLAN_VIEWS = set()  # DBViewPlan ids: the views that draw grids

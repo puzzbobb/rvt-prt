@@ -408,6 +408,7 @@ class Symbols:
     def __init__(self):
         self.saved = None  # savedgraphics.Saved: the link's saved graphics, drawn in preference
         self.place = None  # the link's 4x4 placement in the model
+        self.link = None  # the link's type (RvtLinkSymbol) id; None for the model itself
 
 
 def _instance_transforms(path):

@@ -132,7 +132,7 @@ def lines(v, link_items, hidden=frozenset(), detail=None):
             covers.append((_large(clip_tris(vv[fa[facing[e]]])), e))
         return (x0, y0, x1, y1, vhi[2])
 
-    for k, (items, _cut_patterns, symbols, _stairs, _grey) in enumerate(link_items):
+    for k, (items, _cut_patterns, symbols, _stairs) in enumerate(link_items):
         saved = getattr(symbols, "saved", None)
         place = m @ symbols.place if saved is not None else None
         for it in items:

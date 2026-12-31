@@ -70,7 +70,8 @@ def view_drawing(v, link_items, footprints=(), hidden=frozenset(), hidden_filter
                                      linkgeom.ceiling_plan_hiders(in_view(it[0], v), cut, top, hidden, hidden_filters, symbols=it[2],
                                                                    right=tuple(bx), detail=v.detail_level)]
     cut_over = [] if v.reflected else [a for it in link_items for a in linkgeom.cut_areas(in_view(it[0], v), cut, hidden, hidden_filters)]
-    for items, _cut_patterns, symbols, stair_edges, grey in link_items:
+    for items, _cut_patterns, symbols, stair_edges in link_items:
+        pale = render.linework.Pale(v, symbols)
         items = in_view(items, v)
         inserts = []
         res = linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, hidden_filters,
@@ -78,8 +79,8 @@ def view_drawing(v, link_items, footprints=(), hidden=frozenset(), hidden_filter
                                   hiders=hiders, cut_over=cut_over)
         cuts, proj, _regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
-        layers = [(proj, "", grey, render.LINK_PROJ_PT), (cuts, " cut", grey, render.LINK_CUT_PT),
-                  (dashed, " hidden", grey, render.LINK_PROJ_PT)]
+        layers = [(proj, "", None, render.LINK_PROJ_PT), (cuts, " cut", None, render.LINK_CUT_PT),
+                  (dashed, " hidden", pale.building, render.LINK_PROJ_PT)]
         layers += [(segs, "", rgb, render.LINK_SYSTEM_PT) for rgb, segs in coloured.items()]
         for segs, suffix, colour, width in layers:
             if not len(segs):
@@ -90,7 +91,8 @@ def view_drawing(v, link_items, footprints=(), hidden=frozenset(), hidden_filter
                 by_owner.setdefault(segs.owners[i], []).append(i)
             for owner, idx in by_owner.items():
                 g, layer = _group(owner, d.meta)
-                d.prims.append(Prim([[(mx[i, 0], my[i, 0]), (mx[i, 1], my[i, 1])] for i in idx], layer + suffix, g, colour, width))
+                d.prims.append(Prim([[(mx[i, 0], my[i, 0]), (mx[i, 1], my[i, 1])] for i in idx], layer + suffix, g,
+                                    colour or (render.HALFTONE if owner and owner[2] in pale else (0.0, 0.0, 0.0)), width))
         for owner, m, curves, kind in inserts:
             world = [(c @ m.T)[:, :2] for c in curves]
             pts = np.vstack(world)

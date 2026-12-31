@@ -12,14 +12,14 @@ links       links from a plan's elevation and section marks to the sheets that s
 state       what a print shares across its sheets (set by pool.write)
 """
 from . import state
-from .linework import LINK_CUT_PT, LINK_GREY, LINK_PROJ_PT, LINK_SYSTEM_PT, band, draw_section
+from .linework import HALFTONE, LINK_CUT_PT, LINK_PROJ_PT, LINK_SYSTEM_PT, band, draw_section
 from .annotate import tag_axes
 from .pool import sheet_drawing, write
 from .primitives import PT, _clip_to_rect
 from .sheet import draw_sheet, fit_to_content, sheet_numbers
 from .text import scale_text
 
-__all__ = ["state", "LINK_CUT_PT", "LINK_GREY", "LINK_PROJ_PT", "LINK_SYSTEM_PT", "band", "draw_section", "tag_axes",
+__all__ = ["state", "HALFTONE", "LINK_CUT_PT", "LINK_PROJ_PT", "LINK_SYSTEM_PT", "band", "draw_section", "tag_axes",
            "sheet_drawing", "write", "PT", "_clip_to_rect", "draw_sheet", "fit_to_content", "sheet_numbers", "scale_text",
            "STOREYS_FT", "TAG_SYMBOLS"]
 

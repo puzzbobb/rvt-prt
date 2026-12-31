@@ -46,6 +46,37 @@ def test_a_halftone_categorys_lines_are_pale_in_their_own_colour(monkeypatch):
     assert [c for _s, _w, c, _d in got] == [pytest.approx((2 / 3, 1, 2 / 3)), (0.0, 0.0, 0.0)]
 
 
+DUCTS, LIGHTS, WALLS, GENERIC = -2008000, -2001120, -2000011, -2000151
+
+
+def view(**kw):
+    return SimpleNamespace(**{"halftones": frozenset(), "discipline": 4095, "halftone_links": frozenset(), **kw})
+
+
+@pytest.mark.parametrize("discipline", linework.MEP_DISCIPLINES)
+def test_a_services_view_draws_the_building_pale_and_every_service_not(discipline):
+    pale = linework.Pale(view(discipline=discipline))
+    assert WALLS in pale and GENERIC in pale and DUCTS not in pale and LIGHTS not in pale
+    assert pale.building == linework.HALFTONE
+
+
+@pytest.mark.parametrize("discipline", [1, 2, 4095, None])
+def test_another_view_draws_only_what_it_lists_pale(discipline):
+    pale = linework.Pale(view(discipline=discipline, halftones=frozenset({LIGHTS})))
+    assert LIGHTS in pale and WALLS not in pale and pale.building == linework.BLACK
+
+
+def test_a_link_the_view_halftones_is_pale_whole_and_another_as_the_model():
+    v = view(halftone_links=frozenset({7}))
+    assert DUCTS in linework.Pale(v, SimpleNamespace(link=7))
+    assert WALLS not in linework.Pale(v, SimpleNamespace(link=8)) and WALLS not in linework.Pale(v, SimpleNamespace(link=None))
+
+
+def test_a_views_link_sets_are_its_templates_where_it_has_none(monkeypatch):
+    monkeypatch.setattr(views, "all_link_sets", lambda path: {2: (frozenset({7}), frozenset())})
+    assert views.link_sets("m", 1, 2) == (frozenset({7}), frozenset()) and views.link_sets("m", 1) == (frozenset(), frozenset())
+
+
 @pytest.mark.parametrize("halftones, grey", [(frozenset(), 0), (frozenset({annotate.GRIDS}), 0xAA)])
 def test_a_grid_its_bubble_and_its_name_take_the_halftone(monkeypatch, halftones, grey):
     monkeypatch.setattr(state, "PLAN_VIEWS", {9})

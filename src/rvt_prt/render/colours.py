@@ -3,7 +3,7 @@ and fills give it; Black Lines, every text, line, pattern line and edge that is 
 black, and raster images and solid fills in greys; Grayscale, everything in greys. Revit's help
 names what each does; the grey of a colour is not documented, so it is the luma of ITU-R BT.601
 (0.299 R + 0.587 G + 0.114 B), what most printers' greyscale is. White stays white in both, so
-that masking regions still hide what lies under them. Halftone (a linked model's, LINK_GREY) stays
+that masking regions still hide what lies under them. Halftone (HALFTONE) stays
 its grey in Black Lines too, as in Revit's prints of a halftone background: blackened, Snowdon
 M101's 1,884 lines of linked architecture drowned out its ductwork.
 
@@ -20,7 +20,7 @@ stays 0.
 from .. import pdf
 from . import state
 from ..model.pens import MIN_PT
-from .linework import LINK_GREY
+from .linework import HALFTONE
 
 MODES = ("colour", "black", "grey")
 WHITE = 0.999  # each of r, g, b at least this is white
@@ -33,7 +33,7 @@ def luminance(rgb):
 
 def line(rgb):
     """A line's or text's grey: black unless white or halftone (Black Lines), else its luminance."""
-    if state.COLOUR == "black" and not all(abs(c - h) < 0.005 for c, h in zip(rgb, LINK_GREY)):
+    if state.COLOUR == "black" and not all(abs(c - h) < 0.005 for c, h in zip(rgb, HALFTONE)):
         return 1.0 if min(rgb) >= WHITE else 0.0
     return luminance(rgb)
 

@@ -77,7 +77,7 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   elevation markers, section lines, detail lines, filled regions, images, and schedules.
 - **Imported CAD**: DWG, DXF and DGN files, imported or linked, in their layers' colours, line
   weights and patterns. The CAD file itself is not needed.
-- **Linked models**: drawn through the same pipeline and printed halftone.
+- **Linked models**: drawn through the same pipeline, halftone where Revit prints them so.
 - **Revit 2014 to 2027 files**, read by one code path, because a Revit file carries its own
   catalog of record layouts. Older files stop with a message naming their release.
 - **Any script**: text is read in each font's code page, and text a font has no glyphs for is set

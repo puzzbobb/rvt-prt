@@ -525,6 +525,7 @@ class RevitModel:
             fam = families.Symbols()
             from .elements import savedgraphics
             import numpy as np
+            fam.link = getattr(l, "type_id", None)
             fam.saved = savedgraphics.load(str(l.path))
             fam.saved.read_selections()  # what earlier prints worked out, shared by the sheet processes
             from .model import pens  # built here, before the render workers fork (their disk caches)
@@ -568,7 +569,7 @@ class RevitModel:
             meshes = [i for i in meshes if i.tag in fam.saved.instances or i.tag not in drawn]
             for fp in footprints:
                 fp.saved = fp.element_id in fam.saved.instances
-        entry = (meshes, cut, fam, edges, render.LINK_GREY if l.halftone else (0.0, 0.0, 0.0))
+        entry = (meshes, cut, fam, edges)
         if not isinstance(l, links.Host):
             # what decoding the link left (a cold print builds its caches from it; a warm
             # one never holds it): Snowdon's, kept, took a cold print's parent to 2.4 GB
@@ -654,6 +655,8 @@ class RevitModel:
                     v.hidden_elements = views.hidden_elements(self.path, v.view_id)
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
                     v.halftones = views.halftones(self.path, v.view_id, v.template_id)
+                    v.discipline = views.discipline(self.rf, self.path, v.view_id)
+                    v.hidden_links, v.halftone_links = views.link_sets(self.path, v.view_id, v.template_id)
                     v.phase = phases.view_table(self.path, v.view_id)
                     v.options = options.view_shows(self.path, v.view_id)
                     v.worksets = worksets.view_hidden(self.path, v.view_id)

@@ -24,6 +24,11 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- In mechanical, electrical and plumbing views the building prints pale and the services do not,
+  whether they are the model's own or a link's, as Revit does by the view's discipline. Links were
+  always grey, a linked plumbing model's ducts too, and the model's own walls and generic models
+  never. A link prints whole in halftone only where the view asks for it, and not at all where the
+  view hides it. An MEP model's 43 such sheets: precision 82.7% to 84.4%.
 - The line colours, solid surface fills and halftone a view's filters give the elements they match, in
   plans: an MEP model's cable ducts and trays print in their service's orange and blue, hiding what
   lies under them, as in Revit's prints.

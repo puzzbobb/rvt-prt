@@ -112,7 +112,44 @@ def draw_model(page, v, footprints):
     return n
 
 
-LINK_GREY = (0.67, 0.67, 0.67)  # Revit's halftone for linked models (M101)
+def halftone(colour):
+    """A colour in Revit's halftone, a third of its strength: black prints 0xAAAAAA, pure green
+    0xAAFFAA (an MEP model's grids and walls)."""
+    return tuple(1 - (1 - c) / 3 for c in colour)
+
+
+BLACK = (0.0, 0.0, 0.0)
+HALFTONE = halftone(BLACK)
+MEP_DISCIPLINES = (4, 8, 16)  # views.discipline: Mechanical, Electrical, Plumbing
+# the services' own categories beside OST ids -2008000 to -2008999 (ducts, pipes, trays, wires,
+# devices): Electrical Equipment, Electrical Fixtures, Lighting Fixtures, Mechanical Equipment,
+# Plumbing Fixtures
+MEP = frozenset({-2001040, -2001060, -2001120, -2001140, -2001160})
+
+
+class Pale:
+    """The model categories a view draws in halftone, of the model itself or of a linked one: those
+    it lists (Viewport.halftones); every one of a link it halftones; and, in a mechanical,
+    electrical or plumbing view, every one that is not a service's (MEP), so that the building is
+    the background of its services. Of the elements Revit prints apart from others in the 43 such
+    views of an MEP model, 93% of 3,346 generic models are pale and none of 859 services; in its
+    coordination views 7 of 96. Snowdon's mechanical sheets print the walls, doors and columns of
+    its links pale and 196 of 197 ducts and air terminals of the linked plumbing model not."""
+
+    def __init__(self, v, symbols=None):
+        link = getattr(symbols, "link", None)
+        self.listed, self.all = v.halftones, link is not None and link in v.halftone_links
+        self.background = v.discipline in MEP_DISCIPLINES
+
+    def __contains__(self, category):
+        if self.all or category in self.listed:
+            return True
+        return self.background and not (category in MEP or -2008999 <= (category or 0) <= -2008000)
+
+    @property
+    def building(self):
+        """The ink of what names no category (a cut pattern, a stair's hidden lines): the building's."""
+        return HALFTONE if self.all or self.background else BLACK
 
 
 LINK_CUT_PT, LINK_PROJ_PT = 0.86, 0.24  # cut walls and projection, as printed
@@ -199,7 +236,8 @@ def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right,
 
 def draw_links(page, v, link_items):
     """A linked model's plan linework for a plan viewport: elements cut by the view's cut plane
-    (heavier) and those below it down to the view's bottom, in the source's pen colour (links halftone), clipped to the crop.
+    (heavier) and those below it down to the view's bottom, the background's (Pale) in halftone,
+    clipped to the crop.
     `link_items` is [(items, {material name: cut pattern grids})] per link (the link file's own
     Material.m_cutPatternId). A cut element of one material is hatched with that material's cut
     pattern, as a drafting pattern anchored at the model origin on the sheet; elements of several
@@ -233,8 +271,10 @@ def draw_links(page, v, link_items):
                                                     symbols=it[2], right=tuple(bx), detail=v.detail_level) if v.reflected
                        else linkgeom.cut_areas(in_view(in_crop(it[0], v), v), cut, *view_hides))]
         return hiders
+    link_items = [it for it in link_items if getattr(it[2], "link", None) not in v.hidden_links]
     others = [_placed(it[2]) for it in link_items]
-    for k, (items, cut_patterns, symbols, stair_edges, grey) in enumerate(link_items):
+    for k, (items, cut_patterns, symbols, stair_edges) in enumerate(link_items):
+        pale = Pale(v, symbols)
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
         # a ceiling plan's occluders the whole model's (plan_lines' occluder_items)
         all_items = in_view(items, v) if v.reflected else None
@@ -251,14 +291,13 @@ def draw_links(page, v, link_items):
         cuts, proj, regions, coloured = res[0], res[1], res[2], res[3]
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)
-        look = _print_look(k, grey, v.scale)
-        lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey, v.halftones)]
-        lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey, v.halftones)]
+        look = _print_look(k, v.scale)
+        lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, BLACK, pale)]
+        lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, BLACK, pale)]
         if dashed:
-            lines.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
-        lines += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
-        # a halftone link keeps its grey: whether a filter's colours show in one has not been seen
-        changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ())) if grey == (0.0, 0.0, 0.0) else {}
+            lines.append((dashed, LINK_PROJ_PT, pale.building, "3 2", " hidden"))
+        lines += [(segs, LINK_SYSTEM_PT, halftone(rgb) if pale.all else rgb, None, "") for rgb, segs in coloured.items()]
+        changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
         if changed:
             lines, fills = _relooked(lines, changed, items, v.reflected)
@@ -298,7 +337,7 @@ def draw_links(page, v, link_items):
             for p in dots:
                 hx.append((p[0], p[0] + 0.1 / PT))
                 hy.append((p[1], p[1]))
-        hatch_colour, hatch_width = look(grey, HATCH_PT)
+        hatch_colour, hatch_width = look(pale.building, HATCH_PT)
         if hx and state.RECORD is not None:
             from ..formats.drawing import Prim
             state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "",
@@ -396,20 +435,19 @@ def _fill_ops(area, rgb):
 LINK_BLUE = (0.0, 0.0, 1.0)
 
 
-def _print_look(k, grey, scale):
+def _print_look(k, scale):
     """(colour, width) -> (colour, width) of the `k`th source's lines (0 the host, then the links)
     as the print's options draw them: View links in blue (state.LINKS_BLUE) a link's in blue;
-    Replace halftone with thin lines (state.HALFTONE_THIN) a halftone link's in black at the
-    model's thinnest pen (pen 1) at the view's scale, not grey."""
-    thin = state.HALFTONE_THIN and grey == LINK_GREY
+    Replace halftone with thin lines (state.HALFTONE_THIN) what is black in halftone in black at
+    the model's thinnest pen (pen 1) at the view's scale, not grey."""
     blue = state.LINKS_BLUE and k > 0
-    if not (thin or blue):
+    if not (state.HALFTONE_THIN or blue):
         return lambda colour, width: (colour, width)
     thin_pt = (pens.model_width_pt(state.PEN_PATH, 1, scale) if state.PEN_PATH else None) or 0.18
 
     def look(colour, width):
-        if thin:
-            colour, width = (0.0, 0.0, 0.0), min(width, thin_pt)
+        if state.HALFTONE_THIN and colour == HALFTONE:
+            colour, width = BLACK, min(width, thin_pt)
         return (LINK_BLUE if blue else colour), width
     return look
 
@@ -476,10 +514,10 @@ def draw_section(page, v, link_items):
             del _SECTION_LINES[next(iter(_SECTION_LINES))]
         _SECTION_LINES[key] = hit
     cuts, proj = hit
-    grey = link_items[0][4]
+    pale = Pale(v, link_items[0][2])
     source = getattr(getattr(link_items[0][2], "saved", None), "path", None)  # the host's (sections draw the first source)
-    lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey, v.halftones)]
-    lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey, v.halftones)]
+    lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, BLACK, pale)]
+    lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, BLACK, pale)]
     return _draw_lines(page, v, lines)
 
 
@@ -543,20 +581,14 @@ def _add(ops, names, segs, keep, x, y, colour, width, dashes):
         names.append(layers.category(cat))
 
 
-def halftone(colour):
-    """A colour in Revit's halftone, a third of its strength: black prints 0xAAAAAA, pure green
-    0xAAFFAA (an MEP model's grids and walls)."""
-    return tuple(1 - (1 - c) / 3 for c in colour)
-
-
 def _by_pen(segs, kind, scale, fallback, source=None, colour=None, halftones=frozenset()):
     """[(segments, width pt, colour, dashes)]: `segs` (an _Owned list) split by pen, colour and
     line pattern (dash lengths in points, None solid). A segment
     drawn in a family's graphics style (`.styles`, a GStyleElem of `source`, the file its saved
     graphics come from) takes that style's pen (projection lines) and colour; otherwise its
     element's category's pen from the model's Object Styles, cut or projection, at the view's
-    scale (links By Host View take the host's), `fallback` where none. `colour` is the source's
-    pen colour: a halftone link keeps its grey. `halftones`: the categories the view draws so."""
+    scale (links By Host View take the host's), `fallback` where none. `colour` is where
+    neither gives one. `halftones`: the categories the view draws so (Pale)."""
     if not len(segs) or state.PEN_PATH is None:
         return [(segs, fallback, colour, None)]
     by_style = source is not None and colour == (0.0, 0.0, 0.0)

@@ -2,7 +2,7 @@
 from rvt_prt import pdf
 from rvt_prt.formats.drawing import Prim
 from rvt_prt.render import colours, state
-from rvt_prt.render.linework import LINK_GREY
+from rvt_prt.render.linework import HALFTONE
 
 
 def page_with_colours():
@@ -14,7 +14,7 @@ def page_with_colours():
     shape.draw_rect(pdf.Rect(20, 20, 60, 60))
     shape.finish(color=None, fill=(0, 0, 1), width=0)
     shape.draw_rect(pdf.Rect(70, 70, 90, 90))
-    shape.finish(color=LINK_GREY, fill=(1, 1, 1), width=0.5)  # a halftone line, a masking white fill
+    shape.finish(color=HALFTONE, fill=(1, 1, 1), width=0.5)  # a halftone line, a masking white fill
     shape.commit()
     pdf.insert_text(page, pdf.Point(10, 150), "Level 1", fontsize=10, color=(0, 0.5, 0))
     return page
@@ -40,7 +40,7 @@ def test_black_lines_blacken_lines_and_text_and_grey_fills(monkeypatch):
     colours.apply(page)
     paths, text = drawn(page)
     blue = round(0.114, 3)
-    assert paths == [((0.0, 0.0, 0.0), None), (None, (blue,) * 3), (LINK_GREY, (1.0, 1.0, 1.0))]
+    assert paths == [((0.0, 0.0, 0.0), None), (None, (blue,) * 3), ((0.667,) * 3, (1.0, 1.0, 1.0))]
     assert text == [0]  # black
 
 
