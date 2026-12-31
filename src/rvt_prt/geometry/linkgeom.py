@@ -994,8 +994,14 @@ CEILING_PLAN_OCCLUDERS = {-2000032, -2000035}
 # ducts are drawn (model2d footprints): ducts, duct fittings, air terminals, mechanical equipment.
 # Revit's DXF of Snowdon's floor plans (M100-M106), of those the view shows above the cut: the
 # host's duct fittings 873 of 874, air terminals 422 / 422, equipment 33 / 33; the Plumbing link's
-# duct fittings 122 / 134, air terminals 24 / 24; but its pipe fittings 0 of 65 (not in the set)
-MEP_ABOVE_CUT = {-2008000, -2008010, -2008013, -2001140}
+# duct fittings 122 / 134, air terminals 24 / 24; but its pipe fittings 0 of 65 (not in the set).
+# Cable trays, their fittings and electrical equipment from an MEP model's Revit prints: no recall or
+# precision falls on the nine sheets they change (a containment plan's ink recall 35.3 to 80.1 and
+# precision 93.5 to 97.3; busbar trunking is its equipment). Straight ducts and trays, which have no
+# saved graphics, by their meshes: Snowdon's M100-M206 recall 98.03 to 98.13. Not pipes (Snowdon's M100
+# precision -0.35) nor, together, electrical fixtures, lighting devices, plumbing fixtures and
+# specialty equipment (M100 -14)
+MEP_ABOVE_CUT = {-2008000, -2008010, -2008013, -2001140, -2008130, -2008126, -2001040}
 
 # what also hides, in a ceiling plan, the building's own elements behind it (not SHOWS_THROUGH's),
 # whichever linked model each is in: walls, roofs, curtain panels and mullions above the cut.
@@ -1325,7 +1331,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
                 area = _section_area(segs)
                 if not area.is_empty:
                     regions.append((mats_eff, area))
-        elif (zhi <= cut + 1e-6) if top is None else (zlo >= cut - 1e-6):
+        elif ((zhi <= cut + 1e-6 or cat in MEP_ABOVE_CUT and view_top is not None and zlo < view_top - BEYOND_TOL)
+              if top is None else (zlo >= cut - 1e-6)):
             into = coloured.setdefault(it.rgb, segs_list()) if it.rgb else proj
             edges = _sharp_edges(v, fa)
             if cat == REBAR or _cls == "IfcReinforcingBar":

@@ -104,3 +104,10 @@ def test_lines_outside_a_region_are_the_same_as_shapelys_difference():
         lengths = [np.hypot(*(q - p)) for p, q in parts]
         theirs = [x.length for x in getattr(g, "geoms", [g]) if x.length > 1e-9]
         assert np.allclose([x for x in lengths if x > 1e-9], theirs)
+
+
+@pytest.mark.parametrize("category, drawn", [(-2008130, True), (-2008126, True), (-2001040, True), (-2008044, False)])
+def test_trays_and_electrical_equipment_show_up_to_the_views_top_and_pipes_do_not(category, drawn):
+    high = [_item("IfcBuildingElementProxy", category, [0, 0, 6], [8, 1, 7])]
+    assert (category in _drawn(high, view_top=10.0)) is drawn
+    assert _drawn(high, view_top=5.0) == {}  # above the view's top
