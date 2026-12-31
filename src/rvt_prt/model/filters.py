@@ -10,12 +10,17 @@ object graphs (channel 102).
   (m_filterElemId, m_bVisibilityFlag, m_bEnabledFlag). Snowdon's HVAC views hide Domestic,
   Sanitary and Vent: those piping systems are not printed, linked or not.
 An element matches a filter when its category is one of the filter's and its parameter value
-satisfies the rule; the value of the system classification is taken from its system type's name.
+satisfies the rule; the value of the system classification is taken from its system type's name,
+the others from its own and its type's records (values): the type's name (SymbolInfo.m_name), its
+family's (Family.m_name), and any text parameter (ParamValueSetAString.m_paramSet), such as the
+type's mark (-1001405) or comments (-1010105). An MEP model's 60 filters test the type's name in
+142 of their rules.
 """
 import functools
 from dataclasses import dataclass, field
 
 SYSTEM_CLASSIFICATION = -1140325  # BuiltInParameter RBS_SYSTEM_CLASSIFICATION_PARAM
+TYPE_NAME, FAMILY_NAME = -1002001, -1002002  # BuiltInParameter SYMBOL_NAME_PARAM, SYMBOL_FAMILY_NAME_PARAM
 OPS = {"FilterStringContains": lambda v, s: s.lower() in v.lower(),
        "FilterStringBeginsWith": lambda v, s: v.lower().startswith(s.lower()),
        "FilterStringEndsWith": lambda v, s: v.lower().endswith(s.lower()),
@@ -105,14 +110,81 @@ def _filter(eid, g):
     return Filter(eid, f.get("m_name", ""), cats, rules, tree)
 
 
-@functools.cache
-def read(rf, path):
-    """{filter id: Filter}."""
+MODULES = ("filters", "objgraph", "registry", "gelements")
+
+
+def _texts(g, params):
+    """{parameter id: text} of a record's own text parameters among `params`."""
+    out = {}
+    for o in g.objects:
+        if o.name == "ParamValueSetAString":
+            for e in o.fields.get("m_paramSet") or []:
+                p = e["m_paramId"]["m_id"]["m_id64"]
+                if p in params and isinstance(e.get("m_value"), str):
+                    out[p] = e["m_value"]
+    return out
+
+
+def _values(path, params, categories):
     from ..core import objgraph
-    return {eid: _filter(eid, g) for eid, g in objgraph.elements(path, ("ParameterFilterElement",))}
+    from ..elements import gelements
+    of = gelements.categories(path)
+    bodies = objgraph.channel_bodies(path, 102)
+    dec = objgraph.decoder(path)
+    families, types, shared, out = {}, {}, {}, {}
+
+    def family(fid):
+        if fid not in families:
+            families[fid] = objgraph.root(path, bodies[fid]).get("m_name") if fid in bodies else None
+        return families[fid]
+
+    def typed(tid):
+        if tid not in types:
+            got = {}
+            g = dec.graph(bodies[tid]) if tid in bodies else None
+            if g is not None:
+                got = _texts(g, params)
+                name = next((o.fields.get("m_name") for o in g.objects if o.name == "SymbolInfo"), None)
+                if TYPE_NAME in params and isinstance(name, str):
+                    got[TYPE_NAME] = name
+                name = family(objgraph.ref(g.objects[0].fields.get("m_familyId"))) if FAMILY_NAME in params else None
+                if isinstance(name, str):
+                    got[FAMILY_NAME] = name
+            types[tid] = got
+        return types[tid]
+
+    for eid, category in of.items():
+        if category not in categories or eid not in bodies:
+            continue
+        g = dec.graph(bodies[eid])
+        if g is None:
+            continue
+        f = g.objects[0].fields
+        tid = objgraph.ref(f.get("m_idType")) or objgraph.ref(f.get("m_masterSymbolId"))
+        if tid is None:
+            continue  # a type, or an element of no type
+        got = {**typed(tid), **_texts(g, params)}
+        if got:  # one dict for all with the same: thousands of trays are of a few types
+            out[eid] = shared.setdefault(tuple(sorted(got.items())), got)
+    return out
 
 
-MODULES = ("filters", "objgraph", "registry")
+def values(rf, path, source=None):
+    """{element id: {parameter id: text}} of the elements of `source` (the model itself, or the
+    file of one of its links) that the model's filters may test. A parameter of the project (its
+    id positive) is its own file's: a link's elements have the built-in ones only."""
+    every = read(rf, path).values()
+    linked = source is not None and str(source) != str(path)
+    params = frozenset(p for f in every for p, _op, _v in f.rules if p is not None and p != SYSTEM_CLASSIFICATION
+                       and not (linked and p > 0))
+    categories = frozenset(c for f in every if any(r[0] in params for r in f.rules) for c in f.categories)
+    if not params or not categories:
+        return {}
+    import hashlib
+    from ..core import diskcache
+    source = str(path if source is None else source)
+    tag = hashlib.sha1(repr((sorted(params), sorted(categories))).encode()).hexdigest()[:8]  # a link's, by host
+    return diskcache.cached(source, f"filter_values_{tag}", MODULES, lambda: _values(source, params, categories))
 
 
 def _disk(name, fn):
@@ -122,6 +194,15 @@ def _disk(name, fn):
         return diskcache.cached(path, name, MODULES, lambda: fn(rf, path))
     wrapper.__doc__ = fn.__doc__
     return wrapper
+
+
+def _read(rf, path):
+    """{filter id: Filter}."""
+    from ..core import objgraph
+    return {eid: _filter(eid, g) for eid, g in objgraph.elements(path, ("ParameterFilterElement",))}
+
+
+read = _disk("filters", _read)
 
 
 def _all_hidden_in_view(rf, path):

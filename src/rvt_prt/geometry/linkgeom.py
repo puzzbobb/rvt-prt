@@ -67,9 +67,10 @@ CATEGORY_IFC = {
 # and its phases (created, demolished index in the model's phase order: phases.source_phases)
 # and design option and workset (the host's; None in none: options.source_options, worksets.source_worksets),
 # own the host's element id, which a view can hide it by (None in a link, whose ids are its own),
-# and whether its mesh is only its bounding box (_native_items, IN_PLACE): a wall's hides nothing
-Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset boxed own",
-                  defaults=(None, None, None, None, None, False, None))
+# and whether its mesh is only its bounding box (_native_items, IN_PLACE): a wall's hides nothing,
+# values the parameters view filters test ({parameter id: text}, filters.values)
+Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset boxed own values",
+                  defaults=(None, None, None, None, None, False, None, None))
 SKIP = {"IfcSpace", "IfcOpeningElement", "IfcAnnotation", "IfcGrid", "IfcSite", "IfcBuildingStorey"}
 
 
@@ -1041,7 +1042,7 @@ def ceiling_plan_occluders(items, cut, top, hidden=frozenset(), filters=(), cate
         cat = it.category or IFC_CATEGORY.get(it.cls, 0)
         if cat not in categories or it.cls in PLAN_SKIP or cat in hidden or not len(it.faces):
             continue
-        if filters and any(f.matches(cat, it.classification) for f in filters):
+        if filters and any(f.matches(cat, it.classification, it.values) for f in filters):
             continue
         z = it.verts[:, 2]
         if (z.min() >= cut - 1e-6 or crossing and z.max() > cut + 1e-6) and z.min() < top - 1e-6:
@@ -1099,7 +1100,7 @@ def cut_areas(items, cut, hidden=frozenset(), filters=()):
         cat = it.category or IFC_CATEGORY.get(it.cls, 0)
         if cat not in CUT_HIDERS or it.boxed or it.cls in PLAN_SKIP or it.cls == "IfcBuildingElementProxy" or cat in hidden or not len(it.faces):
             continue
-        if filters and any(f.matches(cat, it.classification) for f in filters):
+        if filters and any(f.matches(cat, it.classification, it.values) for f in filters):
             continue
         z = it.verts[:, 2]
         if z.min() < cut < z.max():
@@ -1235,9 +1236,10 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     # a ceiling plan: [(list, owner, style, 3D segments)] seen above the cut, added once the
     # floors' and roofs' triangles above it (occluders) have hidden what lies behind them
     looked_at = []  # each with its category
-    # whether a view filter hides an element, by (category, system classification): all a filter
-    # reads here, so worked out once a pair, not once an element (369,000 tests over Snowdon HVAC's
-    # plans of its six links, of a few dozen pairs)
+    # whether a view filter hides an element, by (category, system classification, parameter
+    # values, a dict shared by the elements with the same): all a filter reads here, so worked out
+    # once a set, not once an element (369,000 tests over Snowdon HVAC's plans of its six links,
+    # of a few dozen pairs)
     filtered = {}
     hosts = None  # what a rebar may be inside (_unobscured), gathered at the first rebar
     for it in items:
@@ -1247,10 +1249,10 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
         if _cls in skip or (cat or IFC_CATEGORY.get(_cls, 0)) in hidden:
             continue
         if filters:
-            key = (cat or IFC_CATEGORY.get(_cls, 0), it.classification)
+            key = (cat or IFC_CATEGORY.get(_cls, 0), it.classification, id(it.values))
             off = filtered.get(key)
             if off is None:
-                off = filtered[key] = any(f.matches(*key) for f in filters)
+                off = filtered[key] = any(f.matches(key[0], it.classification, it.values) for f in filters)
             if off:
                 continue  # a view filter with visibility off (filters.py)
         zlo, zhi = v[:, 2].min(), v[:, 2].max()

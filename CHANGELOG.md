@@ -24,6 +24,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- View filters that test a type's name, its family's name, its mark, its comments or another text
+  parameter hide what they match; only rules on a system's classification did.
 - Categories a view draws in halftone (Visibility/Graphics) print pale, in their own colour: grids,
   room and space tags, model elements and CAD files. An MEP model's sheets had black grids and
   space tags where Revit's are grey: precision 79.3% to 83.4% over 45 sheets.

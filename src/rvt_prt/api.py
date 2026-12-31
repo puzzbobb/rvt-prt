@@ -536,6 +536,10 @@ class RevitModel:
         with timer.stage("phases", say=False):
             of = phases.source_phases(self.path, l.path, getattr(l, "phase_map", None))
             meshes = [i._replace(phase=of[i.tag]) if i.tag in of else i for i in meshes]
+        with timer.stage("view filters", say=False):
+            tested = filters.values(self.rf, self.path, l.path)
+            if tested:
+                meshes = [i._replace(values=tested[i.tag]) if i.tag in tested else i for i in meshes]
         with timer.stage("design options and worksets", say=False):
             opts = options.source_options(l.path)
             if opts:
