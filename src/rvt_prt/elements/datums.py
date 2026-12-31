@@ -41,9 +41,9 @@ from ..model.pens import _records
 
 @functools.cache
 def read(path):
-    """(markers [(position, radius ft on paper, [(looking direction, extent, view id)])], section
-    lines [((p0, p1), extent, {parameter id: value} of the section's view, view id)], levels
-    [(height, [4 envelope corners xy])]); an extent is (z low, z high, coarsest scale shown), a
+    """(markers [(position, radius ft on paper, [(looking direction, extent, view id, element id)],
+    element id)], section lines [((p0, p1), extent, {parameter id: value} of the section's view,
+    view id, element id)], levels [(height, [4 envelope corners xy], element id)]); an extent is (z low, z high, coarsest scale shown), a
     view id the elevation's or section's view (m_dbViewId; None if it has none)."""
     from ..core import diskcache
     return diskcache.cached(path, "datums", ("datums", "pens", "views", "objgraph", "registry"), lambda: _read(path))
@@ -68,10 +68,10 @@ def _read(path):
     from ..model import views
     for name in ("InteriorElev", "InteriorElevArrow", "Section", "Level", "DBViewType", "InteriorElevAttributes", "DBViewSection"):
         recs[name] = {eid: g.objects for eid, g in _records(path, name)}
-    looks = {eid: (objs[0].fields["m_boundedSpace"]["m_basis"][2], _extent(objs[0].fields), _view(objs[0].fields))
+    looks = {eid: (objs[0].fields["m_boundedSpace"]["m_basis"][2], _extent(objs[0].fields), _view(objs[0].fields), eid)
              for eid, objs in recs["InteriorElevArrow"].items()}
     markers = []
-    for _eid, objs in recs["InteriorElev"].items():
+    for eid, objs in recs["InteriorElev"].items():
         f = objs[0].fields
         width = 0.5 / 12  # Revit's default marker
         vt = recs["DBViewType"].get(_id(f, "m_symbolId"))
@@ -80,20 +80,20 @@ def _read(path):
             if attr:
                 width = attr[0].fields["m_width"]
         dirs = [looks[a["m_id"]["m_id64"]] for a in f.get("m_arrowIds", []) if a["m_id"]["m_id64"] in looks]
-        markers.append((tuple(f["m_pos"]), width / 2, dirs))
+        markers.append((tuple(f["m_pos"]), width / 2, dirs, eid))
     params = lambda f: views._sheet_params(_Graph(recs["DBViewSection"].get(f.get("m_dbViewId", {}).get("m_id", {}).get("m_id64"), [])))
     sections = [(tuple(map(tuple, objs[0].fields["m_frontCut"])), _extent(objs[0].fields), params(objs[0].fields),
-                 _view(objs[0].fields))
-                for objs in recs["Section"].values() if objs[0].fields.get("m_frontCut")]
+                 _view(objs[0].fields), eid)
+                for eid, objs in recs["Section"].items() if objs[0].fields.get("m_frontCut")]
     levels = []
-    for _eid, objs in recs["Level"].items():
+    for eid, objs in recs["Level"].items():
         plane = next((o.fields for o in objs if o.name == "Plane"), None)
         if plane is None:
             continue
         o, xv, yv = (np.asarray(plane[k], float) for k in ("m_origin", "m_xVec", "m_yVec"))
         (u0, v0), (u1, v1) = plane["m_Envelope"]["m_corners"]
         corners = [tuple((o + u * xv + v * yv)[:2]) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-        levels.append((float(o[2]), corners))
+        levels.append((float(o[2]), corners, eid))
     return markers, sections, levels
 
 
@@ -135,9 +135,12 @@ def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vi
         return (cut is None or lo - 1e-6 <= cut <= hi + 1e-6) and v.scale >= coarsest - 1e-12
 
     out = []
-    for pos, r, dirs in markers:
+    for pos, r, dirs, eid in markers:
+        if eid in v.hidden_elements:
+            continue
         u, w = view(pos)
-        dirs = [(d, vid) for d, extent, vid in dirs if shown(extent) and shows_view(vid)]
+        dirs = [(d, vid) for d, extent, vid, arrow in dirs
+                if shown(extent) and shows_view(vid) and arrow not in v.hidden_elements]
         if not dirs or not (x0 <= u <= x1 and y0 <= w <= y1):
             continue
         c = sheet(u, w)
@@ -149,8 +152,8 @@ def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vi
                 continue
             du, dw = du / n, dw / n
             out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw)), vid))
-    for (p0, p1), extent, params, vid in sections:
-        if not shown(extent) or hides_section(params) or not shows_view(vid):
+    for (p0, p1), extent, params, vid, eid in sections:
+        if eid in v.hidden_elements or not shown(extent) or hides_section(params) or not shows_view(vid):
             continue
         (ua, wa), (ub, wb) = view(p0), view(p1)
         out.append(("line", (sheet(ua, wa), sheet(ub, wb)), vid))
@@ -163,7 +166,9 @@ def section_levels(v, path):
     right, up, _look = (np.asarray(b, float) for b in v.view_basis)
     o = np.asarray(v.view_origin, float)
     out = []
-    for z, corners in levels:
+    for z, corners, eid in levels:
+        if eid in v.hidden_elements:
+            continue
         w = (np.array([0.0, 0.0, z]) - o) @ up
         if v.crop and not (v.crop[1] <= w <= v.crop[3]):
             continue

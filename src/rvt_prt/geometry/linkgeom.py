@@ -66,9 +66,10 @@ CATEGORY_IFC = {
 # element id and the line colour of its MEP system type (systems.py; None when it has none)
 # and its phases (created, demolished index in the model's phase order: phases.source_phases)
 # and design option and workset (the host's; None in none: options.source_options, worksets.source_worksets),
+# own the host's element id, which a view can hide it by (None in a link, whose ids are its own),
 # and whether its mesh is only its bounding box (_native_items, IN_PLACE): a wall's hides nothing
-Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset boxed",
-                  defaults=(None, None, None, None, None, False))
+Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset boxed own",
+                  defaults=(None, None, None, None, None, False, None))
 SKIP = {"IfcSpace", "IfcOpeningElement", "IfcAnnotation", "IfcGrid", "IfcSite", "IfcBuildingStorey"}
 
 

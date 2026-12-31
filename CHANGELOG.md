@@ -13,6 +13,12 @@ All notable changes are listed here. The format follows
   are left out as Revit leaves them out. Feet and fractional inches are written as Revit does
   (`5' - 6 1/2"`). Angular and spot dimensions are still not drawn.
 
+### Fixed
+
+- Elements hidden one by one in a view (Hide in View > Elements) are no longer drawn: model
+  elements, notes, tags, dimensions, detail lines, regions, images, grids, levels, section lines and
+  elevation markers.
+
 ### Changed
 
 - Walls, wall sweeps, floors, slab edges, roofs, ceilings, foundations and ramps are drawn from the

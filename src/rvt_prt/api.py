@@ -551,6 +551,8 @@ class RevitModel:
                     meshes = [i._replace(workset=ws[i.tag]) if i.tag in ws else i for i in meshes]
                     for fp in footprints:
                         fp.workset = ws.get(fp.element_id)
+        if isinstance(l, links.Host) and views.all_hidden_elements(self.path):
+            meshes = [i._replace(own=i.tag) for i in meshes]
         if not isinstance(l, links.Host):
             # a link's view-specific elements (detail items, annotation symbols) never show
             owned = families.view_owned(l.path)

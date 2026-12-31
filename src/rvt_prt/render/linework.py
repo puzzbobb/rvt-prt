@@ -162,17 +162,20 @@ def in_crop(items, v):
 
 def in_view(items, v, phase=True):
     """The linkgeom Items (or, with `phase` False, Footprints) a viewport's view shows: those of
-    its phase, its design options and the worksets it does not hide."""
+    its phase, its design options and the worksets it does not hide, but the elements it hides one
+    by one (Items by `own`, the host's id: a link's element can have the same one)."""
     if phase:
         items = phases.visible(items, v.phase)
+    if v.hidden_elements:
+        items = [i for i in items if (i.own if phase else i.element_id) not in v.hidden_elements]
     return worksets.visible(options.visible(items, v.options), v.worksets)
 
 
 def _options_key(v):
-    """The design options a view shows and the worksets it hides, for the keys of its kept
-    linework."""
+    """The design options a view shows and the worksets and elements it hides, for the keys of its
+    kept linework."""
     shows = None if v.options is None else tuple(sorted(v.options))  # hashed (_SECTION_LINES)
-    return shows, tuple(sorted(v.worksets or ()))
+    return shows, tuple(sorted(v.worksets or ())), tuple(sorted(v.hidden_elements))
 
 
 def _placed(symbols):

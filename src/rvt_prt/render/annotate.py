@@ -79,6 +79,8 @@ def draw_grids(page, viewports, grids):
         crop = sbox(*v.crop)
         place = (round(v.offset[0], 6), round(v.offset[1], 6), round(v.scale, 9), tuple(round(c, 6) for c in o[:2]), tuple(map(tuple, (bx, by))))
         for g in grids:
+            if g.element_id in v.hidden_elements:
+                continue
             gt = state.GRID_TYPES.get(g.type_id) or G.GridType(0.0, None)
             m = gt.end_length / v.scale  # model feet
             start, end = (g.in_views or {}).get(v.view_id, (g.start, g.end))  # the view's own ends, if it moves them
@@ -145,7 +147,7 @@ def draw_notes(page, v, notes):
     H = page.rect.height
     n = 0
     for t in notes:
-        if t.owner_view != v.view_id:
+        if t.owner_view != v.view_id or t.element_id in v.hidden_elements:
             continue
         if not in_crop(v, t.origin) and not any(in_crop(v, pt) for leader in (t.leaders or []) for pt in leader):
             continue
@@ -292,12 +294,18 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
         order = getattr(v, "draw_order", None) or {}
         entries, boundary = [], {}
         for r in by_view_regions.get(v.view_id, ()):
+            if r.element_id in v.hidden_elements:
+                continue
             k = views.detail_rank(order, r.element_id, 0)
             entries.append((k, 0, "region", r))
             boundary.update(dict.fromkeys(r.curve_ids, k))
         for c in by_view_curves.get(v.view_id, ()):
+            if c.element_id in v.hidden_elements:
+                continue
             entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
         for iid, place, fc, texts in instances.get(v.view_id, []):
+            if iid in v.hidden_elements:
+                continue
             entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts)))
         entries.sort(key=lambda e: (e[0], e[1]))
         for kind, run in itertools.groupby(entries, key=lambda e: e[2]):
@@ -433,7 +441,7 @@ def draw_tags(page, v, tags, axes):
     (bx, by, _bz) = v.view_basis
     n = 0
     for t in tags:
-        if t.owner_view != v.view_id or not t.text or not in_crop(v, t.head):
+        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not t.text or not in_crop(v, t.head):
             continue
         if t.leader:
             draw_leader(page, v, [t.head, t.leader[0], t.leader[1]])
@@ -659,7 +667,7 @@ def draw_room_tags(page, v, tags, style=None):
     bold, plain = (st.font_name, True, False), (st.font_name, False, False)
     n = 0
     for t in tags:
-        if t.owner_view != v.view_id or not t.number or not in_crop(v, t.head or t.point):
+        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not t.number or not in_crop(v, t.head or t.point):
             continue
         end = S(t.point)
         cx = end.x

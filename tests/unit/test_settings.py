@@ -41,11 +41,11 @@ def test_hidden_unreferenced_view_tags(monkeypatch):
     import types
     from rvt_prt.elements import datums
     always = (-1e9, 1e9, 0.0)  # an extent seen at any cut and scale
-    markers = [((0.0, 0.0), 0.1, [((1.0, 0.0), always, 11), ((0.0, 1.0), always, 12)]),  # 11 placed, 12 not
-               ((5.0, 0.0), 0.1, [((1.0, 0.0), always, 13)])]  # its one view on no sheet
-    sections = [(((0.0, 2.0), (4.0, 2.0)), always, {}, 14)]
+    markers = [((0.0, 0.0), 0.1, [((1.0, 0.0), always, 11, 21), ((0.0, 1.0), always, 12, 22)], 31),  # 11 placed, 12 not
+               ((5.0, 0.0), 0.1, [((1.0, 0.0), always, 13, 23)], 32)]  # its one view on no sheet
+    sections = [(((0.0, 2.0), (4.0, 2.0)), always, {}, 14, 24)]
     monkeypatch.setattr(datums, "read", lambda path: (markers, sections, []))
-    v = types.SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=None,
+    v = types.SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0), crop=None,
                               offset=(0.0, 0.0), scale=0.01, view_range=None)
     every = datums.plan_marks(v, "model.rvt")
     assert [(k, vid) for k, _d, vid in every] == [("circle", None), ("line", 11), ("line", 12), ("circle", None),
@@ -53,6 +53,8 @@ def test_hidden_unreferenced_view_tags(monkeypatch):
     placed = {11, 14}
     some = datums.plan_marks(v, "model.rvt", shows_view=lambda vid: vid in placed)
     assert [(k, vid) for k, _d, vid in some] == [("circle", None), ("line", 11), ("line", 14)]  # the second marker gone whole
+    v.hidden_elements = frozenset({22, 32, 24})  # an arrow, a marker and a section line, hidden one by one
+    assert [(k, vid) for k, _d, vid in datums.plan_marks(v, "model.rvt")] == [("circle", None), ("line", 11)]
 
 
 def test_raster_quality_scales_images_down_never_up(monkeypatch):

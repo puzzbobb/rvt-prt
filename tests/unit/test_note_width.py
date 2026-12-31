@@ -10,7 +10,7 @@ TEXT = "ALL PIPEWORK SHALL BE INSTALLED IN ACCORDANCE WITH THE SPECIFICATION"
 
 def _chars(text, width_factor, width_in):
     """[(char, x of its origin)] per printed line of a 10 pt note `width_in` wide."""
-    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(-10, -10, 10, 10),
+    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0), crop=(-10, -10, 10, 10),
                         view_id=7, offset=(0.1, 0.4), scale=1.0)
     note = TextNote(1, 7, (0.0, 0.0, 0.0), text, 10.0, width_in / 12, width_factor=width_factor)
     doc = pdf.new_document()

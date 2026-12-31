@@ -48,6 +48,9 @@ whatever their workset. Worksets hidden in a view are not taken into account.
   outside a short segment, a text moved away gets no leader, and a segment shown as "EQ" prints
   its length. A dimension of elements the view does not show is still drawn. Its text lies up to
   0.9 points nearer to or further from its line than Revit's.
+- **Elements hidden one by one** in a view are left out, but not those of a linked model, nor a
+  link hidden whole. A hidden element's tag is drawn unless it is hidden too, and a hidden stair's
+  treads can still show.
 - **Text with mixed formatting**: bold or italic changing within a line is not drawn as such.
 - **Section heads, level heads and elevation marker symbols** are drawn simply. The families
   Revit uses for them are not.

@@ -26,7 +26,7 @@ def test_type_colour():
 
 
 def test_note_prints_in_its_colour():
-    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(-10, -10, 10, 10),
+    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0), crop=(-10, -10, 10, 10),
                         view_id=7, offset=(0.1, 0.4), scale=1.0)
     notes = [TextNote(1, 7, (0.0, 0.0, 0.0), "LEVEL 00", 10.0, 2 / 12, colour=GREY),
              TextNote(2, 7, (0.0, -0.2, 0.0), "PLAIN", 10.0, 2 / 12)]
