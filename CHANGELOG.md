@@ -24,6 +24,9 @@ All notable changes are listed here. The format follows
   elements, notes, tags, dimensions, detail lines, regions, images, grids, levels, section lines and
   elevation markers.
 - A legend's viewport title shows the legend's name, not "view" and a number.
+- A workset not "Visible in all views" is hidden in the views that do not say they show it. An MEP
+  model's lighting plans had another discipline's pipes and ducts across them: on the five sheets
+  with Revit's prints, precision goes from 63.9% to 79.7%.
 
 ### Changed
 

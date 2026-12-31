@@ -21,8 +21,9 @@ The list comes from the development record and is in user terms. It is not exhau
 
 What each corpus file does is in `bench/versions.md`.
 
-Workshared files (central and local copies) have not been tested as such. Elements are drawn
-whatever their workset. Worksets hidden in a view are not taken into account.
+Workshared files: a view hides the worksets it turns off, and those not "Visible in all views" that
+it does not turn on. In files older than Revit 2024 the elements' worksets are not read, and all are
+drawn. A linked model's worksets are not taken into account.
 
 ## Views
 

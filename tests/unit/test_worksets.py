@@ -57,14 +57,27 @@ def test_a_table_not_of_this_layout_gives_no_worksets(monkeypatch):
 
 def test_a_view_hides_the_worksets_it_or_its_template_turns_off(monkeypatch):
     monkeypatch.setattr(worksets.table, "table", lambda path: {G1: 0, G2: 981, G3: 990})
-    views = {1: (frozenset({G2}), True, None), 2: (frozenset(), False, 3), 3: (frozenset({G3}), True, None),
-             4: (frozenset(), True, 3)}
+    views = {1: (frozenset({G2}), frozenset({G1, G2}), None), 2: (frozenset(), frozenset(), 3),
+             3: (frozenset({G3}), frozenset({G3}), None), 4: (frozenset(), frozenset({G1}), 3)}
     monkeypatch.setattr(worksets, "views", lambda path: views)
+    monkeypatch.setattr(worksets, "hidden_by_default", lambda path: frozenset())
     assert worksets.view_hidden("m", 1) == {981}
     assert worksets.view_hidden("m", 2) == {990}  # names none: its template's
     assert worksets.view_hidden("m", 4) == frozenset()  # names some, hides none
     items = [Item("IfcWall", None, None, "", 0, None, "", tag=t, workset=w) for t, w in ((1, 0), (2, 981), (3, None))]
     assert [i.tag for i in worksets.visible(items, worksets.view_hidden("m", 1))] == [1, 3]
+
+
+def test_a_workset_a_view_does_not_name_takes_its_own_setting(monkeypatch):
+    """Not visible in all views: hidden, unless the view, or its template, says it is shown."""
+    monkeypatch.setattr(worksets.table, "table", lambda path: {G1: 0, G2: 981, G3: 990})
+    views = {1: (frozenset({G2}), frozenset({G1, G2}), None), 2: (frozenset(), frozenset({G3}), None),
+             3: (frozenset(), frozenset(), 2), 4: (frozenset(), frozenset(), None)}
+    monkeypatch.setattr(worksets, "views", lambda path: views)
+    monkeypatch.setattr(worksets, "hidden_by_default", lambda path: frozenset({G3}))
+    assert worksets.view_hidden("m", 1) == {981, 990}
+    assert worksets.view_hidden("m", 2) == worksets.view_hidden("m", 3) == frozenset()
+    assert worksets.view_hidden("m", 4) == {990}
 
 
 def test_a_file_not_workshared_hides_nothing(monkeypatch):
