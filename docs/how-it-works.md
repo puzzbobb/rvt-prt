@@ -232,6 +232,7 @@ again.
 | `elements/grids.py` | Grid lines, grid types, and head families |
 | `elements/fills.py` | Filled regions, masking boundaries, invisible lines |
 | `elements/patterns.py` | Fill patterns, line patterns, cut hatching |
+| `model/strokefont.py` | AutoCAD's Simplex, made into a font from Hershey's strokes |
 | `elements/roomtags.py` | Room tags and space tags |
 | `elements/datums.py` | Elevation markers and section lines in plans, level lines in sections and elevations |
 | `elements/savedgraphics.py` | Family types' saved graphics: curves and solids under view, detail-level and cut conditions |

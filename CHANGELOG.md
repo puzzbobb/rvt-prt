@@ -28,6 +28,9 @@ All notable changes are listed here. The format follows
   between the view's cut plane and its top, as Revit does; high-level containment plans had none. On
   the nine sheets with Revit's prints this changes, neither recall nor precision falls: a containment
   plan's recall goes from 35.3% to 80.1%, its precision from 93.5% to 97.3%.
+- CAD text in AutoCAD's Simplex prints in its single thin strokes at Revit's size, not in larger, heavy
+  Arial: an MEP model's plans over an architect's CAD room names, precision 78.4% to 86.8% on seven
+  sheets.
 - Room, space and element tags are as wide as Revit's: their text type's Width Factor is applied, and
   where Verdana is not installed the font drawn in its place is widened to Verdana's own widths. An
   MEP model's 0.8 factor tags printed a quarter too wide.

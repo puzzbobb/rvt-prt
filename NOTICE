@@ -28,6 +28,14 @@ NOTICE, reproduced in native/NOTICE-rvt-rs (from the pinned release),
 applies to that code. The Rust crates linked into the extension are
 listed with their licenses in THIRD_PARTY_LICENSES where a binary distribution includes one.
 
+The strokes of the Simplex font (rvt_prt/model/strokefont.py) are the Roman
+Simplex of the Hershey Fonts, taken from the Hershey-Fonts Python package
+(https://github.com/apshu/HersheyFonts, MIT License, Copyright (c) 2020 apshu):
+
+    The Hershey Fonts were originally created by Dr. A. V. Hershey while
+    working at the U. S. National Bureau of Standards. The format of the font
+    data was originally created by James Hurt, Cognition, Inc.
+
 ==============================================================================
 Runtime dependencies (not distributed with this product)
 ==============================================================================

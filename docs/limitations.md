@@ -94,7 +94,7 @@ drawn. A linked model's worksets are not taken into account.
   any reference. Assume they are missing or drawn as plain geometry.
 - **Imported CAD** is drawn in plans, drafting views, legends and sheets, not in sections, elevations
   or 3D views. A linked model's CAD files and 3D face meshes are not drawn. AutoCAD's stroke fonts
-  (`simplex.shx`) print in a substitute, heavier than Revit's.
+  other than Simplex print in a substitute, heavier than Revit's.
 - **Extensible Storage** data is not read.
 
 ### Pages

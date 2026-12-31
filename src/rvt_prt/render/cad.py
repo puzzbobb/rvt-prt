@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from .. import pdf
-from ..model import fonts, pens
+from ..model import fonts, pens, strokefont
 from . import layers, state
 from .linework import LINK_PROJ_PT, _draw_lines, _Segs, halftone
 from .primitives import PT
@@ -139,6 +139,8 @@ def _text(page, v, t, at, base, colour):
         return 0
     font = fonts.font_object(t.font)
     size = t.height * k / (font.ascender - font.descender)
+    # the baseline, down a line: Simplex's stored descent (4 / 22) is not where Revit sets it
+    down = t.height * font.ascender / (font.ascender - font.descender) if t.font[0].lower() in strokefont.NAMES else t.height - t.descent
     widest = max(text_len(s, t.font, size) for s in t.lines)
     squeeze = t.width * k / widest if widest > 0 and t.width > 0 else 1.0
     pitch = (t.total * k - t.height * k) / (len(t.lines) - 1) if len(t.lines) > 1 else 0.0
@@ -152,7 +154,7 @@ def _text(page, v, t, at, base, colour):
             continue
         long = text_len(line, t.font, size) * squeeze
         dx = {0: 0.0, 2: -long}.get(t.align & 6, -long / 2)
-        dy = top + (t.height - t.descent) * k + row * pitch
+        dy = top + down * k + row * pitch
         point = pdf.Point(x + dx * c - dy * s, y + dx * s + dy * c)
         put_text(page, point, line, fontsize=size, fontname=t.font, color=colour, morph=(point, turn))
     return 1

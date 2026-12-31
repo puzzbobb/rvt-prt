@@ -3,8 +3,8 @@ font files (a .rvt names fonts but embeds none).
 
 A font is named by a spec (family, bold, italic). The base-14 names used earlier map to Arial:
 helv, hebo, heit, hebi. Font files are found in `RVT_PRT_FONTS` (folders, os.pathsep apart), a
-checkout's own `fonts/`, then the user's and the system's font folders. Without a file for the
-family: its free metric-compatible substitute (Arial -> Liberation Sans / Arimo, Arial Narrow ->
+checkout's own `fonts/`, then the user's and the system's font folders. AutoCAD's Simplex is made here
+(strokefont). Without a file for the family: its free metric-compatible substitute (Arial -> Liberation Sans / Arimo, Arial Narrow ->
 Liberation Sans Narrow), then Arial's; without any, PyMuPDF's built-in Helvetica (Arial's
 metrics). Text the font has no glyphs for (Japanese notes in Arial) is set in a CJK font: Noto
 Sans CJK where installed, else PyMuPDF's built-in Droid Sans Fallback.
@@ -21,6 +21,7 @@ import sys
 
 from .. import pdf
 from ..core import paths
+from . import strokefont
 
 BASE14 = {"helv": ("Arial", False, False), "hebo": ("Arial", True, False),
           "heit": ("Arial", False, True), "hebi": ("Arial", True, True)}
@@ -130,6 +131,8 @@ def _find(family, bold, italic):
     """(the font file to draw the family's face with, the family that file is of: its own, its
     substitute's or Arial's), or (None, None) for the built-in Helvetica."""
     reg = registry()
+    if family.lower() in strokefont.NAMES and (family.lower(), False, False) not in reg and (made := strokefont.file()):
+        return made, family
     for fam in (family, *SUBSTITUTES.get(family.lower(), ()), "Arial", *SUBSTITUTES["arial"]):
         for key in ((fam.lower(), bold, italic), (fam.lower(), bold, False), (fam.lower(), False, False)):
             if key in reg:
