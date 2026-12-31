@@ -56,15 +56,15 @@ whatever their workset. Worksets hidden in a view are not taken into account.
 
 - **Walls** are single solids. Compound wall layers at Medium and Fine detail are not drawn. Door
   and window openings are cut a little wider than Revit's. Wall sweeps and reveals in plan differ.
-- **Sloped roofs, sloped floors and some angled walls** can come out as their bounding boxes,
-  which draws wrong outlines and hides the wrong things in ceiling plans. This is the main
-  reason roof plans score lowest.
+- **Walls, floors, roofs and ceilings** are drawn from the solids Revit saved for them. Where such a
+  solid cannot be meshed whole (some with trimmed curved faces), rvt-rs's shape is drawn instead,
+  which can be flat where the element slopes. Stairs, stringers and railings do not use their saved
+  solids.
 - **Hidden lines in plans**: a floor plan hides what lies under the walls and columns it cuts, but
   nothing behind floors or other elements below the cut.
   A chair under a table, or a wall under a slab, is drawn where Revit hides it. Ceiling plans do
   hide what is above the floors and roofs over the cut, and the building's elements above the
-  walls and curtain walls there. A sloped roof rvt-rs gives as a flat slab hides too much: some
-  beams Revit draws are missing (Snowdon's M205).
+  walls and curtain walls there.
 - **Handrails and top rails above the cut plane** are left out. Revit draws some of them.
   Railing balusters are drawn as separate symbols.
 - **Solid-fill cut patterns** are left empty. Hatched cut patterns are drawn.

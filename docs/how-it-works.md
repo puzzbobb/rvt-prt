@@ -123,7 +123,9 @@ Two sources of model geometry are combined.
 [rvt-rs](https://github.com/DrunkOnJava/rvt-rs), a Rust library that reads the same file and
 builds each element's solid. It is compiled into the native extension `rvt_prt._native`
 (`native/src/`), which meshes a model in-process and hands the triangles to Python.
-`geometry/linkgeom.py` caches them per model.
+`geometry/linkgeom.py` caches them per model. Walls, floors, roofs, ceilings,
+foundations and ramps then take the solids Revit saved in their own graphics, where those are
+whole.
 
 **Family instances** (doors, furniture, fixtures, fittings) come from their saved graphics
 (step 5), placed by each instance's transform.

@@ -55,8 +55,10 @@ def _model_caches(source, host_path):
     # Architectural: 3.36 GB by itself, 2.79 GB so; its print 86.3-87.8 s, 83.8-85.3 s so, the
     # least memory left free during it 2.2-2.5 GB, 2.95 GB so: the others' workers have the cores
     # while one waits). As _load_model reads them
-    linkgeom.meshes(source)
+    linkgeom.meshed(source)
     savedgraphics.load(str(source.path))
+    # the system elements' saved solids (in decoded) last, in as many processes as cores are idle by
+    # then: read right after rvt-rs's meshes, they held back a cold print of Snowdon HVAC more
     linkgeom.decoded(source)
     # what was decoded from the file is held no longer
     memory.forget(source.path)

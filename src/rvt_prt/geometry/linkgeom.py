@@ -73,18 +73,27 @@ SKIP = {"IfcSpace", "IfcOpeningElement", "IfcAnnotation", "IfcGrid", "IfcSite", 
 
 
 def meshes(link):
-    """[Item] for a link, cached. System elements' meshes come from the geometry backend
-    (`BACKEND`), their category from the saved graphics of the element the IFC Tag names
-    (gelements.py; 0 when unknown); family instances from the link file (_family_items), each
-    with its own transform (families.instance_transforms)."""
+    """[Item] for a link, cached. System elements' meshes come from the geometry backend (meshed) and
+    the solids Revit saved for them (_true_solids), their category from the saved graphics of the
+    element the IFC Tag names (gelements.py; 0 when unknown); family instances from the link file
+    (_family_items), each with its own transform (families.instance_transforms)."""
+    out = meshed(link)
+    if out is None:
+        return []
+    if out:
+        out = _true_solids(out, saved_solids(link.path, out))
+    return _place(_instances(out, link.path), link)
+
+
+def meshed(link):
+    """The system elements of a link as rvt-rs gives them, [Item], cached in out/links (None without
+    a file)."""
     CACHE.mkdir(parents=True, exist_ok=True)
     npz = CACHE / (link.file_name + ".npz")
     src = link.path
     out = _load(npz, src)
-    if out is not None:
-        return _place(_instances(out, src), link)
-    if src is None:
-        return []
+    if out is not None or src is None:
+        return out
     from ..core import progress
     progress.step(f"  meshing {src.name} (once per file: cached in out/links)")
     try:
@@ -111,7 +120,7 @@ def meshes(link):
     # was 3.8 s of a large MEP model's cold print (under the profiler), passing over the rest
     memory.trim(full=False)
     memory.decoded()
-    return _place(_instances(out, src), link)
+    return out
 
 
 def _save(npz, out):
@@ -465,6 +474,141 @@ def _model_text(src, items):
     return out
 
 
+# categories whose elements are drawn from the solids Revit saved for them (_true_solids): walls (and
+# their sweeps), floors (and their edges), roofs, ceilings, foundations and ramps. Measured, not taken:
+# stringers (-2000952), whose boxes lie on railing lines Revit draws (188 in of recall lost over
+# Snowdon HVAC's 14 plans); conduits and stair landings changed no line of them
+TRUE_SOLIDS = {-2000011, -2000032, -2001392, -2000035, -2000038, -2001300, -2000180}
+CRACK = 0.02  # feet: a solid whose faces meet to within this is whole (_true_solids)
+
+
+def _solid_of(link, item):
+    """(verts, faces, whether it is whole) of the solids the system element `item`'s saved graphics
+    hold, as one mesh, each solid welded and, when it closes, wound alike. None without any, or
+    where it is not whole and rvt-rs gives a shape of its own, not a box (_true_solids says why).
+    Left out are a solid shown only from some directions (its conditions) and one of fewer than
+    three faces, which encloses nothing: the sheets between a wall's layers, seven in ten of
+    Snowdon Architectural's solids."""
+    verts, faces, n, whole = [], [], 0, True
+    # a wall must close; what replaces a box need not be whole, and is not asked how nearly it is
+    near = not item.boxed and item.cls not in ("IfcWall", "IfcCurtainWall")
+    try:
+        for p in link.primitives(item.tag, edges=False):
+            if p.kind != "solid" or p.conds or link.faces(p) < 3 or (mesh := link.solid_mesh(p)) is None:
+                continue
+            v, f = _welded([mesh])
+            if not len(f):
+                continue
+            a, b = _open_edges(len(v), f)
+            if not len(a):
+                f = _wound(v, f)
+            elif not (near and _hairline(v[a], v[b])):
+                whole = False
+                if not item.boxed:
+                    return None
+            verts.append(v)
+            faces.append(f + n)
+            n += len(v)
+    except (ValueError, KeyError, IndexError):
+        return None  # graphics this does not read: rvt-rs's shape stays
+    finally:
+        link.drop_meshes()  # an element's solids are its own: placed once
+    return (np.vstack(verts), np.vstack(faces).astype(np.int32), whole) if verts else None
+
+
+def saved_solids(src, items):
+    """{element id: (verts, faces, whole)} (_solid_of) of those of a file's system elements `items`
+    (meshed) that are of TRUE_SOLIDS, from the disk cache."""
+    from ..core import diskcache
+    from ..elements import savedgraphics
+
+    def compute():
+        link = savedgraphics.Link(src)
+        want = [i for i in items if (i.category or IFC_CATEGORY.get(i.cls, 0)) in TRUE_SOLIDS]
+        got = savedgraphics.spread(link, lambda i: _solid_of(link, i), want)
+        return {i.tag: g for i, g in zip(want, got) if g is not None}
+    return diskcache.cached(src, "saved_solids", ("linkgeom", *savedgraphics.MODULES), compute)
+
+
+def _true_solids(items, saved):
+    """`items` with those of `saved` (saved_solids) as the solids Revit saved for them. rvt-rs works
+    a body out from an element's sketch and type, and gives what it cannot as a box: Snowdon's
+    sloped roofs came out flat (the Facades link's 1247248, 4.3 ft out at its eaves, hid 137 in of
+    joists Revit draws on M204 and M205), a floor 60 ft short, its wall sweeps and slab edges as
+    boxes. Over Snowdon HVAC's 14 plans, against Revit's DXF: recall 97.61% -> 97.93%, precision
+    97.24% -> 98.00%.
+
+    A face's edges are sampled by itself and a curved face trimmed by whole cells of its grid
+    (savedgraphics._grid_triangles), so some meshes have cracks. One cracked wider than CRACK is
+    not the element's shape (Snowdon's roof 1926040, 0.055 ft, drew 53 in more that Revit has not)
+    and rvt-rs's is kept, unless that is only a box. A wall's must close: its section is hatched,
+    and hides what is under it. What replaces a box without closing so stays `boxed`: it is drawn,
+    and hides nothing."""
+    out = []
+    for i in items:
+        if i.tag in saved:
+            v, f, whole = saved[i.tag]
+            i = i._replace(verts=v, faces=f, boxed=not whole)
+        out.append(i)
+    return out
+
+
+def _open_edges(n, fa):
+    """The vertices (a, b) of the edges only one of the faces `fa` (k, 3) has, of a mesh of n."""
+    a, b = fa.reshape(-1).astype(np.int64), fa[:, [1, 2, 0]].reshape(-1).astype(np.int64)
+    _, first, uses = np.unique(np.minimum(a, b) * n + np.maximum(a, b), return_index=True, return_counts=True)
+    e = first[uses == 1]
+    return a[e], b[e]
+
+
+def _hairline(p, q):
+    """Whether a mesh's cracks are no wider than CRACK, from the edges `p` to `q` (n, 3) only one
+    of its faces has: the middle of each lies that close to another of them."""
+    import shapely
+    d = q - p
+    mid = p + d / 2
+    lo, hi = np.minimum(p, q) - CRACK, np.maximum(p, q) + CRACK
+    # the pairs near in plan, then their distance in space
+    i, j = shapely.STRtree(shapely.box(lo[:, 0], lo[:, 1], hi[:, 0], hi[:, 1])).query(shapely.points(mid[:, :2]))
+    ok = (i != j) & (mid[i, 2] >= lo[j, 2]) & (mid[i, 2] <= hi[j, 2])
+    i, j = i[ok], j[ok]
+    off = mid[i] - p[j]
+    t = np.clip((off * d[j]).sum(axis=1) / np.maximum((d[j] * d[j]).sum(axis=1), 1e-18), 0, 1)
+    close = i[np.linalg.norm(off - t[:, None] * d[j], axis=1) <= CRACK]
+    return len(np.unique(close)) == len(p)
+
+
+def _wound(v, fa):
+    """The faces `fa` (k, 3) of a solid's mesh wound alike, each turned to match its neighbours
+    across the edges two faces share: saved faces are wound either way, and a closed mesh hides
+    with half its triangles only when they are wound alike (sections._facing)."""
+    uses = {}  # edge -> [(face, whether it runs from its lower vertex)]
+    for f, (a, b, c) in enumerate(fa.tolist()):
+        for p, q in ((a, b), (b, c), (c, a)):
+            uses.setdefault((p, q) if p < q else (q, p), []).append((f, p < q))
+    beside = [[] for _ in range(len(fa))]
+    for u in uses.values():
+        if len(u) == 2:
+            (f, x), (g, y) = u
+            beside[f].append((g, x == y))  # run the same way in both: one is to be turned
+            beside[g].append((f, x == y))
+    turn = [None] * len(fa)
+    for start in range(len(fa)):
+        if turn[start] is not None:
+            continue
+        turn[start], todo = False, [start]
+        while todo:
+            f = todo.pop()
+            for g, other in beside[f]:
+                if turn[g] is None:
+                    turn[g] = turn[f] ^ other
+                    todo.append(g)
+    turned = np.array(turn, bool)
+    out = fa.copy()
+    out[turned] = out[turned][:, ::-1]
+    return out
+
+
 def _welded(meshes, tol=1e-6):
     """One mesh of [(verts, faces)], vertices within `tol` ft shared and collapsed triangles dropped."""
     v = np.vstack([m[0] for m in meshes])
@@ -594,6 +738,9 @@ def decoded(link):
     gelements.categories(src)
     families.instance_transforms(src), families.categories_by_name(src), systems.element_systems(src)
     family_items(src), model_curves(src)
+    items = meshed(link)
+    if items:
+        saved_solids(src, items)
 
 
 def _instances(items, src):

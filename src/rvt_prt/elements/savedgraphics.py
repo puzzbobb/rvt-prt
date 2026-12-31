@@ -140,14 +140,15 @@ class Link:
 
     # ------------------------------------------------------------------ primitives
 
-    def primitives(self, sym, nested=True):
+    def primitives(self, sym, nested=True, edges=True):
         """[Prim] of a symbol's graphics in the symbol's coordinates, nested symbols placed (left
-        out without `nested`)."""
+        out without `nested`). Without `edges`, for a caller that only meshes them, a solid's are not
+        walked (its `points` are empty)."""
         out = []
-        self._walk(sym, np.eye(4), (), out, 0, nested=nested)
+        self._walk(sym, np.eye(4), (), out, 0, nested=nested, edges=edges)
         return out
 
-    def _walk(self, sym, m, conds, out, depth, sil=False, nested=True):
+    def _walk(self, sym, m, conds, out, depth, sil=False, nested=True, edges=True):
         g = self.graph(sym)
         if g is None or depth > 8:
             return
@@ -177,9 +178,9 @@ class Link:
                 return
             elif name == "Geometry":
                 seen.add(i)
-                edges = _solid_edges(g, i, self.brep(sym, g), m)
-                if edges:
-                    out.append(Prim(conds, "solid", edges, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
+                points = _solid_edges(g, i, self.brep(sym, g), m) if edges else []
+                if points or not edges:
+                    out.append(Prim(conds, "solid", points, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
                 return
             elif name == "GInstance":
                 info = kids(i, "m_instanceInfo")
@@ -191,7 +192,7 @@ class Link:
                 if emb:
                     visit(emb[0], conds, mm, d + 1, sil)
                 else:
-                    self._walk(_id(inf["m_symbolId"]), mm, conds, out, depth + 1, sil)
+                    self._walk(_id(inf["m_symbolId"]), mm, conds, out, depth + 1, sil, edges=edges)
                 return
             for k in kids(i, "m_subNodes"):
                 visit(k, conds, m, d + 1, sil)
@@ -214,6 +215,15 @@ class Link:
             return None
         v, f = mesh
         return _apply(m, v), f
+
+    def faces(self, prim):
+        """The count of a solid primitive's faces."""
+        sym, gi, _m = prim.solid
+        return len(_faces(self.graph(sym), gi))
+
+    def drop_meshes(self):
+        """Forget the solids meshed so far (solid_mesh keeps each, for a symbol placed many times)."""
+        self.__dict__.get("_meshes", {}).clear()
 
 
 def _solid_mesh(link, sym, gi):
@@ -1268,10 +1278,10 @@ def _style_categories(path):
     return {sid: cat for sid, (cat, _kind) in pens.style_categories(str(path)).items()}
 
 
-# Processes a file's symbols are decoded in (_symbols), or a function that says how many as they
+# Processes a file's symbols and solids are decoded in (spread), or a function that says how many as they
 # are about to be: 1 here; a prefetch worker's as many as there are cores idle (linkgeom._helpers)
 PROCS = 1
-SYMBOLS_TIMEOUT = 900.0  # seconds a helper process may take before its symbols are decoded here
+SYMBOLS_TIMEOUT = 900.0  # seconds a helper process may take before its share is decoded here
 
 
 def _symbol(link, sym, styles):
@@ -1294,8 +1304,8 @@ def _symbol(link, sym, styles):
     return ps, meshes
 
 
-def _symbols_child(link, syms, styles, conn):
-    """A helper process of _symbols: _symbol of each of `syms` to `conn`; it ends with its parent."""
+def _spread_child(task, jobs, conn):
+    """A helper process of spread: `task` of each of `jobs` to `conn`; it ends with its parent."""
     try:
         import ctypes
         import signal
@@ -1305,37 +1315,38 @@ def _symbols_child(link, syms, styles, conn):
     import gc
     gc.disable()  # it ends with its task: no passes over the parent's objects and its own (linkgeom._warm)
     try:
-        conn.send([_symbol(link, sym, styles) for sym in syms])
-    except BaseException:  # noqa: BLE001 - the parent decodes these symbols itself
+        conn.send([task(job) for job in jobs])
+    except BaseException:  # noqa: BLE001 - the parent does these itself
         pass
     conn.close()
 
 
-def _symbols(link, syms, styles, procs):
-    """[_symbol] of `syms`, in `procs` processes forked from this one when that is more than one
-    and there is a fork: each symbol's graphics are decoded and its solids meshed by themselves,
-    and they are most of a model's cold caches (Snowdon Architectural: 1,169 symbols and 7,656
-    solids, 31 s of its 47, on one core). The helpers share what is read of the file already (its
-    bodies and classes: nothing is read after the fork, when they would share its open file);
-    what one fails at, or does not send in SYMBOLS_TIMEOUT, is decoded here."""
+def spread(link, task, jobs, procs=None):
+    """[task(job)] of `jobs`, each decoding from `link` by itself, in `procs` processes (PROCS)
+    forked from this one when that is more than one and there is a fork. The helpers share what is
+    read of the file already (its bodies and classes: nothing is read after the fork, when they
+    would share its open file); what one fails at, or does not send in SYMBOLS_TIMEOUT, is done
+    here."""
     import multiprocessing
     import os
-    procs = min(procs, len(syms) // 8)
+    if procs is None:
+        procs = PROCS() if callable(PROCS) else PROCS
+    procs = min(procs, len(jobs) // 8)
     if (procs <= 1 or not hasattr(os, "fork") or "fork" not in multiprocessing.get_all_start_methods()
             or sys.platform == "emscripten"):  # the browser's Python lists fork but has none
-        return [_symbol(link, sym, styles) for sym in syms]
+        return [task(job) for job in jobs]
     _ = link.bodies  # read before the fork
     ctx = multiprocessing.get_context("fork")
     helpers = []
     for k in range(procs):
-        chunk = syms[k::procs]  # the heavy symbols come in runs (a family's types): spread them
+        chunk = jobs[k::procs]  # the heavy symbols come in runs (a family's types): spread them
         r, w = ctx.Pipe(duplex=False)
-        proc = ctx.Process(target=_symbols_child, args=(link, chunk, styles, w))
+        proc = ctx.Process(target=_spread_child, args=(task, chunk, w))
         proc.start()
         w.close()
         helpers.append((proc, r, chunk))
-    done = {}
-    for proc, r, chunk in helpers:
+    out = [None] * len(jobs)
+    for k, (proc, r, chunk) in enumerate(helpers):
         try:
             got = r.recv() if r.poll(SYMBOLS_TIMEOUT) else None
         except (EOFError, OSError):
@@ -1343,10 +1354,17 @@ def _symbols(link, syms, styles, procs):
         r.close()
         if got is None or len(got) != len(chunk):
             proc.kill()
-            got = [_symbol(link, sym, styles) for sym in chunk]
+            got = [task(job) for job in chunk]
         proc.join()
-        done.update(zip(chunk, got))
-    return [done[sym] for sym in syms]
+        out[k::procs] = got
+    return out
+
+
+def _symbols(link, syms, styles, procs=None):
+    """[_symbol] of `syms` (spread): each symbol's graphics are decoded and its solids meshed by
+    themselves, and they are most of a model's cold caches (Snowdon Architectural: 1,169 symbols and
+    7,656 solids, 31 s of its 47, on one core)."""
+    return spread(link, lambda sym: _symbol(link, sym, styles), syms, procs)
 
 
 def _compute(path):
@@ -1367,7 +1385,7 @@ def _compute(path):
     syms = list(dict.fromkeys(hit[0] for hit in instances.values()))  # in the order first placed
     styles = _style_categories(path)
     prims, meshes = {}, {}
-    for sym, (ps, ms) in zip(syms, _symbols(link, syms, styles, PROCS() if callable(PROCS) else PROCS)):
+    for sym, (ps, ms) in zip(syms, _symbols(link, syms, styles)):
         prims[sym] = ps
         meshes.update(ms)
     return instances, prims, meshes

@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Walls, wall sweeps, floors, slab edges, roofs, ceilings, foundations and ramps are drawn from the
+  solids Revit saved in the file, where they are whole, instead of shapes worked out from their
+  sketches. Sloped roofs and floors slope, and no longer hide beams Revit draws. Snowdon Towers
+  HVAC's plans against Revit's DXF: 97.6% to 97.9% recall, 97.2% to 98.0% precision; against its
+  PDF, sheet M205 gains 0.9 points of recall and 1.3 of precision. A first print takes about 5%
+  longer (74.5 s to 78.8 s); a reprint takes the same.
+
 ## [0.4.0] - 2026-12-31
 
 ### Changed
