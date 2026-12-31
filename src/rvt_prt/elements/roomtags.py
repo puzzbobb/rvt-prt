@@ -44,6 +44,8 @@ class TagStyle:
     # {tag type (FamilySymbol) id: ([curve point lists], [(FamilyText, [titleblock.LabelPart])])}:
     # what each type's family draws, family (paper) feet about the tag's head
     graphics: dict = field(default_factory=dict)
+    # {tag type id: its family's category}: room tags or, for an MEP model's spaces, space tags
+    categories: dict = field(default_factory=dict)
 
 
 MODULES = ("roomtags", "families", "titleblock", "spaces", "objgraph", "levels", "layout")
@@ -90,9 +92,11 @@ def _tag_style(rf, path):
     # the family of the tags' type (RoomTag m_symbolId -> FamilySymbol m_familyId), the most used
     symbols = collections.Counter(objgraph.ref(g.objects[0].fields.get("m_symbolId")) for _eid, g in objgraph.elements(path, ("RoomTag",)))
     graphics = {s: gr for s in symbols if s is not None and (gr := _graphics(path, docs, recs, s)) is not None}
+    categories = {s: families.element_id(recs.fields(objgraph.ref(recs.fields(s).get("m_familyId"))).get("m_categoryId"))
+                  for s in symbols if s is not None}
     main = next((s for s, _n in symbols.most_common() if s in graphics), None)
     if main is None:
-        return TagStyle()
+        return TagStyle(categories=categories)
     curves, labels = graphics[main]
     # the box from the curves the type shows: a reference line's crosshair (113 pt across in a
     # 156 MB MEP model's tag) is not drawn, and a tag drawing none has no box
@@ -115,7 +119,7 @@ def _tag_style(rf, path):
     num_dy = round(box_y_offset + num_y - size * 0.34, 1)
     name_dy = round(box_y_offset + name_y + size * 0.25, 1)
 
-    return TagStyle(half_w, box_h, box_y_offset, num_dy, name_dy, size, fname, graphics)
+    return TagStyle(half_w, box_h, box_y_offset, num_dy, name_dy, size, fname, graphics, categories)
 
 
 tag_style = _disk("tag_style", _tag_style)

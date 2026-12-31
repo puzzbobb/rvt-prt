@@ -250,8 +250,8 @@ def draw_links(page, v, link_items):
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)
         look = _print_look(k, grey, v.scale)
-        lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
-        lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
+        lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey, v.halftones)]
+        lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey, v.halftones)]
         if dashed:
             lines.append((dashed, LINK_PROJ_PT, grey, "3 2", " hidden"))
         lines += [(segs, LINK_SYSTEM_PT, rgb, None, "") for rgb, segs in coloured.items()]
@@ -380,8 +380,8 @@ def draw_section(page, v, link_items):
     cuts, proj = hit
     grey = link_items[0][4]
     source = getattr(getattr(link_items[0][2], "saved", None), "path", None)  # the host's (sections draw the first source)
-    lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey)]
-    lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey)]
+    lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, grey, v.halftones)]
+    lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, grey, v.halftones)]
     return _draw_lines(page, v, lines)
 
 
@@ -407,7 +407,7 @@ def draw_legend(page, v, components):
             segs.extend([(piece[0], piece[1])])
     linkgeom._Owned.style = None
     return _draw_lines(page, v, [(s, w, c, d, "") for s, w, c, d in
-                                 _by_pen(segs, pens.PROJECTION, v.scale, LINK_PROJ_PT, state.PEN_PATH, (0.0, 0.0, 0.0))])
+                                 _by_pen(segs, pens.PROJECTION, v.scale, LINK_PROJ_PT, state.PEN_PATH, (0.0, 0.0, 0.0), v.halftones)])
 
 
 def _draw_lines(page, v, lines):
@@ -445,14 +445,20 @@ def _add(ops, names, segs, keep, x, y, colour, width, dashes):
         names.append(layers.category(cat))
 
 
-def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
+def halftone(colour):
+    """A colour in Revit's halftone, a third of its strength: black prints 0xAAAAAA, pure green
+    0xAAFFAA (an MEP model's grids and walls)."""
+    return tuple(1 - (1 - c) / 3 for c in colour)
+
+
+def _by_pen(segs, kind, scale, fallback, source=None, colour=None, halftones=frozenset()):
     """[(segments, width pt, colour, dashes)]: `segs` (an _Owned list) split by pen, colour and
     line pattern (dash lengths in points, None solid). A segment
     drawn in a family's graphics style (`.styles`, a GStyleElem of `source`, the file its saved
     graphics come from) takes that style's pen (projection lines) and colour; otherwise its
     element's category's pen from the model's Object Styles, cut or projection, at the view's
     scale (links By Host View take the host's), `fallback` where none. `colour` is the source's
-    pen colour: a halftone link keeps its grey."""
+    pen colour: a halftone link keeps its grey. `halftones`: the categories the view draws so."""
     if not len(segs) or state.PEN_PATH is None:
         return [(segs, fallback, colour, None)]
     by_style = source is not None and colour == (0.0, 0.0, 0.0)
@@ -484,7 +490,10 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None):
             dash = style_dash.get(style) if style is not None else None
             if dash is None and (style is None or style not in style_dash):
                 dash = cat_dash.get(cat, {}).get(kind)
-            hit = look[key] = (w, rgb or colour, dash)
+            rgb = rgb or colour
+            if rgb and by_style and cat in halftones:
+                rgb = halftone(rgb)
+            hit = look[key] = (w, rgb, dash)
         gkey = ((owner[0] if owner and owner[0] is not None else -1),) + hit
         g = groups.get(gkey)
         if g is None:

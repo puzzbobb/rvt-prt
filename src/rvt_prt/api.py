@@ -649,6 +649,7 @@ class RevitModel:
                     v.draw_order = views.draw_order(self.path, v.view_id)
                     v.hidden_elements = views.hidden_elements(self.path, v.view_id)
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
+                    v.halftones = views.halftones(self.path, v.view_id, v.template_id)
                     v.phase = phases.view_table(self.path, v.view_id)
                     v.options = options.view_shows(self.path, v.view_id)
                     v.worksets = worksets.view_hidden(self.path, v.view_id)

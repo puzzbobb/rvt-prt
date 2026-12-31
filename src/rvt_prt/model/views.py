@@ -124,6 +124,32 @@ def hidden_categories(rf, path, view_id):
     return all_hidden_categories(rf, path).get(view_id, frozenset())
 
 
+def _all_halftones(path):
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        for o in g.objects:
+            if o.name == "GraphicOverrides":
+                ids = frozenset(e["m_id"]["m_id64"] for e in o.fields.get("m_halftones") or [])
+                if ids:
+                    out[eid] = ids
+                break
+    return out
+
+
+@functools.cache
+def all_halftones(path):
+    from ..core import diskcache
+    return diskcache.cached(path, "view_halftones", MODULES, lambda: _all_halftones(path))
+
+
+def halftones(path, view_id, template_id=None):
+    """The categories a view draws in halftone (Visibility/Graphics, GraphicOverrides.m_halftones),
+    its template's where it lists none: the view's own list is a copy of its template's."""
+    every = all_halftones(str(path))
+    return every.get(view_id) or every.get(template_id) or frozenset()
+
+
 VIEW_DETAIL_LEVEL = -1011002  # BuiltInParameter: 1 coarse, 2 medium, 3 fine
 
 

@@ -63,6 +63,15 @@ def datum_marks(v):
         return []
 
 
+def _ink(v, category):
+    """Black, or its halftone where the view draws the category so."""
+    from .linework import halftone
+    return halftone((0.0, 0.0, 0.0)) if category in v.halftones else (0, 0, 0)
+
+
+GRIDS, ROOM_TAGS = -2000220, -2000480  # OST_Grids, OST_RoomTags (a space tag's is its family's: TagStyle)
+
+
 def draw_grids(page, viewports, grids):
     """Grids on a sheet's plan viewports (see grids.py). A viewport draws the part of each grid
     within its crop grown by the type's end segment length; the parts that aligned viewports
@@ -111,22 +120,23 @@ def draw_grids(page, viewports, grids):
         r = gt.head_half[0] if gt.head_half else 0.0  # paper feet
         centre = sheet(at(t0 - r / v.scale))
         # as a Shape's draw_line, draw_polyline and finish wrote them (pdf.polyline_ops)
+        ink = _ink(v, GRIDS)
         p, q = sheet(at(t0)), sheet(at(t1))
-        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], (0, 0, 0), 0.24, dashes=gt.dashes)
+        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], ink, 0.24, dashes=gt.dashes)
         if gt.head_curves:
             ops += pdf.polyline_ops(page, [[(centre.x + x * PT, centre.y - y * PT) for x, y, *_z in pts] for pts in gt.head_curves],
-                                    (0, 0, 0), 0.24, fill=(1, 1, 1))
+                                    ink, 0.24, fill=(1, 1, 1))
         pdf.stroke_raw(page, ops)
         if not gt.head_curves and r:
             shape = page.new_shape()
             shape.draw_circle(centre, r * PT)
-            shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24)
+            shape.finish(color=ink, fill=(1, 1, 1), width=0.24)
             shape.commit()
         if gt.size_ft:
             font = (gt.font, False, False)
             size = round(gt.size_ft * PT / annotations_cap() * 2) / 2
             w = text_len(g.name, font, size)
-            put_text(page, (centre.x - w / 2, centre.y + (TB_ASCENT - (TB_ASCENT + TB_DESCENT) / 2) * size), g.name, fontsize=size, fontname=font)
+            put_text(page, (centre.x - w / 2, centre.y + (TB_ASCENT - (TB_ASCENT + TB_DESCENT) / 2) * size), g.name, fontsize=size, fontname=font, color=ink)
         n += 1
     return n
 
@@ -345,13 +355,15 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
     return n
 
 
-def _draw_family(page, place, curves, texts):
+def _draw_family(page, place, curves, texts, pale=False):
     """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
     curve in its line style's colour, annotation pen and pattern where it carries one
     (families.Styled), else black at 0.24 pt; its masks and solid regions filled under them; each
-    text in its type's colour."""
+    text in its type's colour; all in halftone where `pale`."""
+    from .linework import halftone
     H = page.rect.height
     n = 0
+    shade = halftone if pale else (lambda colour: colour)
     path = state.PEN_PATH
     colours = pens.style_colours(path) if path else {}
     weights = pens.style_pens(path) if path else {}
@@ -368,7 +380,7 @@ def _draw_family(page, place, curves, texts):
             continue
         style = getattr(pts, "style", None)
         pen = weights.get(style)
-        key = (colours.get(style, (0, 0, 0)), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))
+        key = (shade(colours.get(style, (0, 0, 0))), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))
         w = [place(p) for p in pts]
         x, y = [q[0] * PT for q in w], [q[1] * PT for q in w]
         x0, x1, y0, y1 = groups.setdefault(key, ([], [], [], []))  # segment ends, in lists: two
@@ -401,7 +413,7 @@ def _draw_family(page, place, curves, texts):
             btop = {"top": 0, "middle": -bh / 2, "bottom": -bh}[v_anchor]
             shape = page.new_shape()
             shape.draw_polyline([turn(left, btop), turn(left + widest, btop), turn(left + widest, btop + bh), turn(left, btop + bh)])
-            shape.finish(color=(0, 0, 0), fill=(1, 1, 1), width=0.24, closePath=True)
+            shape.finish(color=shade((0, 0, 0)), fill=(1, 1, 1), width=0.24, closePath=True)
             shape.commit()
         for k, (text, bold, italic, *_r) in enumerate(src):
             font = (t.family, bold, italic)
@@ -409,7 +421,7 @@ def _draw_family(page, place, curves, texts):
             lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
-            colour = getattr(t, "colour", None) or (0, 0, 0)
+            colour = shade(getattr(t, "colour", None) or (0, 0, 0))
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, pdf.Matrix(ang)), color=colour)
             if len(_r) > 3 and _r[3]:
                 draw_underline(page, lambda along, down, lx=lx, ly=ly: turn(lx + along, ly + down), w, size, bold, colour)
@@ -740,18 +752,20 @@ def draw_room_tags(page, v, tags, style=None):
     for t in tags:
         if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not t.number or not in_crop(v, t.head or t.point):
             continue
+        category = st.categories.get(t.symbol) or ROOM_TAGS
+        ink = _ink(v, category)
         end = S(t.point)
         cx = end.x
         if t.head:
             head, elbow = S(t.head), S(t.elbow)
             shape = page.new_shape()
             shape.draw_polyline([head, elbow, end])
-            shape.finish(color=(0, 0, 0), width=0.24, closePath=False)
+            shape.finish(color=ink, width=0.24, closePath=False)
             d = end - elbow if abs(end - elbow) > 1e-6 else end - head
             L = math.hypot(d.x, d.y)
             if L > 1e-6:
                 shape.draw_line(end - d * (9 / L), end)
-                shape.finish(color=(0, 0, 0), width=2.52, lineCap=0, closePath=False)
+                shape.finish(color=ink, width=2.52, lineCap=0, closePath=False)
             shape.commit()
             cx = head.x
             if elbow.y > head.y + 0.5:  # elbow below on the page: the tag above the head
@@ -767,20 +781,20 @@ def draw_room_tags(page, v, tags, style=None):
             base = pdf.Point(end.x, end.y + st.box_y_offset)
         drawn = st.graphics.get(t.symbol)
         if drawn is not None:  # its type's family, its origin box_y_offset above the box's foot
-            n += _draw_tag_family(page, drawn, (base.x / PT, (H - base.y + st.box_y_offset) / PT), t)
+            n += _draw_tag_family(page, drawn, (base.x / PT, (H - base.y + st.box_y_offset) / PT), t, category in v.halftones)
             continue
         shape = page.new_shape()
         shape.draw_rect(pdf.Rect(base.x - st.box_half_w, base.y - st.box_h, base.x + st.box_half_w, base.y))
-        shape.finish(color=(0, 0, 0), width=0.24)
+        shape.finish(color=ink, width=0.24)
         shape.commit()
         for text, font, dy in ((t.number, plain, st.num_dy), (t.name, bold, st.name_dy)):
             w = text_len(text, font, st.font_size)
-            put_text(page, (base.x - w / 2, base.y - dy), text, fontsize=st.font_size, fontname=font)
+            put_text(page, (base.x - w / 2, base.y - dy), text, fontsize=st.font_size, fontname=font, color=ink)
         n += 1
     return n
 
 
-def _draw_tag_family(page, drawn, origin, t):
+def _draw_tag_family(page, drawn, origin, t, pale=False):
     """A room tag's family graphics (roomtags._graphics) with its origin at `origin`, sheet feet:
     each label's parts filled with the room's number and name, a label left with none not drawn."""
     from ..elements import roomtags
@@ -797,7 +811,7 @@ def _draw_tag_family(page, drawn, origin, t):
             ft = dataclasses.replace(ft, lines=[(text, *styles[min(i, len(styles) - 1)]) for i, text in enumerate(lines)])
         texts.append(ft)
     ox, oy = origin
-    _draw_family(page, lambda p: (ox + p[0], oy + p[1]), curves, texts)
+    _draw_family(page, lambda p: (ox + p[0], oy + p[1]), curves, texts, pale)
     return 1
 
 

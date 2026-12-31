@@ -18,7 +18,7 @@ def _import(points=(), counts=(), low=10.0, high=10.0, view=None, texts=(), fill
 
 
 def _view(**kw):
-    kw = {"view_id": 9, "view_range": (10.0, 1.0, 14.0, 10.0, 20.0), "drafting": False, "worksets": None, "hidden_elements": frozenset(),
+    kw = {"view_id": 9, "view_range": (10.0, 1.0, 14.0, 10.0, 20.0), "drafting": False, "worksets": None, "hidden_elements": frozenset(), "halftones": frozenset(),
           "view_basis": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "view_origin": (0, 0, 0), "crop": (-50, -50, 50, 50), "scale": 0.01,
           "offset": (0.1, 0.1), **kw}
     return SimpleNamespace(**kw)

@@ -34,7 +34,7 @@ def test_tag_family_labels(monkeypatch):
     from rvt_prt.elements.titleblock import LabelPart
     from rvt_prt.render import annotate
     drawn = []
-    monkeypatch.setattr(annotate, "_draw_family", lambda page, place, curves, texts: drawn.append((place((0.01, 0.02)), texts)))
+    monkeypatch.setattr(annotate, "_draw_family", lambda page, place, curves, texts, pale=False: drawn.append((place((0.01, 0.02)), texts)))
     sample = [("Name", True, False, 0, 0, None), ("101", False, False, 0, 0, None)]
     both = FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), sample, 7.0, "Verdana", 0x2481, "centre", param=roomtags.ROOM_NAME)
     area = FamilyText((0, -0.04, 0), (0, 1, 0), (1, 0, 0), [("150 SF",)], 7.0, "Verdana", 0x2481, "centre", param=-1006902)

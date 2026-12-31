@@ -72,7 +72,7 @@ def test_a_view_hides_a_components_category_or_the_component(monkeypatch):
     parts = [legends.Component(1, -2000023, np.array([[(0, 0), (1, 0)]], dtype=float), [None]),
              legends.Component(2, -2001060, np.array([[(0, 0), (0, 1)]], dtype=float), [None])]
     v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, -1)), view_origin=(0, 0, 0), crop=(-9, -9, 9, 9),
-                        scale=0.02, offset=(1, 1), hidden_elements=frozenset())
+                        scale=0.02, offset=(1, 1), hidden_elements=frozenset(), halftones=frozenset())
     page = pdf.new_document().new_page(width=100, height=100)
     monkeypatch.setattr(state, "PEN_PATH", None)
     monkeypatch.setattr(state, "HIDDEN", {})

@@ -6,7 +6,7 @@ import numpy as np
 from .. import pdf
 from ..model import fonts, pens
 from . import layers, state
-from .linework import LINK_PROJ_PT, _draw_lines, _Segs
+from .linework import LINK_PROJ_PT, _draw_lines, _Segs, halftone
 from .primitives import PT
 from .text import put_text, text_len
 
@@ -57,8 +57,12 @@ def draw_imports(page, v, imports):
         return layer_of.get(style, (None,))[0] in hidden  # a CAD layer the view hides
 
     for i in shown(v, imports):
+        def ink(style, pale=i.category in v.halftones):
+            colour = colours.get(style, (0.0, 0.0, 0.0))
+            return halftone(colour) if pale else colour
+
         with layers.of(page, layers.IMPORTS):
-            n += _fills(page, v, [([(r - origin) @ axes for r in rings], colours.get(s, (0.0, 0.0, 0.0)))
+            n += _fills(page, v, [([(r - origin) @ axes for r in rings], ink(s))
                                   for rings, s in i.fills if not off(s)])
         segs, styles = _segments(i, origin, axes, v.crop, THIN_PT / (v.scale * PT))
         order = np.argsort(styles, kind="stable")
@@ -69,12 +73,12 @@ def draw_imports(page, v, imports):
                 continue
             width = pens.model_width_pt(source, widths[style], v.scale) if style in widths else None
             lines.append((_Segs(segs[at], np.zeros(len(at), np.int64), [(i.element_id, layers.IMPORTS, layers.IMPORTED)]),
-                          width or LINK_PROJ_PT, colours.get(style, (0.0, 0.0, 0.0)), dashes.get(style), ""))
+                          width or LINK_PROJ_PT, ink(style), dashes.get(style), ""))
         n += _draw_lines(page, v, lines)
         with layers.of(page, layers.IMPORTS):
             for t in i.texts:
                 if not off(t.style):
-                    n += _text(page, v, t, (np.asarray(t.point) - origin) @ axes, np.asarray(t.base) @ axes, colours.get(t.style, (0.0, 0.0, 0.0)))
+                    n += _text(page, v, t, (np.asarray(t.point) - origin) @ axes, np.asarray(t.base) @ axes, ink(t.style))
     return n
 
 
