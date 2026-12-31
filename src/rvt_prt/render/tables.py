@@ -18,6 +18,19 @@ ROW_PER_PT = 1.455  # a schedule row's height per point of its text's printed si
 ROW_PER_PT_BY_FAMILY = {"arial": 1.38, "arial narrow": 1.375}  # Arial Narrow: 10 pt in 13.75 pt rows
 
 
+# ... and by its type's own size (CellStyle.size_px, 1/96 in), which Revit's rows follow and not
+# the size printed, rounded to the half point: Trebuchet MS of 18, 12 and 9 px in rows of 27.64,
+# 18.425 (Snowdon's revision table, twenty a sheet) and 13.84 pt (test02's)
+ROW_PER_PX_BY_FAMILY = {"trebuchet ms": 1.5355}
+
+
+def row_pt(size, font, style=None):
+    """The height (pt) of a row of text printed at `size` pt in `font`, of the CellStyle `style`
+    where it is decoded."""
+    per_px = ROW_PER_PX_BY_FAMILY.get(style.font.lower()) if style is not None and style.font else None
+    return style.size_px * per_px if per_px else size * row_per_pt(font)
+
+
 def row_per_pt(font):
     """ROW_PER_PT for a (family, bold, italic) font."""
     family = font[0] if isinstance(font, tuple) else str(font)
@@ -182,11 +195,11 @@ def draw_schedule(page, so):
             h = max(sc.title_height * 12, ROW_PER_PT * size / 72)
         text_in(x0, x1 - x0, y, h * 72, so.schedule.name, size, font, ALIGN.get(sc.title_style.halign, "centre") if sc.title_style else "centre")
         y += h * 72
-    # a row is 1.455 times its text's printed size (test02: 9.5 pt text, 13.84 pt rows; Snowdon's
-    # revision header 19 pt, 0.384 in); the measured heights where no style is decoded
-    row_in = lambda styles, fallback: max(s[0] * row_per_pt(s[1]) for s in styles) / 72 if (sc.header_styles if styles is head else sc.body_styles) else fallback
-    hh = row_in(head, st["head"][2]) * 72 if sc.show_headers else 0.0
-    bh = row_in(body, st["body"][2]) * 72
+    # a row is as high as its text's size makes it (row_pt); the measured heights where no style is
+    # decoded
+    row_h = lambda styles, fallback: max(row_pt(*cell_font(c, None), c) for c in styles) if styles else fallback * 72
+    hh = row_h(sc.header_styles, st["head"][2]) if sc.show_headers else 0.0
+    bh = row_h(sc.body_styles, st["body"][2])
     xs = [x0]
     for w in widths:
         xs.append(xs[-1] + w)

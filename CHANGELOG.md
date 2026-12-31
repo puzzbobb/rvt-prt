@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A revision table's rows are as far apart as Revit's: they follow the text type's size, not the
+  size printed.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
