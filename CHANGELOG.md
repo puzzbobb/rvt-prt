@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Linear and radial dimensions, in PDF, DWFx and DXF, on their own PDF layer. Against Revit's DXF of
+  the 12 it prints of an MEP model's 21 placed ones, all 124 lines match to 0.3 points; the other 9
+  are left out as Revit leaves them out. Feet and fractional inches are written as Revit does
+  (`5' - 6 1/2"`). Angular and spot dimensions are still not drawn.
+
 ### Changed
 
 - Walls, wall sweeps, floors, slab edges, roofs, ceilings, foundations and ramps are drawn from the

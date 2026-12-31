@@ -34,6 +34,7 @@ class Placed:
     params: dict = field(default_factory=dict)  # its view's project and shared parameters (views.View.params)
     drafting: bool = False  # a drafting view: no model, grids or levels in it (views.View.kind)
     draw_order: dict = field(default_factory=dict)  # its detail elements' order: views.draw_order
+    hidden_elements: frozenset = frozenset()  # Hide in View, Elements: views.hidden_elements
 
 
 @dataclass
@@ -51,13 +52,15 @@ class Sheet:
     bottom: float = 0.0  # the paper's bottom edge, sheet feet (_paper); size[1] is its top
     revisions: tuple = ()  # its revisions' ids (views.View.revisions)
     draw_order: dict = field(default_factory=dict)  # its own view's detail elements' order: views.draw_order
+    hidden_elements: frozenset = frozenset()  # hidden on the sheet itself: views.hidden_elements
 
     def as_viewport(self):
         """The sheet as a 1:1 'viewport' of itself, so sheet-owned notes, lines and images go
         through the same placement as a view's."""
         w, h = self.size
         return Placed("", "", 1.0, None, (0, 0), 0, (0.0, 0.0), (self.left, self.bottom, self.left + w, h), (0.0, 0.0, 0.0),
-                      ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), self.view_id, draw_order=self.draw_order)
+                      ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), self.view_id, draw_order=self.draw_order,
+                      hidden_elements=self.hidden_elements)
 
 
 def _paper(title_block):

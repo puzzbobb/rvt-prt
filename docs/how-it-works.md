@@ -225,6 +225,7 @@ again.
 | `model/spaces.py` | Rooms and MEP spaces, room boundaries |
 | `model/fonts.py` | The fonts each text names, the files found for them, substitutes and fallbacks |
 | `elements/annotations.py` | Text notes (RTF formatting, text types), tags, detail curves |
+| `elements/dimensions.py` | Linear and radial dimensions: which are printed, their types, values and witness lines |
 | `elements/titleblock.py` | Title block symbols, labels, and project parameters |
 | `elements/schedules.py` | Schedules on sheets: cells, headers, grid lines |
 | `elements/grids.py` | Grid lines, grid types, and head families |

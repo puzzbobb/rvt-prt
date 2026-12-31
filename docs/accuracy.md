@@ -184,7 +184,7 @@ The tests are skipped when the oracle files are absent.
 
 ## What the scores do not say
 
-- They are for these models. A model that uses features the references do not (dimensions,
+- They are for these models. A model that uses features the references do not (spot dimensions,
   legends, shaded views) will score lower, and nothing here measures by how much.
 - Ink at 50 dpi with a 2 pixel tolerance forgives small offsets and line-weight differences.
 - A high score on a sheet does not mean every element on it is right. Read the per-element lines

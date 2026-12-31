@@ -167,6 +167,31 @@ def detail_level(rf, path, view_id):
     return params.get(VIEW_DETAIL_LEVEL)
 
 
+def hidden_elements(path, view_id):
+    """The ids of the elements a view hides one by one (Hide in View > Elements: the view's
+    HiddenElementsViewSettings m_hiddenElements). Its m_foreignElements, elements of a linked
+    model, are not read. Snowdon Architectural's wall legend hides the three check dimensions
+    beside its frame so."""
+    return all_hidden_elements(path).get(view_id, frozenset())
+
+
+@functools.cache
+def all_hidden_elements(path):
+    from ..core import diskcache
+    return diskcache.cached(path, "hidden_elements", MODULES + ("objgraph", "registry"), lambda: _hidden_elements(path))
+
+
+def _hidden_elements(path):
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        ids = {objgraph.ref(x) for o in g.objects if o.name == "HiddenElementsViewSettings"
+               for x in o.fields.get("m_hiddenElements", [])}
+        if ids - {None}:
+            out[eid] = frozenset(ids - {None})
+    return out
+
+
 def draw_order(path, view_id):
     """{element id: (place, place in its group)} of a view's detail elements in the order Revit
     draws them, back to front: the view's DrawOrderMgr m_aDrawOrder (detail lines, detail

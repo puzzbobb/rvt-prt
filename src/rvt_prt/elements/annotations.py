@@ -284,10 +284,11 @@ def _font_families(rf, path):
     """The font families the file's texts name, sorted: its text and label types' (FontElem
     m_name, titleblock.text_types), its text notes' (their RTF's \\fonttbl) and, in its loaded
     families' documents, their types' and their notes' and labels' (a title block's)."""
-    from . import families
+    from . import dimensions, families
     from . import titleblock as _tb
     names = {font[0] for font in _tb.text_types(path).values() if font[0]}
     names |= {n.family for n in text_notes(rf, path) if n.family}
+    names |= {d.style.family for d in dimensions.read(rf, path) if d.texts}
     recs = families.records(path)
     in_documents = {eid for bodies in recs.docs.values() for eid in bodies}
     for eid in recs.of(("FontElem", "TextNote", "TagNote"), in_documents):
@@ -303,7 +304,7 @@ def _font_families(rf, path):
 @functools.cache
 def font_families(rf, path):
     from ..core import diskcache
-    return diskcache.cached(path, "font_families", MODULES + ("families",), lambda: _font_families(rf, path))
+    return diskcache.cached(path, "font_families", MODULES + ("families", "dimensions"), lambda: _font_families(rf, path))
 
 
 font_families.__doc__ = _font_families.__doc__

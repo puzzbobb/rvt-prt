@@ -16,6 +16,7 @@ UNITS = {
     "amperes": 1.0, "kiloamperes": 1e-3, "milliamperes": 1e3,
     "percentage": 100.0, "fixed": 1.0, "general": 1.0,
 }
+FEET_INCHES = "feetFractionalInches"  # 5' - 6 1/2", see feet_inches
 # symbol type -> its text
 SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "ft": "'", "inchDoubleQuote": "\"",
            "percent": "%"}
@@ -74,3 +75,23 @@ def format_number(value, fmt):
     text = f"{v:.{digits}f}"
     sym = SYMBOLS.get(symbol, "")
     return f"{text} {sym}" if sym and sym not in ("'", "\"") else text + sym
+
+
+def feet_inches(value, accuracy, no_zero=False, tight=False):
+    """Feet as Revit's feet and fractional inches, 5' - 6 1/2", rounded to `accuracy` (feet:
+    1/192 is a sixteenth of an inch). `no_zero` leaves 0' out (6 1/2"), `tight` the spaces around
+    the dash (5'-6 1/2")."""
+    parts = max(1, round(1 / (accuracy * 12))) if accuracy else 1  # to the inch
+    step = max(accuracy * 12, 1.0) if accuracy else 1.0  # an accuracy over an inch: whole steps of it
+    n = round(abs(value) * 12 / step) * round(step) if parts == 1 else round(abs(value) * 12 * parts)
+    feet, rest = divmod(n, 12 * parts)
+    inches, over = divmod(rest, parts)
+    text = str(inches)
+    if over:
+        shared = math.gcd(over, parts)
+        fraction = f"{over // shared}/{parts // shared}"
+        text = f"{inches} {fraction}" if inches or feet or not no_zero else fraction
+    sign = "-" if value < 0 and n else ""
+    if no_zero and not feet:
+        return f'{sign}{text}"'
+    return f"{sign}{feet}'{'-' if tight else ' - '}{text}\""

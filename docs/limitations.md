@@ -42,7 +42,12 @@ whatever their workset. Worksets hidden in a view are not taken into account.
 
 ### Annotation
 
-- **Dimensions** are not drawn: linear, radial, angular and spot dimensions.
+- **Dimensions**: linear and radial ones are drawn, with their type's lines, ticks, text and units.
+  Angular, arc length and diameter dimensions, spot elevations, spot coordinates and spot slopes
+  are not. A tick other than a diagonal or an arrow is drawn as a diagonal. Arrows are not flipped
+  outside a short segment, a text moved away gets no leader, and a segment shown as "EQ" prints
+  its length. A dimension of elements the view does not show is still drawn. Its text lies up to
+  0.9 points nearer to or further from its line than Revit's.
 - **Text with mixed formatting**: bold or italic changing within a line is not drawn as such.
 - **Section heads, level heads and elevation marker symbols** are drawn simply. The families
   Revit uses for them are not.

@@ -528,6 +528,126 @@ def draw_regions(page, v, regions, curves):
     return n
 
 
+DIMENSION_CATEGORY = -2000260  # OST_Dimensions
+# A dimension's text over its offset from the line, x its size: Revit sets the text box, not the
+# baseline, at the offset. Its 7, 10 and 14 pt texts lie 0.27, 0.08 and 0.19 of the size higher
+# (an MEP model's PDF), no rule found for the difference: their mean
+DIMENSION_RISE = 0.18
+DIMENSION_DROP = 0.957  # a line of text below: its baseline from the offset (the 10 pt ones)
+
+
+def draw_dimensions(page, v, dims):
+    """Dimensions of the viewport's view in its crop (elements/dimensions.py)."""
+    if not (dims and v.view_basis and v.view_origin and v.crop) or DIMENSION_CATEGORY in state.HIDDEN.get(v.view_id, ()):
+        return 0
+    n = 0
+    for d in dims:
+        if d.owner_view != v.view_id or d.element_id in v.hidden_elements or not any(in_crop(v, p) for p in d.ends):
+            continue
+        a, b = (np.array(to_sheet(v, p)) * PT for p in d.ends)
+        length = math.hypot(*(b - a))
+        if length < 1e-6:
+            continue
+        along = (b - a) / length
+        up = np.array([-along[1], along[0]])
+        if d.radial:
+            _draw_radius(page, d.style, a, b, along, up)
+        else:
+            _draw_linear(page, v, d, a, b, along, up)
+        for t in d.texts:
+            _draw_dimension_text(page, v, d.style, t, along)
+        n += 1
+    return n
+
+
+def _dimension_pen(category):
+    """(colour, width) of a dimension type's lines or ticks, by its own category's annotation pen."""
+    path = state.PEN_PATH
+    pen = (pens.category_pens(path).get(category) or {}).get(pens.PROJECTION) if path else None
+    colour = (pens.category_colours(path).get(category) or {}).get(pens.PROJECTION) if path else None
+    return colour or (0, 0, 0), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24
+
+
+def _dimension_lines(page, lines, pen):
+    if lines:
+        s = np.array(lines)  # (n, 2 ends, xy)
+        stroke_segments(page, s[:, :, 0], s[:, :, 1], *pen)
+
+
+def _draw_linear(page, v, d, a, b, along, up):
+    s = d.style
+    over = s.line_extension * PT
+    lines, ticks = [(a - along * over, b + along * over)], []
+    for w in d.witnesses:
+        at = np.array(to_sheet(v, w.at)) * PT
+        rise = float((np.array(to_sheet(v, w.ref)) * PT - at) @ up)  # the element from the line
+        side = up if rise >= 0 else -up
+        lines.append((at, at - side * s.witness_extension * PT))
+        gap = w.gap * PT
+        if w.fixed:
+            lines.append((at, at + side * gap))
+        elif not w.crosses and abs(rise) > gap:
+            lines.append((at, at + side * (abs(rise) - gap)))
+        # a string's arrows point outwards at its ends and, between, both ways
+        if math.hypot(*(at - a)) > 1e-3:
+            ticks.append((at, along))
+        if math.hypot(*(at - b)) > 1e-3:
+            ticks.append((at, -along))
+    _dimension_lines(page, lines, _dimension_pen(s.line_category))
+    _draw_ticks(page, s, ticks, along, up)
+
+
+def _draw_radius(page, s, centre, end, along, up):
+    lines = [(centre, end)]
+    # the centre mark: the diagonals of a square on the line, centre_mark a side
+    for q in (along + up, along - up):
+        if s.centre_mark:
+            lines.append((centre - q * s.centre_mark * PT / 2, centre + q * s.centre_mark * PT / 2))
+    _dimension_lines(page, lines, _dimension_pen(s.line_category))
+    _draw_ticks(page, s, [(end, along)], along, up)
+
+
+def _draw_ticks(page, s, ticks, along, up):
+    """The type's tick at each (point, direction): an arrow pointing along it, or a 45 degree
+    stroke; other kinds (dots, triangles, heavy ends) as the stroke."""
+    from ..elements import dimensions
+    if s.tick_type is None or not s.tick_size:
+        return
+    colour, width = _dimension_pen(s.tick_category)
+    size = s.tick_size * PT
+    if s.tick_type != dimensions.ARROW:
+        half = (along + up) * size / 2
+        _dimension_lines(page, [(at - half, at + half) for at in {tuple(p.round(3)): p for p, _way in ticks}.values()], (colour, width))
+        return
+    H = page.rect.height
+    spread = size * math.tan(s.tick_angle / 2)
+    ops = ""
+    for at, way in ticks:
+        base, across = at - way * size, np.array([-way[1], way[0]]) * spread
+        barbs = [tuple(p * (1, -1) + (0, H)) for p in (base + across, at, base - across)]
+        ops += pdf.polyline_ops(page, [barbs], colour, width, **(dict(fill=colour, close=True) if s.tick_filled else {}))
+    pdf.stroke_raw(page, ops)
+
+
+def _draw_dimension_text(page, v, s, t, along):
+    """A value centred at its place along the line, over it, reading from the page's bottom or right."""
+    if along[0] < -1e-6 or (abs(along[0]) <= 1e-6 and along[1] < 0):
+        along = -along
+    up = np.array([-along[1], along[0]])
+    at = np.array(to_sheet(v, t.at)) * PT + (along * t.offset[0] + up * t.offset[1]) * v.scale * PT
+    font, size = (s.family, s.bold, s.italic), s.size_pt
+    turn = pdf.Matrix(s.width_factor, 0, 0, 1, 0, 0) * pdf.Matrix(math.degrees(math.atan2(along[1], along[0])))
+    offset = s.text_offset * PT
+    colour = _dimension_pen(s.line_category)[0]
+    first = offset + DIMENSION_RISE * size
+    for text, height in ((t.above, first + LINE_PITCH * size), (t.value, first), (t.below, -offset - DIMENSION_DROP * size)):
+        if text:
+            half = text_len(text, font, size) * s.width_factor / 2
+            x, y = at - along * half + up * height
+            point = pdf.Point(x, page.rect.height - y)
+            put_text(page, point, text, fontsize=size, fontname=font, color=colour, morph=(point, turn))
+
+
 def draw_room_tags(page, v, tags, style=None):
     """Room tags of the viewport's view in its crop (see roomtags.py), all sizes paper points."""
     if not (tags and v.view_basis and v.view_origin and v.crop):

@@ -22,8 +22,9 @@ IMAGES = "Images"
 DETAILS = "Details and symbols"
 TEXT = "Text"
 TAGS = "Tags"
+DIMENSIONS = "Dimensions"
 TITLES = "Viewport titles"
-SHEET = (TITLE_BLOCK, GRIDS, MODEL, HATCHING, SCHEDULES, IMAGES, DETAILS, TEXT, TAGS, TITLES)
+SHEET = (TITLE_BLOCK, GRIDS, MODEL, HATCHING, SCHEDULES, IMAGES, DETAILS, DIMENSIONS, TEXT, TAGS, TITLES)
 CATEGORIES = "Model categories"  # the label the categories are listed under
 
 

@@ -6,7 +6,7 @@ from . import colours, layers, state
 from .primitives import PT
 from .text import put_text, scale_text, text_len
 from .linework import draw_links, draw_model, draw_model_3d, draw_section
-from .annotate import draw_datums, draw_details, draw_grids, draw_notes, draw_room_tags, draw_tags
+from .annotate import draw_datums, draw_details, draw_dimensions, draw_grids, draw_notes, draw_room_tags, draw_tags
 from .paper import draw_images, draw_titleblock
 from .tables import draw_schedule
 
@@ -63,6 +63,10 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
         made = state.DETAILS_BY_VIEW  # made once for these curves before the sheets are drawn (pool.write)
         draw_details(page, sheet, state.REGIONS, curves, state.SHEET_ANNOTATIONS,
                      made[1] if made is not None and made[0] is curves else None)
+    if state.DIMENSIONS:
+        with layers.of(page, layers.DIMENSIONS):
+            for v in sheet.viewports + own:
+                draw_dimensions(page, v, state.DIMENSIONS)
     if notes:
         with layers.of(page, layers.TEXT):
             for v in sheet.viewports + own:
