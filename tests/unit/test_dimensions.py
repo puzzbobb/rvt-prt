@@ -1,4 +1,5 @@
 """Dimensions: Revit's feet and inches, which are printed, and where their lines and text go."""
+import math
 from types import SimpleNamespace
 
 import numpy as np
@@ -22,6 +23,13 @@ from rvt_prt.render import annotate, state
 ])
 def test_feet_and_inches(feet, no_zero, tight, text):
     assert units.feet_inches(feet, 1 / 192, no_zero, tight) == text
+
+
+def test_degrees():
+    fmt = ("degrees", "degree", 0.01)
+    assert units.format_number(math.radians(82.5), fmt) == "82.50\u00b0"
+    assert units.format_number(math.radians(82.5), fmt, no_trailing=True) == "82.5\u00b0"
+    assert units.format_number(math.radians(90), fmt, no_trailing=True) == "90\u00b0"
 
 
 def test_a_sketchs_dimensions_are_not_printed():
@@ -70,6 +78,40 @@ def test_ticks_lean_with_the_line_and_arrows_point_out():
     _n, _segs, page = drawn(linear(tick_type=D.ARROW, tick_size=0.01, tick_angle=0.35, tick_filled=True))
     arrows = [g["rect"] for g in page.get_drawings() if g.get("fill")]
     assert sorted((round(1 - r.y1 / 864, 3), round(1 - r.y0 / 864, 3)) for r in arrows) == [(0.5, 0.51), (0.69, 0.7)]
+
+
+def test_a_line_barely_past_upright_still_reads_up():
+    d = linear()
+    d.ends = d.ends[0], (0.001, 2.0, 0.0)
+    lean = [drawn(d)[2]]
+    d.ends = d.ends[::-1]  # drawn downwards
+    lean.append(drawn(d)[2])
+    d.ends = (0.0, 0.0, 0.0), (-0.001, 2.0, 0.0)
+    lean.append(drawn(d)[2])
+    for page in lean:
+        line = page.get_text("dict")["blocks"][0]["lines"][0]
+        assert line["dir"][1] < -0.99 and line["bbox"][2] < 0.5 * 864 + 1
+
+
+def angle(value, origin):
+    """An angular dimension of the x and y axes, 2 ft from their crossing."""
+    f = {"m_witnessRefs": [{"m_gapToElt": 0.03, "m_oldRefSegEnds": [(1.0, 0.0, 0.0), (1.5, 0.0, 0.0)]},
+                           {"m_gapToElt": 0.03, "m_oldRefSegEnds": [(0.0, 1.0, 0.0), (0.0, 3.0, 0.0)]}],
+         "m_refPnts": [(2.0, 0.0, 0.0), (0.0, 2.0, 0.0)], "m_ArrSegInfo": [{"m_lockedValue": value}], "m_origin": origin}
+    arc = {"m_center": (0.0, 0.0, 0.0), "m_xVec": (1.0, 0.0, 0.0), "m_yVec": (0.0, 1.0, 0.0), "m_radius": 2.0}
+    d = D.Dimension(1, 7, D.Style(), ())
+    return d if D._angle(d, f, arc) else None
+
+
+def test_an_angle_is_measured_on_the_side_of_its_origin():
+    near, far = angle(math.pi / 2, (1.0, 1.0, 0.0)), angle(3 * math.pi / 2, (-1.0, -1.0, 0.0))
+    assert np.allclose(near.arc[len(near.arc) // 2][:2], (2 ** 0.5, 2 ** 0.5), atol=0.06)
+    assert np.allclose(far.arc[len(far.arc) // 2][:2], (-(2 ** 0.5), -(2 ** 0.5)), atol=0.06)
+    assert angle(1.0, (1.0, 1.0, 0.0)) is None  # its points are out of date
+    assert [w.crosses for w in near.witnesses] == [False, True]
+    near.texts = [D.Text((2 ** 0.5, 2 ** 0.5, 0.0), (0.0, 0.0), "90")]
+    n, segs, _page = drawn(near)
+    assert n == 1 and [(0.68, 0.5), (0.7, 0.5)] in segs  # the witness line to the element that ends at 1.5 ft
 
 
 def test_a_radius_crosses_its_centre():

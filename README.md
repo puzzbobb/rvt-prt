@@ -73,8 +73,8 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   Object Styles per category and subcategory, and each line style's pen, colour and pattern.
 - **Walls, MEP, stairs**: joined walls' outlines merged and cut faces hatched; ductwork, piping
   and equipment in their system colours; stair runs, landings and railings.
-- **Annotation**: text notes, linear and radial dimensions, tags, room and space tags, grids,
-  levels, elevation markers, section lines, detail lines, filled regions, images, and schedules.
+- **Annotation**: text notes, dimensions, tags, room and space tags, grids, levels,
+  elevation markers, section lines, detail lines, filled regions, images, and schedules.
 - **Linked models**: drawn through the same pipeline and printed halftone.
 - **Revit 2014 to 2027 files**, read by one code path, because a Revit file carries its own
   catalog of record layouts. Older files stop with a message naming their release.
@@ -87,7 +87,7 @@ model.render_to_pdf("sheets.pdf", sheet_numbers=["A101"])
   Architectural sheets in about 18 s), and after one linked model is edited only that model's
   work is redone. [Performance](docs/performance.md) has the numbers.
 
-What it does not draw yet (angular and spot dimensions, legends, shaded views, compound wall
+What it does not draw yet (spot dimensions, legends, shaded views, compound wall
 layers and more) is in [Limitations](docs/limitations.md).
 
 ## How close it is

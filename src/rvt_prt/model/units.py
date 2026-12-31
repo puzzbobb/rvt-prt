@@ -14,12 +14,14 @@ import re
 UNITS = {
     "feet": 1.0, "inches": 12.0, "meters": 0.3048, "centimeters": 30.48, "millimeters": 304.8,
     "amperes": 1.0, "kiloamperes": 1e-3, "milliamperes": 1e3,
+    "degrees": 180 / math.pi,
     "percentage": 100.0, "fixed": 1.0, "general": 1.0,
 }
 FEET_INCHES = "feetFractionalInches"  # 5' - 6 1/2", see feet_inches
 # symbol type -> its text
 SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "ft": "'", "inchDoubleQuote": "\"",
-           "percent": "%"}
+           "percent": "%", "degree": "°"}
+CLOSE = ("'", "\"", "°")  # the symbols set against the number
 
 
 def _name(type_id):
@@ -62,9 +64,10 @@ def project_formats(path):
     return out
 
 
-def format_number(value, fmt):
+def format_number(value, fmt, no_trailing=False):
     """A value in internal units as text in format `fmt` (unit, symbol, accuracy); its plain
-    number where the unit is not known."""
+    number where the unit is not known. `no_trailing` leaves out the decimals' last zeros (82.5
+    to the hundredth, not 82.50: m_bSuppressTrailingZeros)."""
     unit, symbol, accuracy = fmt if fmt else ("", "", 1.0)
     factor = UNITS.get(unit)
     if factor is None:
@@ -73,8 +76,10 @@ def format_number(value, fmt):
     digits = max(0, -int(math.floor(math.log10(accuracy) + 1e-9))) if accuracy and accuracy < 1 else 0
     v = round(v / accuracy) * accuracy if accuracy else v
     text = f"{v:.{digits}f}"
+    if no_trailing and digits:
+        text = text.rstrip("0").rstrip(".")
     sym = SYMBOLS.get(symbol, "")
-    return f"{text} {sym}" if sym and sym not in ("'", "\"") else text + sym
+    return f"{text} {sym}" if sym and sym not in CLOSE else text + sym
 
 
 def feet_inches(value, accuracy, no_zero=False, tight=False):

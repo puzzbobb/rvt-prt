@@ -539,8 +539,11 @@ def draw_regions(page, v, regions, curves):
 DIMENSION_CATEGORY = -2000260  # OST_Dimensions
 # A dimension's text over its offset from the line, x its size: Revit sets the text box, not the
 # baseline, at the offset. Its 7, 10 and 14 pt texts lie 0.27, 0.08 and 0.19 of the size higher
-# (an MEP model's PDF), no rule found for the difference: their mean
+# (an MEP model's PDF), another's 10 pt Verdana 0.18; no rule found for the difference: their mean
 DIMENSION_RISE = 0.18
+# a line leaning less than this either way reads up the page: one 0.01 degrees past upright does in
+# Revit's print of an MEP model (radians; how far past Revit goes on doing so is not known)
+NEARLY_UPRIGHT = 0.01
 DIMENSION_DROP = 0.957  # a line of text below: its baseline from the offset (the 10 pt ones)
 
 
@@ -560,6 +563,8 @@ def draw_dimensions(page, v, dims):
         up = np.array([-along[1], along[0]])
         if d.radial:
             _draw_radius(page, d.style, a, b, along, up)
+        elif d.arc:
+            along = _draw_angle(page, v, d)
         else:
             _draw_linear(page, v, d, a, b, along, up)
         for t in d.texts:
@@ -588,14 +593,7 @@ def _draw_linear(page, v, d, a, b, along, up):
     lines, ticks = [(a - along * over, b + along * over)], []
     for w in d.witnesses:
         at = np.array(to_sheet(v, w.at)) * PT
-        rise = float((np.array(to_sheet(v, w.ref)) * PT - at) @ up)  # the element from the line
-        side = up if rise >= 0 else -up
-        lines.append((at, at - side * s.witness_extension * PT))
-        gap = w.gap * PT
-        if w.fixed:
-            lines.append((at, at + side * gap))
-        elif not w.crosses and abs(rise) > gap:
-            lines.append((at, at + side * (abs(rise) - gap)))
+        lines += _witness_lines(v, s, w, at, up)
         # a string's arrows point outwards at its ends and, between, both ways
         if math.hypot(*(at - a)) > 1e-3:
             ticks.append((at, along))
@@ -603,6 +601,42 @@ def _draw_linear(page, v, d, a, b, along, up):
             ticks.append((at, -along))
     _dimension_lines(page, lines, _dimension_pen(s.line_category))
     _draw_ticks(page, s, ticks, along, up)
+
+
+def _witness_lines(v, s, w, at, up):
+    rise = float((np.array(to_sheet(v, w.ref)) * PT - at) @ up)  # the element from the line
+    side = up if rise >= 0 else -up
+    lines = [(at, at - side * s.witness_extension * PT)]
+    gap = w.gap * PT
+    if w.fixed:
+        lines.append((at, at + side * gap))
+    elif not w.crosses and abs(rise) > gap:
+        lines.append((at, at + side * (abs(rise) - gap)))
+    return lines
+
+
+def _draw_angle(page, v, d):
+    """An angular dimension: its arc, run on along its ends' tangents. Returns the direction of the
+    arc at its middle, which its text lies along."""
+    s = d.style
+    points = [np.array(to_sheet(v, p)) * PT for p in d.arc]
+    centre = np.array(to_sheet(v, d.centre)) * PT
+    lines = list(zip(points[:-1], points[1:]))
+    unit = lambda q: q / (math.hypot(*q) or 1.0)
+    pen = _dimension_pen(s.line_category)
+    for end, inner in ((points[0], points[1]), (points[-1], points[-2])):
+        out = unit(end - centre)
+        way = np.array([-out[1], out[0]])
+        if way @ (end - inner) < 0:
+            way = -way
+        lines.append((end, end + way * s.line_extension * PT))
+        _draw_ticks(page, s, [(end, way)], way, np.array([-way[1], way[0]]))
+    for w in d.witnesses:
+        at = np.array(to_sheet(v, w.at)) * PT
+        lines += _witness_lines(v, s, w, at, unit(at - centre))
+    _dimension_lines(page, lines, pen)
+    middle = unit(np.array(to_sheet(v, d.texts[0].at)) * PT - centre)
+    return np.array([-middle[1], middle[0]])
 
 
 def _draw_radius(page, s, centre, end, along, up):
@@ -639,7 +673,8 @@ def _draw_ticks(page, s, ticks, along, up):
 
 def _draw_dimension_text(page, v, s, t, along):
     """A value centred at its place along the line, over it, reading from the page's bottom or right."""
-    if along[0] < -1e-6 or (abs(along[0]) <= 1e-6 and along[1] < 0):
+    upright = abs(along[0]) < NEARLY_UPRIGHT
+    if along[1] < 0 if upright else along[0] < 0:
         along = -along
     up = np.array([-along[1], along[0]])
     at = np.array(to_sheet(v, t.at)) * PT + (along * t.offset[0] + up * t.offset[1]) * v.scale * PT

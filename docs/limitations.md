@@ -42,12 +42,13 @@ whatever their workset. Worksets hidden in a view are not taken into account.
 
 ### Annotation
 
-- **Dimensions**: linear and radial ones are drawn, with their type's lines, ticks, text and units.
-  Angular, arc length and diameter dimensions, spot elevations, spot coordinates and spot slopes
-  are not. A tick other than a diagonal or an arrow is drawn as a diagonal. Arrows are not flipped
-  outside a short segment, a text moved away gets no leader, and a segment shown as "EQ" prints
-  its length. A dimension of elements the view does not show is still drawn. Its text lies up to
-  0.9 points nearer to or further from its line than Revit's.
+- **Dimensions**: linear, radial and angular ones are drawn, with their type's lines, ticks, text and
+  units. Linear and radial ones are measured against Revit; no reference shows an angular one. Arc
+  length and diameter dimensions, spot elevations, spot coordinates and spot slopes are not drawn. A
+  tick other than a diagonal or an arrow is drawn as a diagonal. Arrows are not flipped outside a
+  short segment, a text moved away gets no leader, and a segment shown as "EQ" prints its length. A
+  dimension of elements the view does not show is still drawn. Its text lies up to 0.9 points nearer
+  to or further from its line than Revit's.
 - **Elements hidden one by one** in a view are left out, but not those of a linked model, nor a
   link hidden whole. A hidden element's tag is drawn unless it is hidden too, and a hidden stair's
   treads can still show.
