@@ -533,7 +533,6 @@ def draw_regions(page, v, regions, curves):
     from shapely.ops import polygonize, unary_union
     if not (regions and v.view_basis and v.view_origin):
         return 0
-    H = page.rect.height
     by_id = curves if isinstance(curves, dict) else {c.element_id: c for c in curves or []}
     n = 0
     for r in regions:
@@ -543,6 +542,8 @@ def draw_regions(page, v, regions, curves):
         area = unary_union(list(polygonize(segs)))
         polys = getattr(area, "geoms", [area])
         if getattr(r, "grids", None):
+            if r.opaque:
+                _fill_polygons(page, polys, (1.0, 1.0, 1.0))
             # the pattern's origin at the view's: a drafting pattern's lengths on paper, a model
             # one's with the view's scale
             anchor = to_sheet(v, (0.0, 0.0, 0.0))
@@ -553,14 +554,21 @@ def draw_regions(page, v, regions, curves):
                 stroke_segments(page, x, y, r.colour, HATCH_PT)
                 n += 1
             continue
-        shape = page.new_shape()
-        for poly in polys:
-            if poly.is_empty:
-                continue
-            shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in poly.exterior.coords])
-            n += 1
-        shape.finish(color=None, fill=r.colour, width=0)
-        shape.commit()
+        n += _fill_polygons(page, polys, r.colour)
+    return n
+
+
+def _fill_polygons(page, polys, colour):
+    """Fills the outer rings of shapely polygons in sheet feet; how many it filled."""
+    H, n = page.rect.height, 0
+    shape = page.new_shape()
+    for poly in polys:
+        if poly.is_empty:
+            continue
+        shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in poly.exterior.coords])
+        n += 1
+    shape.finish(color=None, fill=colour, width=0)
+    shape.commit()
     return n
 
 

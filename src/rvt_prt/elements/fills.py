@@ -10,6 +10,8 @@ and its shadow), from the records' object graphs (channel 102).
 - Pattern: the type's m_fillPatternElemId, a FillPatternElem: one with grids (patterns.py) hatches
   the region in its colour, sized on paper (FillPattern m_fpTarget 0, a drafting pattern) or
   with the view (1, a model pattern); one without (Solid fill) fills it.
+- Background: the type's m_background, 0 opaque (a hatched region hides what is under it), 1
+  transparent (an MEP model's "out of scope" hatching over a CAD floor plan, of the first kind).
 - A curve's line style is its curve's m_GInfo.m_categoryId (a GStyleElem); -2000064 is
   OST_InvisibleLines, which Revit does not print (the shadows' boundaries).
 """
@@ -27,6 +29,7 @@ class Region:
     curve_ids: list
     grids: list | None = None  # its fill pattern's patterns.Grid, None for a solid fill
     model_pattern: bool = False  # the pattern's lengths are model lengths, scaled with the view
+    opaque: bool = False  # its hatching hides what is under it (its type's Background)
 
 
 @functools.cache
@@ -88,5 +91,5 @@ def _read(rf, path):
             colour = colours.get(projection.get(cat), (0.0, 0.0, 0.0))
             pattern = objgraph.ref(types.get(type_id, {}).get("m_fillPatternElemId"))
         out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, by_sketch.get(sketch, []),
-                          grids.get(pattern, (None, None))[1], model.get(pattern, False)))
+                          grids.get(pattern, (None, None))[1], model.get(pattern, False), types.get(type_id, {}).get("m_background") == 0))
     return out
