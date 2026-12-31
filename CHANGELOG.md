@@ -27,6 +27,7 @@ All notable changes are listed here. The format follows
 - Categories a view draws in halftone (Visibility/Graphics) print pale, in their own colour: grids,
   room and space tags, model elements and CAD files. An MEP model's sheets had black grids and
   space tags where Revit's are grey: precision 79.3% to 83.4% over 45 sheets.
+- Grid lines and bubbles print in the model's annotation pens, not always at 0.24 points.
 - A filled region's hatching hides what is under it where its type's background is opaque.
 - Elements hidden one by one in a view (Hide in View > Elements) are no longer drawn: model
   elements, notes, tags, dimensions, detail lines, regions, images, grids, levels, section lines and

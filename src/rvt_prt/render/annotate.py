@@ -121,16 +121,18 @@ def draw_grids(page, viewports, grids):
         centre = sheet(at(t0 - r / v.scale))
         # as a Shape's draw_line, draw_polyline and finish wrote them (pdf.polyline_ops)
         ink = _ink(v, GRIDS)
+        width, head_width = ((pens.annotation_width_pt(state.PEN_PATH, pen) if state.PEN_PATH else None) or 0.24
+                             for pen in (gt.pen, gt.head_pen))
         p, q = sheet(at(t0)), sheet(at(t1))
-        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], ink, 0.24, dashes=gt.dashes)
+        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], ink, width, dashes=gt.dashes)
         if gt.head_curves:
             ops += pdf.polyline_ops(page, [[(centre.x + x * PT, centre.y - y * PT) for x, y, *_z in pts] for pts in gt.head_curves],
-                                    ink, 0.24, fill=(1, 1, 1))
+                                    ink, head_width, fill=(1, 1, 1))
         pdf.stroke_raw(page, ops)
         if not gt.head_curves and r:
             shape = page.new_shape()
             shape.draw_circle(centre, r * PT)
-            shape.finish(color=ink, fill=(1, 1, 1), width=0.24)
+            shape.finish(color=ink, fill=(1, 1, 1), width=head_width)
             shape.commit()
         if gt.size_ft:
             font = (gt.font, False, False)

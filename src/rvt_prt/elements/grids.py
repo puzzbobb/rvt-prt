@@ -51,7 +51,8 @@ class GridType:
     size_ft: float | None = None
     head_curves: list | None = None  # the head family's curves (paper feet about the symbol origin)
     dashes: str | None = None  # PDF dash array (e.g. "[36 9 9 9] 0"), None when solid
-    pen: int = 1  # line weight pen number
+    pen: int = 1  # the line's annotation pen
+    head_pen: int = 1  # the head's: its family's category's (Grid Heads)
 
 
 def _ends(plane):
@@ -170,6 +171,7 @@ def _grid_types(rf, path):
             fam = objgraph.ref(symbols[head].objects[0].fields.get("m_familyId"))
             docs = families.documents(path)
             if fam in docs:
+                t.head_pen = pens.category_pens(str(path)).get(docs[fam].category, {}).get(pens.PROJECTION) or t.pen
                 t.head_curves = [cv.points for cv in docs[fam].curves]
         out[eid] = t
     return out

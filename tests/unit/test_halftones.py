@@ -49,15 +49,18 @@ def test_a_halftone_categorys_lines_are_pale_in_their_own_colour(monkeypatch):
 @pytest.mark.parametrize("halftones, grey", [(frozenset(), 0), (frozenset({annotate.GRIDS}), 0xAA)])
 def test_a_grid_its_bubble_and_its_name_take_the_halftone(monkeypatch, halftones, grey):
     monkeypatch.setattr(state, "PLAN_VIEWS", {9})
+    monkeypatch.setattr(state, "PEN_PATH", "m")
+    monkeypatch.setattr(pens, "annotation_width_pt", lambda path, pen: {1: 0.51, 2: 0.71}[pen])
     monkeypatch.setattr(state, "GRID_TYPES", {})
     put = []
     monkeypatch.setattr(annotate, "put_text", lambda page, at, text, **kw: put.append(kw["color"]))
     grid = grids.Grid(1, "A", (0.0, 5.0), (10.0, 5.0), 3)
-    kind = SimpleNamespace(end_length=0.0, head_half=(0.02, 0.02), head_curves=None, size_ft=0.01, dashes=None, font="Arial")
+    kind = SimpleNamespace(end_length=0.0, head_half=(0.02, 0.02), head_curves=None, size_ft=0.01, dashes=None, font="Arial", pen=1, head_pen=2)
     monkeypatch.setattr(state, "GRID_TYPES", {3: kind})
     v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(0, 0, 10, 10), scale=0.02,
                         offset=(0.1, 0.1), hidden_elements=frozenset(), halftones=halftones)
     page = pdf.new_document().new_page(width=300, height=300)
     assert annotate.draw_grids(page, [v], [grid]) == 1
+    assert {round(d["width"], 2) for d in pdf.page_drawings(page)} == {0.51, 0.71}  # its line, its bubble
     inks = [d["color"] for d in pdf.page_drawings(page)] + put
     assert len(inks) >= 3 and all([round(c * 255) for c in ink] == [grey] * 3 for ink in inks), np.array(inks)
