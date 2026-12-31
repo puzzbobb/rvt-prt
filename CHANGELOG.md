@@ -36,8 +36,10 @@ All notable changes are listed here. The format follows
   MEP model's 0.8 factor tags printed a quarter too wide.
 - Tag leaders reach what they tag, start at the label's edge and end in their type's arrowhead or
   heavy bar; most ended in an arrow on their own label. On Snowdon Towers HVAC's M101 to M104, M201
-  and M203 all 331 heavy ends are where Revit's are. A tag of a linked model's element, whose leader
-  would be a guess, has none.
+  and M203 all 331 heavy ends are where Revit's are. Tags of a linked model's ducts show their size, not the link's
+  Mark, and point at them.
+- Tags of elements a plan does not show (outside its range, or hidden by category, filter, workset or
+  one by one) are not drawn, as Revit leaves them out.
 - Cable tray tags print their size, and duct, pipe and tray sizes are in the project's units (`200 mm`,
   `1 1/2"`), not always decimal inches.
 - Tags labelled by any text parameter of what they tag, or of its type, print: an MEP model's 214

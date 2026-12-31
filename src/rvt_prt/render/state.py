@@ -41,6 +41,7 @@ FILTER_LOOKS = {}  # {view id: [(filters.Filter, filters.Look)] of the filters i
 HIDDEN_FILTERS = {}  # {view id: [filters.Filter] the view hides}
 
 LINK_ITEMS = []  # [(linkgeom.meshes(source), {material: cut pattern grids}, symbols, stair edges)] per source (host, links)
+TAGGED = {}  # {element id: ([linkgeom.Item], [Footprint])} of the model's tagged elements (annotate.tagged_elements)
 GRIDS = []  # grids.read()
 GRID_TYPES = {}  # grids.grid_types()
 PLAN_VIEWS = set()  # DBViewPlan ids: the views that draw grids

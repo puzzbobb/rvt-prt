@@ -16,6 +16,7 @@ leader flag the tag's own m_leader); before 2022 the tag's own fields hold them 
 m_taggedElementId, m_leader, m_elbowOffset, m_endOffset).
 A tag's label names parameters of what it tags (TagNoteData.m_paramDataFormattingArr); _labelled.
 """
+import dataclasses
 import functools
 import re
 from dataclasses import dataclass
@@ -187,6 +188,8 @@ class Tag:
     leader: tuple | None = None  # (elbow, end) model points, when the leader is enabled
     end: LeaderEnd | None = None  # what its leader ends in, its type's
     attached: bool = False  # its leader ends on what it tags (m_endOffset 0): on its centreline,
+    linked: tuple | None = None  # (RvtLinkInstance id, element id in its file) of a linked model's element
+    axis: tuple | None = None  # its (end, end), model feet, where it is a duct, pipe or tray
     outlined: bool = False  # or, a family instance's, at the outline met on the way to its origin
     level: bool = True  # drawn horizontal (TagOrientationCell.m_orientation 0)
     symbol_id: int | None = None  # IndependentTag.m_symbolId: the tag family type
@@ -254,6 +257,9 @@ def _tags(rf, path):
             continue
         tagged = objgraph.ref(item["m_linkInstOrHostId"])
         tag = Tag(eid, objgraph.ref(f.get("m_ownerDBViewId")), head, tagged, symbol_id=objgraph.ref(f.get("m_symbolId")))
+        in_link = objgraph.ref(item.get("m_linkRef"))
+        if tagged is not None and in_link is not None:
+            tag.linked = (tagged, in_link)  # told in tags(), from the link's file
         tag.level = not (orient or f).get("m_orientation") and not (orient or f).get("m_rotationAngle")
         if leader:
             el, en = leader
@@ -262,23 +268,83 @@ def _tags(rf, path):
             tag.attached = not any(abs(x) > 1e-9 for x in en)
         out.append(tag)
     sizes = mep_sizes(path)
-    marks = string_params(rf, path, {t.tagged for t in out if t.tagged is not None and t.tagged not in sizes}, ALL_MODEL_MARK)
-    formats = units.project_formats(str(path))
-    size = lambda v, spec="hvac:ductSize": units.format_number(v, formats.get(f"autodesk.spec.aec.{spec}") or ("inches", "inchDoubleQuote", 0.01), True)
+    marks = string_params(rf, path, {t.tagged for t in out if t.tagged is not None and t.tagged not in sizes and not t.linked}, ALL_MODEL_MARK)
+    size = _sizer(path)
     for t in out:
         t.values = {}
-        if t.tagged in sizes:
-            w, h, rnd = sizes[t.tagged]
-            t.text = f"{size(w)}ø" if rnd else f"{size(w)}x{size(h)}"
-            t.values = {RBS_SIZE: t.text, RBS_DIAMETER: size(w)}
-        elif t.tagged in marks:
-            t.text = marks[t.tagged]
-            t.values = {ALL_MODEL_MARK: t.text}
+        if not t.linked:
+            _named(t, sizes.get(t.tagged), marks.get(t.tagged), size)
     trays = {e: {TRAY_WIDTH: size(w, "electrical:cableTraySize"), TRAY_HEIGHT: size(h or 0.0, "electrical:cableTraySize")}
              for e, (w, h, _round) in mep_sizes(path, ("CableTray",)).items()}
-    _labelled(path, [t for t in out if t.text is None and t.tagged is not None and t.symbol_id is not None], trays)
+    _labelled(path, [t for t in out if t.text is None and t.tagged is not None and not t.linked and t.symbol_id is not None], trays)
     _leaders(path, [t for t in out if t.leader])
     return out
+
+
+def _sizer(path):
+    """size(feet, spec): a size's text in the project's units for it, a duct's by default."""
+    formats = units.project_formats(str(path))
+    return lambda v, spec="hvac:ductSize": units.format_number(v, formats.get(f"autodesk.spec.aec.{spec}") or ("inches", "inchDoubleQuote", 0.01), True)
+
+
+def _named(t, sized, mark, size):
+    """A tag's text and values: a duct's size (mep_sizes' `sized`), another element's Mark."""
+    if sized:
+        w, h, rnd = sized
+        t.text = f"{size(w)}ø" if rnd else f"{size(w)}x{size(h)}"
+        t.values = {RBS_SIZE: t.text, RBS_DIAMETER: size(w)}
+    elif mark is not None:
+        t.text = mark
+        t.values = {ALL_MODEL_MARK: t.text}
+
+
+def tags(rf, path):
+    """The model's tags (_tags); those of linked models' elements told what they tag from the
+    links' files, each read when its own file changes."""
+    out = _disk_tags(rf, path)
+    if not any(t.linked for t in out):
+        return out
+    import hashlib
+
+    from ..core import diskcache
+    from ..geometry import links
+    size, out = _sizer(path), [dataclasses.replace(t) for t in out]
+    for link in links.read(rf, path):
+        mine = [t for t in out if t.linked and t.linked[0] == link.instance_id]
+        if not mine or link.path is None:
+            continue
+        lp, ids = str(link.path), sorted({t.linked[1] for t in mine})
+        key = hashlib.sha1(repr(ids).encode()).hexdigest()[:8]
+        sizes, marks, lines = diskcache.cached(lp, f"tagged_{key}", MODULES, lambda: _tagged(lp, ids))  # noqa: B023
+        place = lambda p: tuple(o + sum(c * a[k] for c, a in zip(p, link.axes)) for k, o in enumerate(link.origin))  # noqa: B023
+        for t in mine:
+            _named(t, sizes.get(t.linked[1]), marks.get(t.linked[1]), size)
+            line = lines.get(t.linked[1])
+            if line is not None:
+                line = tuple(map(place, line))
+                t.axis = line if line[0] != line[1] else None
+            _attach(t, line)
+    for t in out:
+        if t.linked and not t.text:
+            t.leader = None
+    return out
+
+
+def _tagged(path, ids):
+    """({id: mep_sizes' size}, {id: Mark}, {id: _centreline}) of a linked model's elements `ids`."""
+    from ..core import container, objgraph
+    bodies, dec = objgraph.channel_bodies(path, 102), objgraph.decoder(path)
+    sizes = {e: s for e, s in mep_sizes(path).items() if e in ids}
+    marks = string_params(container.RevitFile(path), path, set(ids) - set(sizes), ALL_MODEL_MARK)
+    lines = {e: line for e in ids if e in bodies and (g := dec.graph(bodies[e])) is not None and (line := _centreline(g)) is not None}
+    return sizes, marks, lines
+
+
+def _attach(t, line):
+    """An attached leader's end, on the (end, end) `line` of what it tags; without one no leader."""
+    if t.leader and t.attached:
+        t.leader = (t.leader[0], (*nearest(t.leader[0], *line), t.head[2])) if line is not None else None
+        t.outlined = line is not None and line[0] == line[1]
 
 
 def nearest(p, a, b):
@@ -300,16 +366,12 @@ def _leaders(path, tags):
         if t.symbol_id not in ends:
             ends[t.symbol_id] = _leader_end(dec, bodies, t.symbol_id)
         t.end = ends[t.symbol_id]
-        if not t.attached:
+        if not t.attached or t.linked:
             continue
         if t.tagged not in curves:
             g = dec.graph(bodies[t.tagged]) if t.tagged in bodies else None
             curves[t.tagged] = _centreline(g) if g is not None else None
-        line = curves[t.tagged]
-        if line is None:
-            t.leader = None  # an element of a linked model, say: where it lies is not read
-        else:
-            t.leader, t.outlined = (t.leader[0], (*nearest(t.leader[0], *line), t.head[2])), line[0] == line[1]
+        _attach(t, curves[t.tagged])
 
 
 def _centreline(g):
@@ -364,7 +426,7 @@ def _labelled(path, tags, sizes):
             t.category = families.element_id(recs.fields(objgraph.ref(recs.fields(t.symbol_id).get("m_familyId"))).get("m_categoryId"))
 
 
-tags = _disk("tags", _tags)
+_disk_tags = _disk("tags", _tags)
 
 
 @dataclass

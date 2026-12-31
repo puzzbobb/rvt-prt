@@ -8,7 +8,7 @@ import sys
 
 from .. import pdf
 from . import layers, state
-from .annotate import tag_axes
+from .annotate import tag_axes, tagged_elements
 from .primitives import PT
 from .sheet import draw_sheet
 
@@ -379,6 +379,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     state.PLAN_VIEWS.clear()
     state.PLAN_VIEWS.update(plan_views or ())
     axes = tag_axes(footprints)
+    state.TAGGED.clear()
+    state.TAGGED.update(tagged_elements(tags, footprints, state.LINK_ITEMS))
     state.TAG_SYMBOLS.clear()
     state.TAG_SYMBOLS.update(tag_symbols or {})
 

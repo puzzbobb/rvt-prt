@@ -479,10 +479,11 @@ def draw_family_texts(page, head, angle, symbol, values):
 
 def _upright(v, t, axes):
     """Whether a tag reads bottom-to-top: along a duct that runs up the sheet more than across it."""
-    if t.tagged not in axes:
+    line = t.axis or axes.get(t.tagged)
+    if line is None:
         return False
     (bx, by, _bz) = v.view_basis
-    (x0, y0), (x1, y1) = axes[t.tagged].coords[:2] if hasattr(axes[t.tagged], "coords") else axes[t.tagged]
+    (x0, y0), (x1, y1) = (p[:2] for p in getattr(line, "coords", line)[:2])
     return abs((x1 - x0) * by[0] + (y1 - y0) * by[1]) > abs((x1 - x0) * bx[0] + (y1 - y0) * bx[1])
 
 
@@ -513,6 +514,33 @@ def _text_box(t, lines):
     x = t.origin[0] * PT + {"left": 0, "centre": -w / 2, "right": -w}[t.align or anchor]
     y = -t.origin[1] * PT + (-h / 2 if t.flags & 0x400 else -h if t.flags & 0x800 else 0)
     return x, y, x + w, y + h
+
+
+def tagged_elements(tags, footprints, link_items):
+    """{element id: ([its linkgeom Items], [its Footprints])} of the model's own tagged elements."""
+    wanted, out = {t.tagged for t in tags or () if not t.linked}, {}
+    for k, group in enumerate((link_items[0][0] if link_items and link_items[0] else (), footprints or ())):
+        for it in group:
+            tag = it.element_id if k else it.tag
+            if tag in wanted:
+                out.setdefault(tag, ([], []))[k].append(it)
+    return out
+
+
+def _shows_tagged(v, t):
+    """Whether a plan shows what the tag `t` tags, without which Revit does not draw the tag:
+    of Snowdon's plans all 529 tags of ducts in the view's range print, and none of the 5 of ducts
+    above it. An element whose place is not known (a linked model's) is taken to show."""
+    found = state.TAGGED.get(t.tagged)
+    if t.linked or not found or not v.view_range:
+        return True
+    from .linework import in_view
+    hidden, filters = state.HIDDEN.get(v.view_id, ()), state.HIDDEN_FILTERS.get(v.view_id, ())
+    items = [i for i in in_view(found[0], v) if i.category not in hidden and not any(f.matches(i.category, i.classification, i.values) for f in filters)]
+    heights = [(i.verts[:, 2].min(), i.verts[:, 2].max()) for i in items] + [(f.zmin, f.zmax) for f in in_view(found[1], v, phase=False)]
+    bottom, _column, *planes = v.view_range
+    lo, hi = min(bottom, *planes), max(bottom, *planes)
+    return any(z1 >= lo - 0.05 and z0 <= hi for z0, z1 in heights)
 
 
 def _host_box(tag):
@@ -589,6 +617,8 @@ def draw_tags(page, v, tags, axes):
         if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not (t.text or t.graphics) or not in_crop(v, t.head):
             continue
         if t.graphics and t.category in state.HIDDEN.get(v.view_id, ()):
+            continue
+        if not _shows_tagged(v, t):
             continue
         x, y = to_sheet(v, t.head)
         if t.leader:
