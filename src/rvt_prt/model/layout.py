@@ -32,7 +32,7 @@ class Placed:
     depth: tuple | None = None  # (near, far) feet along the looking direction (sections, elevations)
     title: str = ""  # its view's Title on Sheet (m_viewDescription), else its name
     params: dict = field(default_factory=dict)  # its view's project and shared parameters (views.View.params)
-    drafting: bool = False  # a drafting view: no model, grids or levels in it (views.View.kind)
+    drafting: bool = False  # a drafting view or a legend: no model, grids or levels in it (views.View.kind)
     draw_order: dict = field(default_factory=dict)  # its detail elements' order: views.draw_order
     hidden_elements: frozenset = frozenset()  # Hide in View, Elements: views.hidden_elements
 
@@ -97,6 +97,8 @@ def sheets(rf, path):
 def _sheets(rf, path):
     all_views = views.read(rf, path)
     by_viewport = {vid: v for v in all_views if not v.sheet for vid in v.sheet_viewport_ids}
+    # a legend, placed on any number of sheets, names none of its viewports: found by its own id
+    by_id = {v.element_id: v for v in all_views if v.kind == "DBViewLegend"}
     vps = viewports.read(rf, path)
     out = {}
     for sv in all_views:
@@ -111,14 +113,14 @@ def _sheets(rf, path):
                 x0, y0, x1, y1 = vp.crop
                 ox, oy = vp.offset[0], vp.offset[1]
                 frame = (ox + x0 * vp.scale, oy + y0 * vp.scale, ox + x1 * vp.scale, oy + y1 * vp.scale)
-            view = by_viewport.get(vp.element_id)
+            view = by_viewport.get(vp.element_id) or by_id.get(vp.view_id)
             placed.append(Placed(vp.detail, view.name if view else f"view {vp.view_id}", vp.scale, frame,
                                  vp.label_origin[:2], vp.label_length, vp.offset[:2], vp.crop,
                                  vp.view_origin, vp.view_basis, vp.view_id, view.view_range if view else None,
                                  view.camera if view else None, vp.show_title, view.template_id if view else None, vp.reflected,
                                  title_family=vp.title_family, title_line=vp.title_line, depth=vp.depth,
                                  title=(view.description or view.name) if view else "", params=view.params if view else {},
-                                 drafting=view is not None and view.kind == "DBViewAnonDrafting"))
+                                 drafting=view is not None and view.kind in ("DBViewAnonDrafting", "DBViewLegend")))
         out[sv.sheet["number"]] = Sheet(sv.sheet["number"], sv.name, sv.sheet, None, sorted(placed, key=lambda p: p.detail),
                                          sv.element_id, sv.drawing_id, sv.scheduled, sv.params,
                                          revisions=tuple(sv.revisions))

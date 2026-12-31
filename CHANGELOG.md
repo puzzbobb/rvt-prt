@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows
 - Elements hidden one by one in a view (Hide in View > Elements) are no longer drawn: model
   elements, notes, tags, dimensions, detail lines, regions, images, grids, levels, section lines and
   elevation markers.
+- A legend's viewport title shows the legend's name, not "view" and a number.
 
 ### Changed
 
