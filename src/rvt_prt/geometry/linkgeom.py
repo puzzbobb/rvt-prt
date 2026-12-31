@@ -30,10 +30,10 @@ CACHE = paths.CACHE / "links"
 BACKEND = "native"
 # what the .npz holds, recorded in it: 5, the system elements only (family instances: _family_items),
 # those demolished before the project's last phase included (_earlier_phases), model text as its
-# letters (_model_text), no site element whose body is only its record's box (_native_items); a
-# cache of an earlier format (4: those boxes too; 3: model text as rvt-rs's box; 2: the last phase's only;
+# letters (_model_text), no site element whose body is only its record's box (_native_items); 6,
+# which of the others are only boxes too; a cache of an earlier format (5: without that; 4: those boxes too; 3: model text as rvt-rs's box; 2: the last phase's only;
 # 1: rvt-rs's family boxes too) is stale
-FORMAT = 5
+FORMAT = 6
 SHARP = np.cos(np.radians(30))
 # classes left out of plans: none by default (what a view hides is its visibility settings);
 # LINK_SKIP in the environment adds some, for experiments
@@ -65,9 +65,10 @@ CATEGORY_IFC = {
 # (4x4, feet, before the link transform), family name (IFC ObjectType "Family:Type"), its Revit
 # element id and the line colour of its MEP system type (systems.py; None when it has none)
 # and its phases (created, demolished index in the model's phase order: phases.source_phases)
-# and design option and workset (the host's; None in none: options.source_options, worksets.source_worksets)
-Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset",
-                  defaults=(None, None, None, None, None))
+# and design option and workset (the host's; None in none: options.source_options, worksets.source_worksets),
+# and whether its mesh is only its bounding box (_native_items, IN_PLACE): a wall's hides nothing
+Item = namedtuple("Item", "cls verts faces materials category matrix family tag rgb classification phase option workset boxed",
+                  defaults=(None, None, None, None, None, False))
 SKIP = {"IfcSpace", "IfcOpeningElement", "IfcAnnotation", "IfcGrid", "IfcSite", "IfcBuildingStorey"}
 
 
@@ -127,7 +128,8 @@ def _save(npz, out):
              index=np.array(index, dtype=np.int64).reshape(-1, 4), materials=np.array([i.materials for i in out]),
              categories=np.array([i.category for i in out], dtype=np.int64),
              matrices=np.array([i.matrix.reshape(16) for i in out]).reshape(-1, 16), families=np.array([i.family for i in out]),
-             tags=np.array([i.tag for i in out], dtype=np.int64), backend=np.array(BACKEND),
+             tags=np.array([i.tag for i in out], dtype=np.int64),
+             boxed=np.array([i.boxed for i in out], dtype=bool), backend=np.array(BACKEND),
              format=np.array(FORMAT))
 
 
@@ -153,9 +155,9 @@ def _load(npz, src):
         if "format" not in z.files or int(z["format"]) != FORMAT:
             return None
         classes, index, verts, faces = z["classes"], z["index"], z["verts"], z["faces"]
-        mats, cats, mtx, fams, tags = z["materials"], z["categories"], z["matrices"], z["families"], z["tags"]
-        out = [Item(str(cls), verts[v0:v1], faces[f0:f1], str(m), int(c), x.reshape(4, 4), str(fn), int(t))
-               for cls, (v0, v1, f0, f1), m, c, x, fn, t in zip(classes, index, mats, cats, mtx, fams, tags)]
+        mats, cats, mtx, fams, tags, boxed = (z[k] for k in ("materials", "categories", "matrices", "families", "tags", "boxed"))
+        out = [Item(str(cls), verts[v0:v1], faces[f0:f1], str(m), int(c), x.reshape(4, 4), str(fn), int(t), boxed=bool(b))
+               for cls, (v0, v1, f0, f1), m, c, x, fn, t, b in zip(classes, index, mats, cats, mtx, fams, tags, boxed)]
     return out
 
 
@@ -424,7 +426,7 @@ def _native_items(src, category):
     faces = np.frombuffer(d["faces"], "<i4").reshape(-1, 3)
     index = np.frombuffer(d["index"], "<i8").reshape(-1, 4)
     mtx = np.frombuffer(d["matrices"], "<f8").reshape(-1, 4, 4)
-    return [Item(cls, verts[v0:v1], faces[f0:f1], mat, category.get(tag, 0), m, fam, tag)
+    return [Item(cls, verts[v0:v1], faces[f0:f1], mat, category.get(tag, 0), m, fam, tag, boxed=bool(boxed))
             for cls, tag, boxed, fam, mat, m, (v0, v1, f0, f1)
             in zip(d["classes"], d["tags"], d["boxed"], d["families"], d["materials"], mtx, index)
             if cls not in SKIP and not (boxed and cls == "IfcGeographicElement") and f1 > f0]
@@ -491,6 +493,12 @@ BOX_FACES = np.array([[0, 2, 3], [0, 3, 1], [4, 5, 7], [4, 7, 6], [0, 1, 5], [0,
                       [2, 6, 7], [2, 7, 3], [0, 4, 6], [0, 6, 2], [1, 3, 7], [1, 7, 5]], np.int32)
 
 
+# categories of system elements: a family instance of one is modelled in place, a parapet cap around
+# a roof (Snowdon's 1996153) in a box of 919 ft2 that hid the steps and the canopy inside it. Other
+# instances' boxes (panels, mullions, columns) are close to their outlines
+IN_PLACE = {-2000011, -2000032, -2000035}
+
+
 def _compute_family_items(src):
     """[Item] of the link file's placed family instances, each Revit's own box of it (gelements:
     its saved graphics' m_bBox, the box rvt-rs gives them) as 12 triangles, its IFC class from its
@@ -519,7 +527,7 @@ def _compute_family_items(src):
             continue  # a member of a group type, not placed
         corners = np.array([[(hi if k & bit else lo)[axis] for axis, bit in enumerate((1, 2, 4))] for k in range(8)])
         out.append(Item(CATEGORY_IFC.get(h.category, "IfcBuildingElementProxy"), corners, BOX_FACES, "",
-                        h.category, m, names.get(eid, ""), eid))
+                        h.category, m, names.get(eid, ""), eid, boxed=h.category in IN_PLACE))
     for eid, (h, m) in gelements.rails(str(src)).items():  # a railing's rails: no family instances, drawn alike
         lo, hi = np.array(h.lo), np.array(h.hi)
         corners = np.array([[(hi if k & bit else lo)[axis] for axis, bit in enumerate((1, 2, 4))] for k in range(8)])
@@ -831,6 +839,25 @@ CEILING_PLAN_OCCLUDERS = {-2000032, -2000035}
 # duct fittings 122 / 134, air terminals 24 / 24; but its pipe fittings 0 of 65 (not in the set)
 MEP_ABOVE_CUT = {-2008000, -2008010, -2008013, -2001140}
 
+# what also hides, in a ceiling plan, the building's own elements behind it (not SHOWS_THROUGH's),
+# whichever linked model each is in: walls, roofs, curtain panels and mullions above the cut.
+# Revit's DXF of Snowdon HVAC's M200-M206 has not most of the Structural link's beams and joists we
+# drew behind them: 1,387 in unmatched before, 260 after, with about 140 in it draws lost, most behind the
+# Facades link's sloped roofs, which rvt-rs gives as flat slabs. Not floors across models: 118 in
+# of beams and 96 of ceilings Revit draws went
+CEILING_PLAN_HIDERS = {-2000011, -2000035, -2000170, -2000171}
+
+# what these leave showing: MEP elements, fixtures and lights, which Revit's plans of a mechanical
+# model draw through the building (hidden behind walls and floors too, M202 and M204 lost 580 in
+# of pipes and 70 of ducts), and ceilings
+SHOWS_THROUGH = {
+    -2000038, -2001040, -2001060, -2001120, -2001140, -2001160, -2001350, -2008000, -2008010, -2008013, -2008016,
+    -2008020, -2008044, -2008049, -2008050, -2008055, -2008081, -2008083, -2008085, -2008087, -2008099, -2008126,
+    -2008128, -2008130, -2008132, -2008234,
+}
+
+BEYOND_TOL = 1e-3  # feet: an element from this far below a ceiling plan's top is beyond it (plan_lines)
+
 # a railing's top rails and handrails (gelements.rails). Not drawn in ceiling plans: Revit's DXF of
 # Snowdon's M202 and M203 holds none (M202: 25 in its range), M201 14 blocks of its 30, and drawn
 # there they cost precision (M201 -0.4, M202 -0.3 ink); to review with another test oracle
@@ -838,20 +865,63 @@ RAILS = {-2000946, -2000947}
 RAIL_FAMILIES = {-2000946: "Top Rail Type", -2000947: "Handrail Type"}  # their system families, as Revit names them
 
 
-def ceiling_plan_occluders(items, cut, top, hidden=frozenset(), filters=()):
-    """[triangles (k, 3, 3)] of the floors and roofs of `items` wholly above a ceiling plan's cut
-    and starting below its `top`, those the view shows: what hides lines behind it."""
+def ceiling_plan_occluders(items, cut, top, hidden=frozenset(), filters=(), categories=CEILING_PLAN_OCCLUDERS, crossing=False):
+    """[triangles (k, 3, 3)] of the floors and roofs (`categories`) of `items` wholly above a
+    ceiling plan's cut (or, `crossing`, reaching above it) and starting below its `top`, those the
+    view shows: what hides lines behind it."""
     out = []
     for it in items:
         cat = it.category or IFC_CATEGORY.get(it.cls, 0)
-        if cat not in CEILING_PLAN_OCCLUDERS or it.cls in PLAN_SKIP or cat in hidden or not len(it.faces):
+        if cat not in categories or it.cls in PLAN_SKIP or cat in hidden or not len(it.faces):
             continue
         if filters and any(f.matches(cat, it.classification) for f in filters):
             continue
         z = it.verts[:, 2]
-        if z.min() >= cut - 1e-6 and z.min() < top - 1e-6:
+        if (z.min() >= cut - 1e-6 or crossing and z.max() > cut + 1e-6) and z.min() < top - 1e-6:
             out.append(it.verts[np.asarray(it.faces).reshape(-1, 3)])
     return out
+
+
+def _above(t, z):
+    """The triangles `t` (k, 3, 3) above the plane `z`, those crossing it clipped to it."""
+    up = t[:, :, 2] >= z
+    n = up.sum(axis=1)
+    out = [t[n == 3]]
+    for one in (1, 2):  # one corner above: a triangle left; two: a quadrilateral, two triangles
+        c, u = t[n == one], up[n == one]
+        if not len(c):
+            continue
+        k = np.argmax(u if one == 1 else ~u, axis=1)  # the corner alone on its side
+        r = np.arange(len(c))
+        a, b, d = c[r, k], c[r, (k + 1) % 3], c[r, (k + 2) % 3]
+        ab = a + ((z - a[:, 2]) / (b[:, 2] - a[:, 2]))[:, None] * (b - a)
+        ad = a + ((z - a[:, 2]) / (d[:, 2] - a[:, 2]))[:, None] * (d - a)
+        ab[:, 2] = ad[:, 2] = z
+        out += [np.stack([a, ab, ad], axis=1)] if one == 1 else [np.stack([ab, b, d], axis=1), np.stack([ab, d, ad], axis=1)]
+    return np.concatenate(out)
+
+
+def ceiling_plan_hiders(items, cut, top, hidden=frozenset(), filters=(), symbols=None, right=(1.0, 0.0, 0.0), detail=None):
+    """[triangles (k, 3, 3)] of the CEILING_PLAN_HIDERS among `items` above a ceiling plan's cut
+    and starting below its `top`, those the view shows; of one the plane cuts, its part above it
+    (the Facades link's sloped roof over Snowdon's M205, 48.3 to 53.3 ft about its cut at 51.5,
+    which hides 200 in of joists). A family instance (a panel, a mullion, a
+    wall modelled in place) hides with the solids of its saved graphics (`symbols`), as it is
+    drawn, not with its box: the bandstand's parapet cap, a wall around its roof, has a box of
+    919 ft2. An IfcBuildingElementProxy of these categories (a wall sweep) and a system wall known
+    only by its record's box hide nothing."""
+    saved = getattr(symbols, "saved", None)
+    plain, out = [], []
+    for it in items:
+        if it.cls == "IfcBuildingElementProxy":
+            continue
+        if saved is None or it.tag not in saved.instances:
+            if not it.boxed or it.cls != "IfcWall":
+                plain.append(it)
+        elif ceiling_plan_occluders([it], cut, top, hidden, filters, CEILING_PLAN_HIDERS, crossing=True):
+            out += saved.solids(it.tag, symbols.place, right, detail)
+    out += ceiling_plan_occluders(plain, cut, top, hidden, filters, CEILING_PLAN_HIDERS, crossing=True)
+    return [t for t in (_above(t, cut) for t in out) if len(t)]
 
 
 def _ceiling_plan_visible(looked_at, occluders, cut):
@@ -889,7 +959,7 @@ def _ceiling_plan_visible(looked_at, occluders, cut):
 
 
 def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, stair_edges=(), filters=(), view_top=None,
-               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None):
+               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None, hiders=()):
     """(cut segments, projected segments, cut regions [(materials, polygon)], {rgb: segments} of the
     elements a system colours) in model XY feet for
     a view range, leaving out the categories the view hides. With `top` set (a ceiling plan, looking
@@ -902,7 +972,11 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     (owner, 4x4 placement, [family-coordinate (N, 4) curves], "cut" or "proj"), one per instance.
     `detail` is the view's detail level (saved graphics' detail conditions; None keeps every branch).
     A ceiling plan's lines behind the floors and roofs of `items` (or `occluder_items`) above its
-    cut are hidden."""
+    cut are hidden, and those of the building's own elements (not SHOWS_THROUGH's) behind `hiders`
+    (ceiling_plan_hiders of every model drawn). What lies beyond the plan's own top (`view_top`),
+    down to its view depth, is not: Revit draws it whole (Snowdon's M201: the fixtures of the
+    storey above, in its <Beyond> style, seen through their floor; M200: the chairs and tables whose feet are
+    0.00003 ft under its top)."""
     import os
     skip = PLAN_SKIP | set(filter(None, os.environ.get("LINK_SKIP", "").split(",")))  # env: experiments
     saved = getattr(symbols, "saved", None)
@@ -912,7 +986,7 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     coloured = {}  # rgb -> segments: elements whose MEP system type sets a colour
     # a ceiling plan: [(list, owner, style, 3D segments)] seen above the cut, added once the
     # floors' and roofs' triangles above it (occluders) have hidden what lies behind them
-    looked_at = []
+    looked_at = []  # each with its category
     # whether a view filter hides an element, by (category, system classification): all a filter
     # reads here, so worked out once a pair, not once an element (369,000 tests over Snowdon HVAC's
     # plans of its six links, of a few dozen pairs)
@@ -939,6 +1013,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
             continue
         if top is None and _cls in ("IfcWall", "IfcWallStandardCase") and zhi <= bottom + 1e-3:
             continue  # a wall wholly below the view range, its top on the bottom plane (Snowdon's foundation walls up to L1 - Block 35's -5.92 ft)
+        # looking up, what the floors, walls and roofs above the cut may hide
+        may_hide = top is not None and (view_top is None or zlo < view_top - BEYOND_TOL)
         if _cls == "ModelCurve":
             if cat in NOT_IN_PLANS:
                 continue
@@ -971,8 +1047,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
                 else:
                     for world, _local, c, style in groups:
                         into = coloured.setdefault(it.rgb, segs_list()) if it.rgb else cuts if c else proj
-                        if top is not None and not c:
-                            looked_at.append((into, _Owned.owner, style, world))
+                        if may_hide and not c:
+                            looked_at.append((into, _Owned.owner, style, world, cat or IFC_CATEGORY.get(_cls, 0)))
                             continue
                         _Owned.style = style
                         into.extend(world[:, :, :2])
@@ -999,8 +1075,8 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
                     hosts = [(h.verts.min(axis=0), h.verts.max(axis=0), h.verts, h.faces) for h in items
                              if h.category != REBAR and h.cls not in ("ModelCurve", "IfcReinforcingBar") and len(h.faces)]
                 edges = _unobscured(edges, hosts)
-            if top is not None:
-                looked_at.append((into, _Owned.owner, None, edges))
+            if may_hide:
+                looked_at.append((into, _Owned.owner, None, edges, cat or IFC_CATEGORY.get(_cls, 0)))
                 continue
             for p, q in edges:
                 if np.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4:
@@ -1011,8 +1087,11 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     if looked_at:
         # occluders from `occluder_items` where given: the whole model's, so that lines are split at
         # the same edges whatever the walk was limited to (render.linework.in_crop)
-        _ceiling_plan_visible(looked_at, ceiling_plan_occluders(items if occluder_items is None else occluder_items,
-                                                                cut, top, hidden, filters), cut)
+        above = ceiling_plan_occluders(items if occluder_items is None else occluder_items, cut, top, hidden, filters)
+        hiders = list(hiders)
+        through = [not hiders or cat in SHOWS_THROUGH for _into, _owner, _style, _segs, cat in looked_at]
+        _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if t], above, cut)
+        _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if not t], above + hiders, cut)
     dashed = segs_list()
     if top is None and stair_edges:
         if isinstance(stair_edges, tuple) and len(stair_edges) == 2:

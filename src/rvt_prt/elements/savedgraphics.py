@@ -972,6 +972,23 @@ class Saved:
                 out.append((c[0], c[1], drawn[at[o0]:at[o1]].copy(), c[3]))
         return out
 
+    def solids(self, tag, place, right=(1.0, 0.0, 0.0), detail=None):
+        """[triangles (k, 3, 3)] in the model of the solids a family instance shows in a ceiling
+        plan (looking up), as plan() selects them."""
+        sym, m = self.instances[tag]
+        M = place @ m
+        R, T = M[:3, :3], M[:3, 3]
+        Ri = np.linalg.inv(R)
+        vdir, vright = Ri @ np.array([0.0, 0.0, -1.0]), Ri @ np.asarray(right, dtype=float)
+        vdir /= np.linalg.norm(vdir)
+        vright /= np.linalg.norm(vright)
+        out = []
+        for _conds, kind, _local, i in self._selected(sym, vdir, vright, detail, None, False) if sym in self.prims else ():
+            mesh = self.meshes.get((sym, i)) if kind == "solid" else None
+            if mesh is not None and len(mesh[1]):
+                out.append((mesh[0].astype(np.float64) @ R.T + T)[np.asarray(mesh[1]).reshape(-1, 3)])
+        return out
+
     def plan(self, tag, place, cut, bottom, top=None, overhead_top=None, right=(1.0, 0.0, 0.0), detail=None,
              cut_only_through=False):
         """(placement 4x4 in the model, [(world segments (k, 2, 3), local segments (k, 2, 3), is_cut,

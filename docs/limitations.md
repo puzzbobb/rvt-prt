@@ -61,7 +61,9 @@ whatever their workset. Worksets hidden in a view are not taken into account.
   reason roof plans score lowest.
 - **Hidden lines in plans**: a plan hides nothing behind floors or other elements below the cut.
   A chair under a table, or a wall under a slab, is drawn where Revit hides it. Ceiling plans do
-  hide what is above the floors and roofs over the cut.
+  hide what is above the floors and roofs over the cut, and the building's elements above the
+  walls and curtain walls there. A sloped roof rvt-rs gives as a flat slab hides too much: some
+  beams Revit draws are missing (Snowdon's M205).
 - **Handrails and top rails above the cut plane** are left out. Revit draws some of them.
   Railing balusters are drawn as separate symbols.
 - **Solid-fill cut patterns** are left empty. Hatched cut patterns are drawn.

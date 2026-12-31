@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Ceiling plans hide beams, joists, floors and walls behind the walls, roofs, curtain panels and
+  mullions above the cut, whichever linked model each is in. MEP elements, fixtures, lights and
+  ceilings still show through, as in Revit's prints.
+- Ceiling plans draw what lies between the view range's top and its view depth without hiding it
+  behind the floor (the fixtures of the storey above).
 - A revision table's rows are as far apart as Revit's: they follow the text type's size, not the
   size printed.
 
