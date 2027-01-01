@@ -52,6 +52,7 @@ All notable changes are listed here. The format follows
   mean ink precision goes from 93.9% to 95.5%.
 - A symbol's filled and masking regions are stacked in the order its family sets: a schematic's flow
   arrows print solid, not hidden by their own mask.
+- A title block label in Verdana up to 0.6 points over its box stays on one line ("Scale (@ A0):").
 - Upright ducts carry their system type's rise/drop symbol: a cross, a diagonal, or the half-filled
   box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
   ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that

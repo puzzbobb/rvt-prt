@@ -153,7 +153,7 @@ NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 1.101}
 NOTE_SLACK = 1.4  # points a line may run over its note's box and print whole, at any size: Revit prints
 # whole lines up to 1.3 pt over (two of 25 pt on Snowdon's M000; five bold ones of 10 pt in an MEP model,
 # 0.9 to 1.2) and wraps those 2.4 over at 10 pt and 3.1 at 117
-BREAK_SLACK = 0.055  # ... and one broken from a longer paragraph, x the text's size, NOTE_SLACK at most: at
+BREAK_SLACK = 0.055  # points a line broken from a longer paragraph may run over its box, x its size, NOTE_SLACK at most: at
 # 1.4 pt a word more stayed on a line of 22 of the MEP model's sheets than Revit prints there
 
 

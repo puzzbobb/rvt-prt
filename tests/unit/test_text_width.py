@@ -95,3 +95,12 @@ def test_a_mirrored_symbols_text_reads_as_ever_in_its_mirrored_place(monkeypatch
 def test_a_symbols_note_wraps_at_its_box(monkeypatch):
     assert [t for t, *_r in _symbol_words(monkeypatch, 1, 1, width_ft=90 / 864)] == ["CORE", "ROOM"]
     assert [t for t, *_r in _symbol_words(monkeypatch, 1, 1, width_ft=200 / 864)] == ["CORE ROOM"]
+
+
+@pytest.mark.parametrize("family, over, lines", [("Verdana", 0.57, 1), ("Verdana", 0.8, 2), ("Arial Narrow", 0.38, 1), ("Arial Narrow", 0.54, 2)])
+def test_how_far_a_title_blocks_line_may_run_over_its_box(family, over, lines):
+    from rvt_prt.render import text
+    page = pdf.new_document().new_page(width=400, height=400)
+    font = text.tb_font(False, False, family)
+    text.draw_text_block(page, (0.1, 0.3), (text.true_len("Sheet Number", font, 10.0) - over) / 864, 0x240, [("Sheet Number", False, False)], 10.0, family)
+    assert len({round(w[1]) for w in page.get_text("words")}) == lines

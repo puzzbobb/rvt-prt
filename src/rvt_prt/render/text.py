@@ -131,6 +131,9 @@ def _joined(words):
 NOTE_PITCH = {"arial": 1.137, "arial narrow": 1.181, "trebuchet ms": 1.265, "verdana": 1.219}
 
 
+# points a title block's line may run over its box: in two MEP models' Revit prints Arial Narrow's 0.38 over
+# are whole and those 0.52 over wrap ("Sheet Number"), Verdana's 0.57 over is whole ("Scale (@ A0):")
+TB_SLACK = {"verdana": 0.6}
 TB_PITCH = 1.267  # Snowdon title block: 12.5 pt Trebuchet lines 0.22 in apart
 # ... x the text type's own size (Font.m_size), where known: the printed size is rounded to the
 # half point and the pitch is not (Snowdon's M001, 9 pt type printed 12.5: 15.84 pt apart, 1.760;
@@ -215,6 +218,7 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
+    slack = TB_SLACK.get(family.lower(), 0.5)
     wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text, underlined)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
@@ -232,10 +236,10 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             text = text.replace("\t", " ")
             runs = [(t.replace("\t", " "), b, i) for t, b, i in runs] if runs else None
         if runs and text and width > 0:  # words of mixed style, wrapped across their runs
-            for k, part in enumerate(wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + 0.5, size, wf, lead)):
+            for k, part in enumerate(wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + slack, size, wf, lead)):
                 wrapped.append(("".join(t for t, _f in part), bold, italic, part, pre if k == 0 else [], lead if k == 0 else 0.0, under))
             continue
-        parts = wrap(text, width + 0.5, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 else [text]
+        parts = wrap(text, width + slack, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 else [text]
         for k, part in enumerate(parts):
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
                             pre if k == 0 else [], lead if k == 0 else 0.0, under))
