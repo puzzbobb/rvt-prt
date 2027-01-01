@@ -132,11 +132,17 @@ def _fills(page, v, fills):
 
 def _text(page, v, t, at, base, colour):
     """A text's lines, each as wide as Revit's where the font is not at hand (m_width), hung from
-    its point by its alignment."""
-    x0, y0, x1, y1 = v.crop
+    its point by its alignment. The crop cuts it as it cuts lines, and a letter wholly outside is
+    left out: of an MEP model's survey levels across a plan's edge, "27.24" prints as its "4" and
+    "20.86" without its CL, whichever side their points lie (sixty in Revit's print)."""
     k = v.scale * PT
-    if not (x0 <= at[0] <= x1 and y0 <= at[1] <= y1) or t.height * k < MIN_TEXT_PT:
+    if t.height * k < MIN_TEXT_PT:
         return 0
+    x0, y0, x1, y1 = v.crop
+    reach = max(t.width, t.height) + t.total  # no letter lies farther from the point
+    if not (x0 - reach <= at[0] <= x1 + reach and y0 - reach <= at[1] <= y1 + reach):
+        return 0
+    inside = x0 + reach <= at[0] <= x1 - reach and y0 + reach <= at[1] <= y1 - reach
     font = fonts.font_object(t.font)
     size = t.height * k / (font.ascender - font.descender)
     # the baseline, down a line: Simplex's stored descent (4 / 22) is not where Revit sets it
@@ -149,13 +155,35 @@ def _text(page, v, t, at, base, colour):
     x, y = (v.offset[0] + v.scale * at[0]) * PT, page.rect.height - (v.offset[1] + v.scale * at[1]) * PT
     c, s = base[0], -base[1]  # on the page, y down
     turn = pdf.Matrix(squeeze, 0, 0, 1, 0, 0) * pdf.Matrix(math.degrees(math.atan2(base[1], base[0])))
+    on_sheet = [(v.offset[n % 2] + v.scale * e) * PT for n, e in enumerate(v.crop)]  # y up
+    cut, drawn = False, 0
+    if not inside:
+        import shapely
+        crop = shapely.box(on_sheet[0], page.rect.height - on_sheet[3], on_sheet[2], page.rect.height - on_sheet[1])
     for row, line in enumerate(t.lines):
         if not line.strip():
             continue
         long = text_len(line, t.font, size) * squeeze
         dx = {0: 0.0, 2: -long}.get(t.align & 6, -long / 2)
         dy = top + down * k + row * pitch
+        if not inside:
+            ends = [text_len(line[:n], t.font, size) * squeeze for n in range(len(line) + 1)]
+            high = top + row * pitch
+            cells = [shapely.Polygon([(x + a * c - b * s, y + a * s + b * c) for a, b in (
+                (dx + e0, high), (dx + e1, high), (dx + e1, high + t.height * k), (dx + e0, high + t.height * k))])
+                for e0, e1 in zip(ends, ends[1:])]
+            kept = [n for n, cell in enumerate(cells) if cell.intersects(crop)]
+            if not kept or not line[kept[0]:kept[-1] + 1].strip():
+                continue
+            line, dx = line[kept[0]:kept[-1] + 1], dx + ends[kept[0]]
+            if not cut and not all(crop.covers(cells[n]) for n in kept):
+                cut = True
+                pdf.stroke_raw(page, "q %.3f %.3f %.3f %.3f re W n\n" % (
+                    on_sheet[0], on_sheet[1], on_sheet[2] - on_sheet[0], on_sheet[3] - on_sheet[1]))
         point = pdf.Point(x + dx * c - dy * s, y + dx * s + dy * c)
         put_text(page, point, line, fontsize=size, fontname=t.font, color=colour, morph=(point, turn))
-    return 1
+        drawn = 1
+    if cut:
+        pdf.stroke_raw(page, "Q\n")
+    return drawn
 

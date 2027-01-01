@@ -67,6 +67,7 @@ All notable changes are listed here. The format follows
   not 20, and stays on one line where its box fits it.
 - A self-sizing revision table's cell may run to its column's far side before it wraps, as in Revit's prints: five
   sheets of an MEP model had rows a line too high.
+- CAD text across a view's edge is cut there letter by letter, as Revit cuts it, not kept or dropped whole.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

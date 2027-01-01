@@ -8,6 +8,7 @@ import pytest
 from rvt_prt import pdf
 from rvt_prt.geometry import imports
 from rvt_prt.render import cad, state
+from rvt_prt.render.primitives import PT
 
 STYLE = 7
 
@@ -95,6 +96,20 @@ def test_a_text_hangs_from_its_point_by_its_alignment(monkeypatch, align, left, 
     k = 0.01 * 864
     assert at.x == pytest.approx(86.4 + left * k) and at.y == pytest.approx(500 - 86.4 + baseline * k)
     assert cad.text_len("Room", t.font, kw["fontsize"]) * kw["morph"][1].a == pytest.approx(3.0 * k)  # as wide as Revit's
+
+
+@pytest.mark.parametrize("x, shown", [(4.0, "27.24"), (-0.6, ".24"), (9.6, "27"), (-3.0, None), (12.0, None)])
+def test_the_crop_cuts_a_text_letter_by_letter(monkeypatch, x, shown):
+    put, raw = [], []
+    monkeypatch.setattr(cad, "put_text", lambda page, at, text, **kw: put.append(text))
+    monkeypatch.setattr(cad, "text_len", lambda s, font, size: 0.25 * len(s) * PT)  # letters 0.25 wide
+    monkeypatch.setattr(cad.pdf, "stroke_raw", lambda page, ops: raw.append(ops))
+    page = SimpleNamespace(rect=SimpleNamespace(height=10 * PT))
+    view = SimpleNamespace(crop=(0.0, 0.0, 10.0, 10.0), scale=1.0, offset=(0.0, 0.0))
+    t = imports.Text(("27.24",), (0.0, 0.0), (1.0, 0.0), 8, 0.4, 0.1, 1.25, 0.4, ("Arial", False, False), STYLE)
+    assert cad._text(page, view, t, np.array([x, 5.0]), np.array([1.0, 0.0]), (0, 0, 0)) == (shown is not None)
+    assert put == ([shown] if shown else [])
+    assert [op[0] for op in raw] == (["q", "Q"] if shown in (".24", "27") else [])  # a letter the edge crosses is clipped
 
 
 def test_a_fill_is_clipped_to_the_crop_and_keeps_its_hole():
