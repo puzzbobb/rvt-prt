@@ -21,6 +21,7 @@ SHOW_CROP = False  # draw viewport crop frames (Revit does not print them), for 
 COLOUR = "colour"  # "black" (Revit's Black Lines) or "grey" (Grayscale): the page's colours made grey once drawn (colours.py)
 LAYERS = False  # PDF layers by what is drawn, the model's lines by category (layers.py)
 PLACED_VIEWS = None  # with Hide unreferenced view tags: the views on a sheet, whose marks alone are drawn (annotate.datum_marks)
+VIEW_SHEETS = {}  # {view id: (its sheet's number, its detail number)} of the views on the model's sheets: what marks name
 HALFTONE_THIN = False  # Replace halftone with thin lines: a halftone link's lines black, at the thinnest pen (linework.draw_links)
 LINKS_BLUE = False  # View links in blue: the linked models' lines blue (linework.draw_links)
 RASTER_DPI = None  # Raster quality: images scaled down to this many pixels an inch as placed (paper.raster_pixels); None as embedded

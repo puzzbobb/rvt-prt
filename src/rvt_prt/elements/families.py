@@ -516,6 +516,7 @@ instance_transforms = _disk("instance_transforms", _instance_transforms)
 categories_by_name = _disk("categories_by_name", _categories_by_name)
 view_owned = _disk("view_owned", _view_owned)
 sheet_annotations = _disk("sheet_annotations", lambda path: _sheet_annotations(path))
+elevation_marks = _disk("elevation_marks", lambda path: _elevation_marks(path))
 device_symbols = _disk("device_symbols", lambda path: _device_symbols(path))
 
 
@@ -687,6 +688,9 @@ def _params(recs, eid):
                 named = (recs.fields(ref).get("m_foreignElemRef") or {}).get("m_id64")
                 if named:
                     out[name] = TypeRef(named)
+                continue
+            if ref is not None and recs.cls(ref) == "FamilySymbol":  # named itself (an elevation mark's "Arrow Type")
+                out[name] = TypeRef(ref)
                 continue
             out[name] = e.get("m_str") or (e.get("m_int") if e.get("m_value") in (0, 0.0, None) else e.get("m_value"))
     recs.params[eid] = out
@@ -865,6 +869,55 @@ def _device_symbols(path):
             if any(symbols[known[key]]):
                 out.setdefault(iid, []).append((m @ tr[i], recs.fields(i)["m_famElemVisibility"]["m_flags"], known[key]))
     return symbols, out
+def _elevation_marks(path):
+    """The elevation markers whose type has a family (InteriorElevAttributes m_elevationSymbolId):
+    {InteriorElev id: ((the body's curves, its labels), {arrow id: (turned over, its view's right
+    axis, its view's name, (its pointer's curves, its labels))})}, a label a (FamilyText,
+    [(parameter, on a line of its own)]). The body nests a pointer for each of the marker's four
+    arrows, in their order (m_arrowIds), some mirrored ("turned over": the third and fourth)."""
+    import numpy as np
+    path = str(path)
+    docs, recs, tr = documents(path, standalone=True), records(path), instance_transforms(path)
+    every = {name: {i: g.objects[0].fields for i, g in objgraph.elements(path, (name,))}
+             for name in ("InteriorElev", "InteriorElevArrow", "InteriorElevAttributes", "DBViewType", "DBViewSection")}
+    vis_of: dict = {}
+    seen = functools.partial(_visibility_of, recs, docs, vis_of)
+
+    def part(fam, values, nested=True):
+        curves = _visible_curves(path, docs if nested else {fam: docs[fam]}, recs, fam, seen(fam), values, vis_of)
+        return curves, [(t, _label_params(recs, t.element_id)) for t in family_texts(path, fam) if _shown(seen(fam), values, t.element_id)]
+    out, bodies = {}, {}
+    for eid, f in every["InteriorElev"].items():
+        kind = every["DBViewType"].get(objgraph.ref(f.get("m_symbolId")), {})
+        sym = objgraph.ref(every["InteriorElevAttributes"].get(objgraph.ref(kind.get("m_elevatnAttrId")), {}).get("m_elevationSymbolId"))
+        fam = objgraph.ref(recs.fields(sym).get("m_familyId")) if recs.cls(sym) == "FamilySymbol" else None
+        if fam not in docs:
+            continue
+        if sym not in bodies:
+            values = evaluated(recs, docs[fam], _params(recs, sym))
+            pointers = []
+            for i in recs.of(("FamilyInstance",), docs[fam].members):
+                sub, own = nested_values(recs, i, values)
+                if i in tr and sub in docs and _shown(seen(fam), values, i):
+                    pointers.append((bool(np.linalg.det(tr[i][:2, :2]) < 0), part(sub, evaluated(recs, docs[sub], own))))
+            bodies[sym] = part(fam, values, nested=False), pointers
+        body, pointers = bodies[sym]
+        arrows = {}
+        for a, pointer in zip(map(objgraph.ref, f.get("m_arrowIds", [])), pointers, strict=False):
+            g = every["InteriorElevArrow"].get(a)
+            if g is not None:
+                view = every["DBViewSection"].get(objgraph.ref(g.get("m_dbViewId")), {})
+                arrows[a] = (pointer[0], tuple(g["m_boundedSpace"]["m_basis"][0]), view.get("m_viewName") or "", pointer[1])
+        out[eid] = body, arrows
+    return out
+
+
+def _label_params(recs, eid):
+    """A label's parameters, [(parameter, on a line of its own)] (TagNote m_paramDataFormattingArr)."""
+    return [(d["m_paramId"]["m_id"]["m_id64"], bool(d.get("m_bLeadingLineBreak"))) for d in recs.fields(eid).get("m_paramDataFormattingArr", [])
+            if isinstance(d, dict) and "m_paramId" in d]
+
+
 
 
 def _visible_texts(path, docs, recs, fam, values, seen, depth=0):

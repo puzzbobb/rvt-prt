@@ -56,8 +56,8 @@ drawn. A linked model's worksets are not taken into account.
 - **Tags** whose label names a parameter not read yet are left out. A linked element's tag shows a
   duct's size or a Mark only, and is drawn where the element itself is hidden.
 - **Text with mixed formatting**: bold or italic changing within a line is not drawn as such.
-- **Section heads, level heads and elevation marker symbols** are drawn simply. The families
-  Revit uses for them are not.
+- **Section heads and level heads** are drawn simply. The families Revit uses for them are not.
+  Elevation markers are drawn by their family where their type names one, else simply too.
 - **Keynotes, revision clouds, matchlines, scope boxes, reference planes**: not measured against
   any reference. Assume they are missing.
 - **The Date/Time Stamp** in a title block shows the time of the rvt-prt print, as day/month/year

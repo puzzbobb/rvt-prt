@@ -34,9 +34,9 @@ def sheet_links(sheets):
                 continue  # drawn without datums (render.sheet)
             for kind, data, view in datum_marks(v):
                 to = shows.get(view) if view is not None else None
-                if kind != "line" or to is None:
+                if kind not in ("line", "arrow") or to is None:
                     continue
-                out.setdefault(i, []).extend((tuple(c * PT for c in box), *to) for box in boxes(*data))
+                out.setdefault(i, []).extend((tuple(c * PT for c in box), *to) for box in boxes(*data[:2]))
     return {i: _first(items) for i, items in out.items()}
 
 

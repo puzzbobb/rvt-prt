@@ -619,6 +619,7 @@ class RevitModel:
             # (a first read there garbled another's: zlib "invalid distance too far back")
             from .elements import datums
             datums.read(self.path)
+            families.elevation_marks(str(self.path))
 
         with timer.stage("grids"):
             grid_list = grids.read(self.rf, self.path)
@@ -772,6 +773,7 @@ class RevitModel:
         # the views on any of the model's sheets, whose marks alone Hide unreferenced view tags draws
         state.PLACED_VIEWS = frozenset(v.view_id for s in self.sheets for v in s.viewports) \
             if settings.hide_unreferenced_tags else None
+        state.VIEW_SHEETS = {v.view_id: (s.number, v.detail) for s in reversed(self.sheets) for v in s.viewports}
         layout_sec = time.perf_counter() - t0
 
         link_list = self._links()

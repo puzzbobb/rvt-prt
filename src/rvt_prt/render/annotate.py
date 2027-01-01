@@ -26,7 +26,11 @@ def draw_datums(page, viewports):
     shape = page.new_shape()
     n = 0
     for v in viewports:
-        for kind, data, _view in datum_marks(v):
+        marks = datum_marks(v)
+        _elevation_marks(page, v, [(data, view) for kind, data, view in marks if kind == "arrow"])
+        for kind, data, _view in marks:
+            if kind == "arrow":
+                continue
             if kind == "circle":
                 (c, r) = data
                 shape.draw_circle(P(c), r * PT)
@@ -38,11 +42,83 @@ def draw_datums(page, viewports):
         shape.commit()
 
 
+# an elevation mark's labels: its view's reference label (none of a mark of its own view's), name,
+# sheet number and detail number on it
+MARK_NAME, MARK_SHEET, MARK_DETAIL = -1005112, -1006601, -1006602
+ELEVATION_MARKS = -2006045  # OST_ElevationMarkSymbols, whose style lines By Category are in
+
+
+def _elevation_marks(page, v, arrows):
+    """The markers of `arrows` (datums.plan_marks' "arrow"s, their views) as their family draws
+    them: its body where the marker stands, turned with its first arrow, and a pointer along each
+    arrow shown, their labels naming the view and its sheet, kept to be read from below or right."""
+    if not arrows:
+        return
+    from ..elements import families
+    marks, drawn = families.elevation_marks(str(state.PEN_PATH)), set()
+    styles = pens.style_categories(state.PEN_PATH)
+    default = next((s for s, (c, kind) in styles.items() if c == ELEVATION_MARKS and kind == pens.PROJECTION), None)
+
+    def draw(part, at, ex, ey, view):
+        name, (number, detail) = names.get(view, ""), state.VIEW_SHEETS.get(view, ("", ""))
+        said = {MARK_NAME: name, MARK_SHEET: number, MARK_DETAIL: detail}
+        curves = []
+        for c in part[0]:
+            c2 = families.Styled(c)
+            c2.style, c2.fill, c2.rings = default if c.style is None else c.style, c.fill, c.rings
+            curves.append(c2)
+        on = lambda p: (p[0] * ex[0] + p[1] * ey[0], p[0] * ex[1] + p[1] * ey[1], 0.0)
+        texts = [said_ for t, params in part[1] if (said_ := _mark_label(t, params, said, on)) is not None]
+        _draw_family(page, lambda p: (at[0] + p[0], at[1] + p[1]), [_moved(c, on) for c in curves], texts)
+    for (c, _q, marker, arrow, axes), view in arrows:
+        body, pointers = marks[marker]
+        names = {view: pointers[arrow][2]}
+        if marker not in drawn:
+            drawn.add(marker)
+            (_x, (dx, dy)) = axes
+            draw(body, c, (dy, -dx), (dx, dy), view)
+        draw(pointers[arrow][3], c, *axes, view)
+
+
+def _moved(c, on):
+    """A family's curve (families.Styled) with its points, and its region's rings, through `on`."""
+    from ..elements.families import Styled
+    out = Styled([on(p) for p in c])
+    out.style, out.fill, out.rings = c.style, c.fill, [[on(p) for p in ring] for ring in c.rings]
+    return out
+
+
+def _mark_label(t, params, said, on):
+    """A mark's label (a FamilyText) saying `said` of its parameters ({parameter: text}), set through
+    `on` and turned to be read from below or from the right; None where it has nothing to say."""
+    lines = []
+    for param, new_line in params:
+        if said.get(param):
+            if lines and not new_line:
+                lines[-1] += " " + said[param]
+            else:
+                lines.append(said[param])
+    if params and not lines:
+        return None
+    (bx, by, _), (ux, uy, _) = on(t.base), on(t.up)
+    n = math.hypot(bx, by) or 1.0
+    bx, by, flags = bx / n, by / n, t.flags
+    across = {0x40: 0x100, 0x100: 0x40}
+    down = {0x200: 0x800, 0x800: 0x200}
+    swap = lambda flags, pairs: (flags & ~sum(pairs)) | sum(b for a, b in pairs.items() if flags & a)
+    if bx * uy - by * ux < 0:  # mirrored: its letters are not
+        flags = swap(flags, down)
+    if not -89.9 < math.degrees(math.atan2(by, bx)) <= 90.1:
+        bx, by, flags = -bx, -by, swap(swap(flags, down), across)
+    return dataclasses.replace(t, origin=on(t.origin), base=(bx, by, 0.0), up=(-by, bx, 0.0), flags=flags, align=None,
+                               lines=[(line, *t.lines[0][1:]) for line in lines] if params else t.lines)
+
+
 def datum_marks(v):
     """[(kind, data, view id)] in sheet feet that draw_datums draws for a viewport: datums.plan_marks
     in a plan (a mark's view id the elevation's or section's view), datums.section_levels in a
     section or elevation (no view); [] for others or where its records do not read."""
-    from ..elements import datums
+    from ..elements import datums, families
     from ..geometry import sections
     if state.PEN_PATH is None:
         return []
@@ -59,7 +135,8 @@ def datum_marks(v):
             shut = [f for f in state.HIDDEN_FILTERS.get(v.view_id, ()) if SECTIONS in f.categories]
             hides = lambda params, shut=shut: any(f.matches(SECTIONS, None, params) for f in shut)  # noqa: E731
         placed = state.PLACED_VIEWS
-        return datums.plan_marks(v, state.PEN_PATH, hides, (lambda vid: vid in placed) if placed is not None else lambda vid: True)
+        return datums.plan_marks(v, state.PEN_PATH, hides, (lambda vid: vid in placed) if placed is not None else lambda vid: True,
+                                 families.elevation_marks(str(state.PEN_PATH)))
     except (KeyError, ValueError, IndexError, TypeError):
         return []
 

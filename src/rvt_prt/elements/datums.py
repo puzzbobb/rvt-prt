@@ -28,8 +28,10 @@ leaving a lighting plan none of its 54 section lines, as Revit's print of it doe
 Each arrow and each Section names its view (`m_dbViewId`, a DBViewSection in TestProject2 and
 Snowdon HVAC): the view a printed sheet's link from the mark goes to (plan_marks).
 
-Which plans show a marker or section: those whose cut plane lies within its Viewer's vertical
-extent (m_boundedSpace: origin z and the up axis's bounds), at a scale no coarser than its
+Which plans show a marker: those whose view range reaches its Viewer's vertical extent
+(m_boundedSpace: origin z and the up axis's bounds) at all: of an MEP model's 41 floor plans printed,
+Revit shows its two markers on the 20 of the three storeys they reach into, and hides them where the
+view hides them one by one. A section: those whose cut plane lies within it. Both at a scale no coarser than its
 `m_coarserScale` (Revit's "Hide at scales coarser than": 0.01 is 1:100).
 """
 import functools
@@ -109,13 +111,15 @@ class _Graph:
         self.objects = objects
 
 
-def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vid: True):
+def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vid: True, families=None):
     """[(kind, data, view id)] in sheet feet for a plan viewport: ("circle", (centre, radius),
     None) and ("line", (p, q), view id) of elevation markers (a line per arrow, the elevation's
     view) and section lines (the section's) inside its crop; `hides_section` takes a section's view
     parameters and says whether the viewport's view hides it (its filters). `shows_view` says
     whether a mark of a view is drawn (Revit's Hide unreferenced view tags: those of views on no
-    sheet not); a marker none of whose arrows is drawn is not either."""
+    sheet not); a marker none of whose arrows is drawn is not either. A marker of `families`
+    (families.elevation_marks) is its family's: ("arrow", (p, q, marker id, arrow id, its pointer's
+    x and y axes on the sheet), view id) for each arrow, from its centre along its line."""
     if not (v.view_basis and v.view_origin):
         return []
     markers, sections, _levels = read(path)
@@ -134,23 +138,40 @@ def plan_marks(v, path, hides_section=lambda params: False, shows_view=lambda vi
         lo, hi, coarsest = extent
         return (cut is None or lo - 1e-6 <= cut <= hi + 1e-6) and v.scale >= coarsest - 1e-12
 
+    def reached(extent):
+        lo, hi, coarsest = extent
+        if v.scale < coarsest - 1e-12:
+            return False
+        if cut is None:
+            return True
+        bottom, top = v.view_range[0], v.view_range[4]
+        return (top is None or lo <= top + 1e-6) and (bottom is None or hi >= bottom - 1e-6)
+
     out = []
     for pos, r, dirs, eid in markers:
         if eid in v.hidden_elements:
             continue
         u, w = view(pos)
-        dirs = [(d, vid) for d, extent, vid, arrow in dirs
-                if shown(extent) and shows_view(vid) and arrow not in v.hidden_elements]
+        dirs = [(d, vid, arrow) for d, extent, vid, arrow in dirs
+                if reached(extent) and shows_view(vid) and arrow not in v.hidden_elements]
         if not dirs or not (x0 <= u <= x1 and y0 <= w <= y1):
             continue
         c = sheet(u, w)
-        out.append(("circle", (c, r), None))
-        for d, vid in dirs:
+        drawn = (families or {}).get(eid)
+        if drawn is None:
+            out.append(("circle", (c, r), None))
+        for d, vid, arrow in dirs:
             du, dw = d[0] * bx[0] + d[1] * bx[1], d[0] * by[0] + d[1] * by[1]
             n = np.hypot(du, dw)
             if n < 1e-9:
                 continue
             du, dw = du / n, dw / n
+            if drawn is not None:
+                if arrow in drawn[1]:
+                    over, right = drawn[1][arrow][:2]
+                    x = np.array([np.dot(right, bx), np.dot(right, by)]) * (-1 if over else 1)
+                    out.append(("arrow", (c, (c[0] + 2 * r * du, c[1] + 2 * r * dw), eid, arrow, (tuple(x.tolist()), (float(du), float(dw)))), vid))
+                continue
             out.append(("line", ((c[0] + r * du, c[1] + r * dw), (c[0] + 2 * r * du, c[1] + 2 * r * dw)), vid))
     for (p0, p1), extent, params, vid, eid in sections:
         if eid in v.hidden_elements or not shown(extent) or hides_section(params) or not shows_view(vid):

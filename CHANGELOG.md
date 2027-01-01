@@ -49,6 +49,8 @@ All notable changes are listed here. The format follows
 - Text notes are aligned by their own setting, not their RTF's, which can keep an old one; a note hung by its
   middle or bottom counts the empty lines at its end; a word wider than its box starts at the box's left.
 - A solid Revit does not print (a light source's ball) is left out.
+- Elevation markers are drawn by their family, with their sheet and detail numbers and view names, in the plans
+  whose view range their views reach. On an MEP model they now show on the same 20 sheets as in Revit's prints.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans
