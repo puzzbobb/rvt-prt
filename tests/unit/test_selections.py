@@ -1,5 +1,7 @@
 """Saved graphics' hidden lines: a symbol's lines behind its own solid, the uncovered parts of
 many segments at once against one at a time, and selections kept between prints."""
+from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 
@@ -9,7 +11,7 @@ from rvt_prt.elements import savedgraphics as sg
 
 class _Prim:
     def __init__(self, kind, points):
-        self.kind, self.points, self.conds, self.category = kind, points, (), None
+        self.kind, self.points, self.conds, self.category, self.gflags = kind, points, (), None, 0
 
 
 def _symbol():
@@ -90,3 +92,12 @@ def test_selections_of_a_changed_file_are_not_used(tmp_path, monkeypatch):
     again = _saved(tmp_path, monkeypatch)
     again.read_selections()
     assert not again._kept
+
+
+def test_an_unprinted_solid_is_left_out():
+    # a light source's ball, which Revit shows on screen alone
+    prims, meshes = _symbol()
+    prims[1][0].gflags = sg.GINFO_NOT_PRINTED
+    link = NS(primitives=prims.get, solid_mesh=lambda p: meshes[1, 0])
+    kept, solids = sg._symbol(link, 1, {})
+    assert [p.kind for p in kept] == ["curve", "curve"] and not solids

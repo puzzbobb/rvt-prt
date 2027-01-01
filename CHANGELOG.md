@@ -41,6 +41,7 @@ All notable changes are listed here. The format follows
 - Lights, and other fittings Revit shows above a plan's cut, are filled in the Consistent Colors style as
   ducts are, and hide the parts inside them: a hanging light had shown its fixings. On an MEP model's
   lighting plan the share of ink far off Revit's colour goes from 10.7% to 7.0%.
+- A solid Revit does not print (a light source's ball) is left out.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

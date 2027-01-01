@@ -180,7 +180,7 @@ class Link:
                 seen.add(i)
                 points = _solid_edges(g, i, self.brep(sym, g), m) if edges else []
                 if points or not edges:
-                    out.append(Prim(conds, "solid", points, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m)))
+                    out.append(Prim(conds, "solid", points, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m), gflags=f["m_GInfo"]["m_flags"]))
                 return
             elif name == "GInstance":
                 info = kids(i, "m_instanceInfo")
@@ -1297,7 +1297,7 @@ def _symbol(link, sym, styles):
     except (ValueError, KeyError, IndexError):
         ps = []
     ps = [p for p in ps if styles.get(p.category) not in NOT_PRINTED
-          and not (p.kind == "curve" and p.gflags & GINFO_NOT_PRINTED)]
+          and not p.gflags & GINFO_NOT_PRINTED]  # a solid so flagged too: a light source's ball in an MEP model's fittings
     meshes = {}
     for i, p in enumerate(ps):
         if p.kind == "solid":
