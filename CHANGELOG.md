@@ -178,6 +178,7 @@ All notable changes are listed here. The format follows
   an MEP model's lighting schematics): a label prints where the symbol's type holds it.
 - A symbol whose family is made of an imported drawing is drawn (a computer in an MEP model's lighting
   schematics). On its legends recall goes from 99.2-99.7% to 99.6-99.9%, precision from 99.0-99.3% to 99.7-99.9%.
+- A note's line that begins with a tab starts at its first tab stop, not at the box's left.
 
 ### Changed
 

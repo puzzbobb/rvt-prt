@@ -83,3 +83,8 @@ def test_a_note_hung_by_its_middle_counts_its_empty_last_line(monkeypatch):
 def test_a_word_wider_than_its_box_starts_at_its_left(monkeypatch):
     (_t, x, _y), = _print(monkeypatch, "M", [("M", False, False, 0)], 1, flags=0x281)
     assert x == pytest.approx(-0.5)
+
+
+def test_a_line_that_begins_with_a_tab_starts_at_the_first_stop(monkeypatch):
+    got = _print(monkeypatch, "\t- PUMPS", [("\t- PUMPS", False, False, 0, 0)], 300, tab=283)
+    assert [(t, pytest.approx(x)) for t, x, _y in got if t] == [("- PUMPS", 283 / 20)]

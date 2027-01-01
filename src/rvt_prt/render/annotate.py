@@ -326,7 +326,7 @@ def draw_notes(page, v, notes):
             # tab stop: "-", tab, text on a line broken inside a list's item, that starts at the
             # item's indent and whose next lines go back to it (an MEP model's mechanical notes)
             lead = 0.0  # the text's start past the indent
-            if prefix:
+            if prefix is not None:  # empty where the line begins with its tab (a notes' sub-list)
                 end = ind + first / 20.0 * wf + true_len(prefix, font, size) * wf
                 if first >= 0:
                     lead = tab_stop(end, t.tab / 20.0 * wf) - ind
