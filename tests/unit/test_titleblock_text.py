@@ -17,6 +17,12 @@ def test_a_label_reading_up_the_sheet_prints_larger():
     assert titleblock.printed_size(6.75 / 864, turned=True) == 10.0  # test02's
 
 
+def test_a_labels_size_is_its_fonts_capitals():
+    size = lambda mm, family=None: titleblock.printed_size(mm / 304.8, family=family)
+    assert size(5) == size(5, "Arial") == 20.0
+    assert [size(mm, "Verdana") for mm in (1.8, 3.0, 5, 7)] == [7.0, 11.5, 19.5, 27.5]  # an MEP model's title blocks
+
+
 def test_a_line_of_one_style_has_no_runs_and_a_mixed_one_has_each():
     lines, size = titleblock.rtf_lines(r"{\rtf1\pard\fs25\i All italic:\i0\par Planning\i :\i0\par\b  Bold\b0  words \b too\b0\par}")
     assert size == 12.5

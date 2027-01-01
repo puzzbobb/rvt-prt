@@ -324,9 +324,13 @@ def _text_item(o, height=None):
 LABEL_EM, LABEL_EM_TURNED = 1.4, 1.5
 
 
-def printed_size(size_ft, turned=False):
-    """The size in points Revit prints a label whose text type's size is `size_ft` at."""
-    return round(size_ft * 12 * 72 * (LABEL_EM_TURNED if turned else LABEL_EM) * 2) / 2
+def printed_size(size_ft, turned=False, family=None):
+    """The size in points Revit prints a label whose text type's size is `size_ft` at: the height of
+    its font's capitals, as a note's (annotations.CAP_HEIGHTS; an MEP model's 5 mm Verdana titles
+    print at 19.5 points, not Arial's 20)."""
+    from .annotations import CAP_HEIGHT, CAP_HEIGHTS
+    em = (LABEL_EM_TURNED if turned else LABEL_EM) * CAP_HEIGHT / CAP_HEIGHTS.get((family or "").lower(), CAP_HEIGHT)
+    return round(size_ft * 12 * 72 * em * 2) / 2
 
 
 TEXT_WIDTH_SCALE = -1006327  # Autodesk BuiltInParameter: a text or label type's Width Factor
@@ -477,7 +481,7 @@ def read_symbol(sid, g, styles=None, types=None):
             if kind is not None:  # the label's text type: its size as Revit prints it
                 item.typed = True
                 item.family, item.bold, item.italic = kind[0] or "", kind[2], kind[3]
-                item.size_pt = printed_size(kind[1], turned=abs(item.base[0] - 1.0) > 1e-6)
+                item.size_pt = printed_size(kind[1], turned=abs(item.base[0] - 1.0) > 1e-6, family=item.family)
                 item.nominal_pt = kind[1] * 864
                 item.width_factor = kind[4]
             labels.append(item)
