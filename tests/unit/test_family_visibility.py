@@ -257,3 +257,11 @@ def test_a_line_based_symbol_is_drawn_without_its_documents_masks(monkeypatch):
     draw = lambda fills: families._visible_curves("model.rvt", {7: doc}, recs, 7, {}, {}, own=[families.Styled([(0, 0, 0), (2, 0, 0)])], fills=fills)
     assert [list(c) for c in draw(False)] == [[(0, 0, 0), (2, 0, 0)]]
     assert len(draw(True)) == 2
+
+
+def test_a_familys_regions_keep_the_order_of_its_own_view():
+    # a flow arrow's mask (36), made last and sent to the back in the family's view
+    order = NS(objects=[NS(name="DrawOrderMgr", fields={"m_aDrawOrder": [ID(36)]})])
+    recs = NS(of=lambda classes, ids: [5] if classes == ("DBViewPlan",) else [], graph=lambda i: order)
+    got = families._draw_order(recs, NS(members=set()))
+    assert sorted([24, 30, 36], key=lambda r: got.get(r, len(got))) == [36, 24, 30]

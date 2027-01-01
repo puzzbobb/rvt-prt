@@ -297,7 +297,20 @@ def _fills(recs, d, solid=frozenset()):
         if rings:
             rid, colour = regions[sketch]
             out.append((rid, [[(x, y, 0.0) for x, y in r] for r in rings], colour))
-    return out
+    order = _draw_order(recs, d)
+    return sorted(out, key=lambda f: order.get(f[0], len(order)))
+
+
+def _draw_order(recs, d):
+    """{element id: place} of the elements a family's own plan view lists in its draw order, back
+    to front, those it does not list in front of them (as a project view's, views.draw_order): a
+    flow arrow's mask, sent behind its two black heads, had hidden them."""
+    for i in recs.of(("DBViewPlan",), d.members):
+        g = recs.graph(i)
+        mgr = next((o for o in g.objects if o.name == "DrawOrderMgr"), None) if g is not None else None
+        if mgr is not None and mgr.fields.get("m_aDrawOrder"):
+            return {objgraph.ref(x): k for k, x in enumerate(mgr.fields["m_aDrawOrder"])}
+    return {}
 
 
 def _region_rings(faces):
