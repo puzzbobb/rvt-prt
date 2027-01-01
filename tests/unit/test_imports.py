@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from rvt_prt import pdf
+from rvt_prt.elements import savedgraphics
 from rvt_prt.geometry import imports
 from rvt_prt.render import cad, state
 from rvt_prt.render.primitives import PT
@@ -28,10 +29,10 @@ def _view(**kw):
 def test_a_spline_passes_through_its_ends_and_follows_its_curve():
     arc = {"m_Degree": 2, "m_Knots": [0, 0, 0, 1, 1, 1],  # a quarter circle, exactly: a rational one
            "m_ctrlPoints": [{"m_Point": [1, 0, 0], "m_w": 1.0}, {"m_Point": [1, 1, 0], "m_w": math.sqrt(0.5)}, {"m_Point": [0, 1, 0], "m_w": 1.0}]}
-    pts = imports._spline(arc)
+    pts = savedgraphics.spline_points(arc)
     np.testing.assert_allclose(pts[[0, -1]], [[1, 0, 0], [0, 1, 0]], atol=1e-12)
     np.testing.assert_allclose(np.hypot(pts[:, 0], pts[:, 1]), 1.0)
-    assert imports._spline({**arc, "m_Knots": [0, 1]}) is None
+    assert savedgraphics.spline_points({**arc, "m_Knots": [0, 1]}) is None
 
 
 def test_a_block_is_drawn_where_each_level_places_it():

@@ -740,13 +740,18 @@ def _own_curves(path, sym):
     return savedgraphics.own_curves(link, sym, styles)
 
 
+def _variant(recs, iid):
+    """The type an instance is drawn as, made for its values: InstanceInfo.m_symbolId, or None."""
+    g = recs.graph(iid)
+    info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
+    return objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+
+
 def _saved_own(path, recs, iid):
     """An instance's own curves as Revit regenerated them for its values (savedgraphics.own_curves
     of its type variant, InstanceInfo.m_symbolId), as Styled lists; None where the file holds no
     graphics for that type (the family document's curves stand)."""
-    g = recs.graph(iid)
-    info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
-    sym = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
+    sym = _variant(recs, iid)
     if sym is None:
         return None
     # a mirrored variant's graphics are stored mirrored, and instance_transforms mirrors the
@@ -816,12 +821,64 @@ def _sheet_annotations(path):
         if texts or curves:
             out.append((owner, m, curves, texts, category, iid))
         if category == TITLE_BLOCKS:
-            out += _nested(path, docs, recs, owner, m, fam, vis, evaluated(recs, docs[fam], values), vis_of)
+            nested = _nested(path, docs, recs, owner, m, fam, vis, evaluated(recs, docs[fam], values), vis_of)
+            saved = _saved_title_block(path, recs, iid)
+            if saved is not None:
+                lines, fills = saved
+                nested = [(o, mm, [c for c in cs if getattr(c, "fill", None) is not None], ts, cat, i) for o, mm, cs, ts, cat, i in nested]
+                known = [_fill_box(c, mm) for _o, mm, cs, *_ in [(owner, m, curves), *nested] for c in cs if getattr(c, "fill", None) is not None]
+                fills = [c for c in fills if not any(max(map(abs, map(float.__sub__, _fill_box(c, m), k))) < SAME_FILL_FT for k in known)]
+                if fills:
+                    out.append((owner, m, fills, [], category, iid))
+                nested.append((owner, m, lines, [], GENERIC_ANNOTATIONS, None))
+            out += nested
     return out
 
 
 TITLE_BLOCKS = -2000280
 GENERIC_ANNOTATIONS = -2000150
+
+
+SAME_FILL_FT = 0.002  # 0.6 mm: two fills whose boxes agree so are one
+
+
+def _fill_box(c, m):
+    """A fill's (x0, y0, x1, y1) through the transform `m`."""
+    import numpy as np
+    at = np.asarray([p for r in c.rings for p in r], dtype=float) @ np.asarray(m)[:2, :3].T + np.asarray(m)[:2, 3]
+    return (*map(float, at.min(axis=0)), *map(float, at.max(axis=0)))
+
+
+def _saved_title_block(path, recs, iid):
+    """(curves, fills) as Styled lists that a title block's type holds in its saved graphics and
+    titleblock.read_symbol does not read: what its nested families print (a key plan's walls, its
+    arcs too, without the reference lines that place them) and its solid regions, an imported
+    drawing's among them, of which the family document has none (a practice's name, missing from
+    39 sheets). Revit keeps a type for each choice its formulas make. None where the file holds
+    no graphics for the type: the family documents stand."""
+    sym = _variant(recs, iid)
+    own = _own_curves(str(path), sym) if sym is not None else None
+    graph = recs.graph(sym) if own is not None else None
+    if graph is None:
+        return None
+    ends = lambda a, b: frozenset(((round(a[0], 4), round(a[1], 4)), (round(b[0], 4), round(b[1], 4))))
+    known = set()
+    for o in graph.objects:
+        if o.name == "GLine":
+            (t0, t1), at, along = o.fields["m_endParams"], o.fields["m_origin"], o.fields["m_dirVec"]
+            known.add(ends(*([p + t * d for p, d in zip(at, along)] for t in (t0, t1))))
+    lines = []
+    for pts, style in own:
+        if style is None or style < 0 or len(pts) == 2 and ends(*pts) in known:
+            continue  # without a style: an imported drawing's fill's edges, not stroked
+        lines.append(Styled([tuple(map(float, p)) for p in pts]))
+        lines[-1].style = style
+    from . import savedgraphics
+    fills = []
+    for rings in savedgraphics.own_fills(_saved(str(path))[0], sym):
+        fills.append(Styled(rings[0]))
+        fills[-1].fill, fills[-1].rings = (0.0, 0.0, 0.0), rings
+    return lines, fills
 
 
 def _device_symbols(path):

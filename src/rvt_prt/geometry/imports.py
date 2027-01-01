@@ -145,7 +145,7 @@ def _symbol(link, fonts, sym):
             if f.get("m_bFilled") and len(points) > 2:
                 out.fills.append(([points], style))
         elif o.name == "GNurbSpline":
-            points = _spline(f)
+            points = sg.spline_points(f)
         elif o.name == "GText":
             text = _text(f, fonts, style)
             if text is not None:
@@ -208,24 +208,3 @@ def _faces(link, g, gi, sym, out, lines, styles):
         if dashes:
             lines += list(surf.eval(np.asarray(dashes, dtype=float).reshape(-1, 2)).reshape(-1, 2, 3))
             styles += [style] * len(dashes)
-
-
-def _spline(f, per_span=8):
-    """Points along a GNurbSpline, `per_span` to each of its knot spans (de Boor's rule)."""
-    ctrl = np.array([(*p["m_Point"], p.get("m_w", 1.0)) for p in f["m_ctrlPoints"]], dtype=float)
-    knots, k = np.asarray(f["m_Knots"], dtype=float), f["m_Degree"]
-    if k < 1 or len(ctrl) <= k or len(knots) != len(ctrl) + k + 1:
-        return None
-    ctrl[:, :3] *= ctrl[:, 3:]
-    spans = np.unique(knots[k:len(ctrl) + 1])
-    if len(spans) < 2:
-        return None
-    t = np.concatenate([np.linspace(a, b, per_span, endpoint=False) for a, b in zip(spans, spans[1:])] + [spans[-1:]])
-    at = np.clip(np.searchsorted(knots, t, side="right") - 1, k, len(ctrl) - 1)
-    d = ctrl[at[:, None] + np.arange(-k, 1)]
-    for r in range(1, k + 1):
-        for j in range(k, r - 1, -1):
-            lo, hi = knots[at + j - k], knots[at + 1 + j - r]
-            w = ((t - lo) / np.where(hi > lo, hi - lo, 1.0))[:, None]
-            d[:, j] = (1 - w) * d[:, j - 1] + w * d[:, j]
-    return d[:, k, :3] / d[:, k, 3:]

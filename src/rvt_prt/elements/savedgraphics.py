@@ -55,6 +55,7 @@ class Prim:
     solid: tuple | None = None  # (symbol id, Geometry object index, 4x4 placement) for meshing on demand
     gflags: int = 0  # m_GInfo.m_flags
     silhouette: bool = False  # under a GGroup / GFilter whose m_GInfo.m_flags has 0x20: a cached view outline
+    hidden: bool = False  # a solid under such a group: an annotation's is not printed; a model family's may be
 
 
 def _id(v):
@@ -170,7 +171,7 @@ class Link:
                 sil = True
             if name == "GFilter":
                 conds = conds + tuple(_condition(objs[j]) for j in kids(i, "m_oConditions"))
-            elif name in ("GLine", "GArc", "GEllipse"):
+            elif name in ("GLine", "GArc", "GEllipse", "GNurbSpline"):
                 pts = _curve_points(name, f)
                 if pts is not None:
                     out.append(Prim(conds, "curve", [_apply(m, pts)], _id(f["m_GInfo"]["m_categoryId"]), gflags=f["m_GInfo"]["m_flags"],
@@ -180,7 +181,8 @@ class Link:
                 seen.add(i)
                 points = _solid_edges(g, i, self.brep(sym, g), m) if edges else []
                 if points or not edges:
-                    out.append(Prim(conds, "solid", points, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m), gflags=f["m_GInfo"]["m_flags"]))
+                    out.append(Prim(conds, "solid", points, _id(f["m_GInfo"]["m_categoryId"]), (sym, i, m), gflags=f["m_GInfo"]["m_flags"],
+                                    hidden=sil))
                 return
             elif name == "GInstance":
                 info = kids(i, "m_instanceInfo")
@@ -357,6 +359,8 @@ def _curve_points(name, f):
         t0, t1 = f["m_endParams"]
         o, d = np.array(f["m_origin"]), np.array(f["m_dirVec"])
         return np.array([o + t0 * d, o + t1 * d])
+    if name == "GNurbSpline":
+        return spline_points(f)
     a0, a1 = f["m_endParams"]
     if not f["m_GInfo"]["m_flags"] & BOUND:
         a1 = a0 + 2 * math.pi  # an unbound arc or ellipse: a full turn (families.BOUND)
@@ -369,6 +373,27 @@ def _curve_points(name, f):
         r = f["m_radius"]
         return c + r * (np.cos(t) * x + np.sin(t) * y)
     return c + f["m_xLen"] * np.cos(t) * x + f["m_yLen"] * np.sin(t) * y
+
+
+def spline_points(f, per_span=8):
+    """Points along a GNurbSpline, `per_span` to each of its knot spans (de Boor's rule)."""
+    ctrl = np.array([(*p["m_Point"], p.get("m_w", 1.0)) for p in f["m_ctrlPoints"]], dtype=float)
+    knots, k = np.asarray(f["m_Knots"], dtype=float), f["m_Degree"]
+    if k < 1 or len(ctrl) <= k or len(knots) != len(ctrl) + k + 1:
+        return None
+    ctrl[:, :3] *= ctrl[:, 3:]
+    spans = np.unique(knots[k:len(ctrl) + 1])
+    if len(spans) < 2:
+        return None
+    t = np.concatenate([np.linspace(a, b, per_span, endpoint=False) for a, b in zip(spans, spans[1:])] + [spans[-1:]])
+    at = np.clip(np.searchsorted(knots, t, side="right") - 1, k, len(ctrl) - 1)
+    d = ctrl[at[:, None] + np.arange(-k, 1)]
+    for r in range(1, k + 1):
+        for j in range(k, r - 1, -1):
+            lo, hi = knots[at + j - k], knots[at + 1 + j - r]
+            w = ((t - lo) / np.where(hi > lo, hi - lo, 1.0))[:, None]
+            d[:, j] = (1 - w) * d[:, j - 1] + w * d[:, j]
+    return d[:, k, :3] / d[:, k, 3:]
 
 
 # ---------------------------------------------------------------------- B-rep
@@ -1252,7 +1277,7 @@ def own_curves(link, sym, styles):
     the file holds no graphics for it. A family type Revit regenerated for an instance's values
     (InstanceInfo.m_symbolId, a variant) holds its curves at the instance's sizes and with what
     its parameters hide flagged (m_GInfo.m_flags 0x20, as reference lines are). Its cached
-    side-view outlines (GGroup flag 0x20) are not printed. A region (Geometry) is drawn by its
+    side-view outlines (GGroup flag 0x20) are not printed, nor are regions in such a group. A region (Geometry) is drawn by its
     boundary edges, each in the line style its own m_GInfo names, unless the region's m_GInfo
     flags it hidden (0x20; an edge's own 0x20 does not hide it: a shown hexagon's edges carry it)."""
     if link.graph(sym) is None:
@@ -1261,7 +1286,7 @@ def own_curves(link, sym, styles):
     printed = lambda style, flags: styles.get(style) not in NOT_PRINTED and not flags & GINFO_NOT_PRINTED
     out = []
     for p in link.primitives(sym, nested=False):
-        if p.silhouette or not all(_holds(c, vdir, vright) for c in p.conds):
+        if p.silhouette or p.hidden or not all(_holds(c, vdir, vright) for c in p.conds):
             continue
         if p.kind == "curve" and printed(p.category, p.gflags):
             out.append((p.points[0], p.category))
@@ -1274,6 +1299,31 @@ def own_curves(link, sym, styles):
                 style = _id(g.objects[ei].fields.get("m_GInfo", {}).get("m_categoryId", -1))
                 if styles.get(style) not in NOT_PRINTED:
                     out.append((_apply(m, pts), style))
+    return out
+
+
+def own_fills(link, sym):
+    """[rings [(x, y, z)]] of a symbol's solid filled faces, those own_curves' conditions print, in
+    its coordinates, a ring within another a hole; a hatched face is left out."""
+    out = []
+    up, right = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+    for p in link.primitives(sym, nested=False, edges=False) if link.graph(sym) is not None else ():
+        if p.kind != "solid" or p.hidden or p.gflags & GINFO_NOT_PRINTED or not all(_holds(c, up, right) for c in p.conds):
+            continue
+        s, gi, m = p.solid
+        g, surfaces = link.graph(s), {}
+        for fi in _faces(g, gi):
+            ptr = g.objects[fi].fields.get("m_pGFilling")
+            filling = g.target(fi, ptr) if ptr is not None else None
+            if filling is None or g.target(filling, g.objects[filling].fields["m_data"]) is not None:
+                continue
+            try:
+                surf = _surface(g, fi, surfaces)
+                rings = _face_rings(g, fi, surf, surfaces)
+            except (ValueError, KeyError, IndexError, ZeroDivisionError):
+                continue
+            if rings and surf.kind == "Plane":
+                out.append([_apply(m, surf.eval(np.asarray(r, dtype=float))).tolist() for r in rings])
     return out
 
 

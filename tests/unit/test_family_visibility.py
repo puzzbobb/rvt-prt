@@ -210,7 +210,8 @@ def test_a_symbols_own_curves_leave_out_what_revit_hides(monkeypatch):
              line(-1, gflags=0x1088004, silhouette=True),                # a side view's outline
              sg.Prim((("dir", 0, False, (1.0, 0.0, 0.0), None),), "curve", [np.zeros((2, 3))], 7),  # seen from the side only
              sg.Prim((), "solid", [], -1, solid=(5, 0, np.eye(4))),
-             sg.Prim((), "solid", [], -1, solid=(5, 1, np.eye(4)))]
+             sg.Prim((), "solid", [], -1, solid=(5, 1, np.eye(4))),
+             sg.Prim((), "solid", [], -1, solid=(5, 0, np.eye(4)), hidden=True)]  # in a hidden group
     link = NS(graph=lambda sym: g, primitives=lambda sym, nested=True: prims)
     edges = {0: [(2, np.zeros((2, 3))), (3, np.ones((2, 3))), (4, np.ones((2, 3)))], 1: [(2, np.zeros((2, 3)))]}
     monkeypatch.setattr(sg, "_edge_walk", lambda g, gi: edges[gi])
