@@ -282,3 +282,25 @@ def test_a_hosts_parameter_drives_a_nested_types_parameter():
     })
     assert families.associated(recs, 1, {"IsVisiblePD": 1}) == {"IsVisiblePD": 1}
     assert families.associated(recs, 1, {}) == {}
+
+
+def test_a_symbols_nested_text_prints_unless_the_instance_has_its_own(monkeypatch):
+    # a meter's symbol nests the family of its "M"; a cable reference's type variant holds its label's "M1"
+    move = np.array([[1, 0, 0, 2.0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+    text = lambda said, param=None: families.FamilyText((1, 0, 0), (0, 1, 0), (1, 0, 0), [(said, False, False, 0, 0, None)], 9, "Arial", 0, None, param=param)
+    docs = {7: NS(members={10}), 8: NS(members=set())}
+    recs = NS(of=lambda classes, ids: sorted(ids), cls=lambda i: "DBViewDrafting", fields=lambda i: {"m_ownerDBViewId": ID(99), "m_categoryId": ID(-2000150)},
+              graph=lambda i: None, params={})
+    own: list = []
+    for name, value in (("documents", lambda path, standalone=False: docs), ("records", lambda path: recs),
+                        ("instance_transforms", lambda path: {1: np.eye(4), 10: move}), ("instance_family", lambda recs, i: {1: 7, 10: 8}[i]),
+                        ("visibility", lambda recs, d: {}), ("evaluated", lambda recs, d, values: values),
+                        ("instance_values", lambda recs, i, symbol=None: {}), ("nested_values", lambda recs, i, values: (8, {})),
+                        ("family_texts", lambda path, fam, standalone=True: [text("X", param=5)] if fam == 8 else []),
+                        ("_labelled", lambda recs, t, values: t), ("_variant_texts", lambda path, recs, i: own if i == 1 else []),
+                        ("_saved_own", lambda path, recs, i: None), ("_visible_curves", lambda *a, **k: []), ("_line_based", lambda recs, i: False)):
+        monkeypatch.setattr(families, name, value)
+    drawn = lambda: [(t.lines[0][0], float(t.origin[0])) for _o, _m, _c, texts, _cat, i in families._sheet_annotations("model.rvt") if i == 1 for t in texts]
+    assert drawn() == [("X", 3.0)]
+    own.append(text("M1"))
+    assert drawn() == [("M1", 1.0)]

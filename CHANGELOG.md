@@ -44,6 +44,8 @@ All notable changes are listed here. The format follows
 - The annotation symbols inside devices' families (a presence detector's circled "PD", an emergency light's
   mark) print in plans, at their size on paper, in the detail levels they show at. On an MEP model's lighting
   plan recall goes from 94.9% to 98.0%. A type parameter of a nested family now takes its host's value too.
+- Symbols print the text of the families nested in them: the "M" of a meter, "UPS", "FACU". On an MEP model's
+  schematics recall goes up by as much as 1.8 points.
 - A solid Revit does not print (a light source's ball) is left out.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the

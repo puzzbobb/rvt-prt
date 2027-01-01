@@ -771,6 +771,13 @@ def _own_points(path, sym, flip):
             for pts, style in own]
 
 
+def _visibility_of(recs, docs, known, fam):
+    """A family's visibility(), kept in `known`."""
+    if fam not in known:
+        known[fam] = visibility(recs, docs[fam])
+    return known[fam]
+
+
 def _sheet_annotations(path):
     """Annotation family instances (generic annotations, tags, symbols) in the file's views:
     [(owner view id, 4x4 transform, [curve point lists], [FamilyText], BuiltInCategory, instance id
@@ -781,22 +788,25 @@ def _sheet_annotations(path):
     views = ("DBViewDrafting", "DBViewAnonDrafting", "DBViewLegend", "DBViewPlan", "DBViewSheet", "DBView3d",
              "DBViewSection")
     out = []
-    vis_of = {}
+    vis_of: dict = {}
+    seen = functools.partial(_visibility_of, recs, docs, vis_of)
     for iid, m in instance_transforms(path).items():
         owner = objgraph.ref(recs.fields(iid).get("m_ownerDBViewId"))
         fam = instance_family(recs, iid)
         if recs.cls(owner) not in views or fam not in docs:
             continue
-        if fam not in vis_of:
-            vis_of[fam] = visibility(recs, docs[fam])
-        vis, values = vis_of[fam], instance_values(recs, iid)
+        vis, values = seen(fam), instance_values(recs, iid)
         # the type variant's text notes (what the instance's values make of the family's, shown
         # or not, filled in), and the family document's others (labels, and notes it shows)
         variant = _variant_texts(path, recs, iid)
-        seen = {ln[0] for t in variant for ln in t.lines}
+        said = {ln[0] for t in variant for ln in t.lines}
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
-                           if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & seen)]
+                           if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & said)]
         category = element_id(recs.fields(fam).get("m_categoryId"))
+        if category != TITLE_BLOCKS:  # whose nested families are drawn apart (_nested)
+            # a type variant with texts holds its nested labels' too, filled in (1,246 of an MEP
+            # model's 1,467; each at the label's own place or saying the same)
+            texts += [t for t in _nested_texts(path, docs, recs, fam, evaluated(recs, docs[fam], values), seen) if t.param is None or not variant]
         own = _saved_own(path, recs, iid) if category != TITLE_BLOCKS else None
         # one placed along a line is as long as it: its own curves are, its document's masks are not
         # (300 pipes of an MEP model's drainage schematic, each a 1.2 m white strip across the sheet)
@@ -827,11 +837,7 @@ def _device_symbols(path):
     vis_of: dict = {}
     nests: dict = {}  # {family: [its nested annotation instances]}
     symbols, known, out = [], {}, {}
-
-    def seen(fam):
-        if fam not in vis_of:
-            vis_of[fam] = visibility(recs, docs[fam])
-        return vis_of[fam]
+    seen = functools.partial(_visibility_of, recs, docs, vis_of)
     for iid, m in tr.items():
         if iid not in recs.project or iid in owned:
             continue
@@ -864,8 +870,14 @@ def _device_symbols(path):
 def _visible_texts(path, docs, recs, fam, values, seen, depth=0):
     """An annotation family's texts and those of the families it nests (_visible_curves' way), in
     its coordinates; `seen(fam)` a family's visibility()."""
-    out = [_labelled(recs, t, values) for t in family_texts(path, fam) if _shown(seen(fam), values, t.element_id)]
-    tr = instance_transforms(path)
+    return ([_labelled(recs, t, values) for t in family_texts(path, fam) if _shown(seen(fam), values, t.element_id)]
+            + _nested_texts(path, docs, recs, fam, values, seen, depth))
+
+
+def _nested_texts(path, docs, recs, fam, values, seen, depth=0):
+    """_visible_texts of the families an annotation family nests alone, in its coordinates (the
+    "M" of a meter's symbol)."""
+    out, tr = [], instance_transforms(path)
     for i in recs.of(("FamilyInstance",), docs[fam].members) if depth <= 4 else ():
         nested, own = nested_values(recs, i, values)
         if i not in tr or nested not in docs or nested == fam or not _shown(seen(fam), values, i):
