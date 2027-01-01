@@ -58,6 +58,7 @@ drawn. A linked model's worksets are not taken into account.
 - **Text with mixed formatting**: bold or italic changing within a line is not drawn as such.
 - **Section heads and level heads** are drawn simply. The families Revit uses for them are not.
   Elevation markers are drawn by their family where their type names one, else simply too.
+- **Grids with a gap or a custom centre** are drawn in one line pattern from end to end.
 - **Keynotes, revision clouds, matchlines, scope boxes, reference planes**: not measured against
   any reference. Assume they are missing.
 - **The Date/Time Stamp** in a title block shows the time of the rvt-prt print, as day/month/year

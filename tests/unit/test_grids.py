@@ -1,0 +1,60 @@
+"""Where a grid's line starts and stops, and how a line pattern is laid along it."""
+from types import SimpleNamespace
+
+import pytest
+
+from rvt_prt import pdf
+from rvt_prt.elements import grids
+from rvt_prt.render import annotate, state
+from rvt_prt.render.primitives import dash_spans
+
+CENTRE = (36.0, 9.0, 9.0, 9.0)
+
+
+@pytest.mark.parametrize("length, end", [(1881.27, 45.135), (854.63, 35.815)])  # Revit's print of Snowdon's M103
+def test_a_pattern_has_the_same_dash_at_both_ends(length, end):
+    spans = dash_spans(length, CENTRE)
+    assert spans[0] == pytest.approx((0, end), abs=0.01) and spans[-1] == pytest.approx((length - end, length), abs=0.01)
+    gaps = [b[0] - a[1] for a, b in zip(spans, spans[1:])]
+    assert gaps == pytest.approx([9.0] * len(gaps))
+    assert [b - a for a, b in spans[1:-1]] == pytest.approx(([9.0, 36.0] * len(spans))[:len(spans) - 2])
+
+
+def test_a_line_of_one_repeat_and_one_shorter():
+    assert dash_spans(18.0, (9.0, 9.0)) == [(0.0, 4.5), (13.5, 18.0)]
+    assert dash_spans(17.0, (9.0, 9.0)) == [(0.0, 17.0)]
+
+
+@pytest.mark.parametrize("boxed, ends", [(False, (20, 80)), (True, (10, 90))])
+def test_only_a_scope_boxs_grid_runs_past_its_ends(monkeypatch, boxed, ends):
+    monkeypatch.setattr(state, "PLAN_VIEWS", {9})
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    monkeypatch.setattr(state, "GRID_TYPES", {3: grids.GridType(10 / 72 / 12, None)})
+    v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(0, 0, 100, 100),
+                        scale=1 / 72 / 12, offset=(0, 0), hidden_elements=frozenset(), halftones=frozenset())
+    page = pdf.new_document().new_page(width=100, height=100)
+    annotate.draw_grids(page, [v], [grids.Grid(1, "A", (20.0, 50.0), (80.0, 50.0), 3, boxed=boxed)])
+    [line] = pdf.page_drawings(page)
+    assert (line["rect"].x0, line["rect"].x1) == pytest.approx(ends, abs=0.6)
+
+
+def test_a_scope_box_is_read_from_the_grids_parameter():
+    ident = lambda v: {"m_id": {"m_id64": v}}
+    record = lambda param, value: SimpleNamespace(objects=[SimpleNamespace(
+        name="ParamValueSetElementId", fields={"m_paramSet": [{"m_paramId": ident(param), "m_value": ident(value)}]})])
+    assert grids._boxed(record(grids.SCOPE_BOX, 77))
+    assert not grids._boxed(record(grids.SCOPE_BOX, -1)) and not grids._boxed(record(-5, 77))
+
+
+def test_a_patterned_grid_is_unbroken_pieces_with_a_dash_at_each_end(monkeypatch):
+    monkeypatch.setattr(state, "PLAN_VIEWS", {9})
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    monkeypatch.setattr(state, "GRID_TYPES", {3: grids.GridType(0.0, None, dashes=(8.0, 2.0))})
+    v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(0, 0, 100, 100),
+                        scale=1 / 72 / 12, offset=(0, 0), hidden_elements=frozenset(), halftones=frozenset())
+    page = pdf.new_document().new_page(width=100, height=100)
+    annotate.draw_grids(page, [v], [grids.Grid(1, "A", (20.0, 50.0), (80.0, 50.0), 3)])
+    ends, middle = pdf.page_drawings(page)
+    runs = sorted((i[1].x, i[2].x) for d in (ends, middle) for i in d["items"])
+    assert [x for run in runs for x in run] == pytest.approx([20, 24, 24, 76, 76, 80], abs=0.01)  # (60 - 6 x 10 + 8) / 2 = 4
+    assert middle["dashes"] == "[ 8 2 ] 8"  # from its gap

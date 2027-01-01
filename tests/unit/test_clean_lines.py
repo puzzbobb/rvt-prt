@@ -31,10 +31,10 @@ def test_ends_a_hair_apart_meet():
 
 def test_a_pattern_runs_on_around_a_corner():
     path = ([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], False)
-    dashes = primitives.path_dashes(path, (6.0, 2.0))  # half a dash first: 0-3, 5-11 (over the corner), 13-19
+    dashes = primitives.path_dashes(path, (6.0, 2.0))  # 0-5, 7-13 (over the corner), 15-20
     assert [len(d) for d, _c in dashes] == [2, 3, 2]
-    assert dashes[1][0] == [(5.0, 0.0), (10.0, 0.0), (10.0, 1.0)]
-    assert dashes[2][0][-1] == (10.0, 9.0)
+    assert dashes[1][0] == [(7.0, 0.0), (10.0, 0.0), (10.0, 3.0)]
+    assert dashes[2][0][-1] == (10.0, 10.0)
 
 
 def test_clean_lines_join_strokes_alike_and_mitre_them(monkeypatch):

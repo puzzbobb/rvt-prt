@@ -185,16 +185,33 @@ def _straightened(pts, closed):
     return keep
 
 
+def dash_spans(length, pattern):
+    """[(from, to)] of the dashes along a line `length` points long in a line pattern (dash, gap,
+    ... points, starting with a dash), as Revit places them: every dash and gap at its own size
+    but the first and last, which are the pattern's first dash, alike, and take up what the whole
+    repeats leave, (length - n x repeat + dash) / 2 each. Snowdon's grids (36 9 9 9) start and end
+    with 45.14 pt on 1,881.27 and 35.82 on 854.63, as this gives; test02's door swing, 18 pt
+    lines in 9 / 9, with 4.5. A line shorter than a repeat is solid."""
+    repeat = float(sum(pattern))
+    n = int(length / repeat + 1e-6) if repeat > 0 else 0
+    if not n:
+        return [(0.0, length)]
+    first = (length - n * repeat + float(pattern[0])) / 2
+    edges = np.concatenate([[0.0], np.cumsum(pattern)]).tolist()
+    start, out = first - float(pattern[0]), [(0.0, first)]
+    for k in range(n):
+        for i in range(2, len(pattern), 2):  # the repeat's other dashes, then the next repeat's first
+            out.append((start + k * repeat + edges[i], start + k * repeat + edges[i + 1]))
+        at = start + (k + 1) * repeat
+        out.append((at, at + float(pattern[0]) if k < n - 1 else length))
+    return out
+
+
 def path_dashes(path, pattern):
-    """The dashes [([(x, y)], False)] of a polyline (pts, closed) drawn in a line pattern (as
-    fitted_dashes: at its own size, started halfway through its first dash), the pattern running
-    on along the polyline; a dash over a corner bends around it."""
+    """The dashes [([(x, y)], False)] of a polyline (pts, closed) drawn in a line pattern
+    (dash_spans), the pattern running on along the polyline; a dash over a corner bends around
+    it."""
     pts, _closed = path
-    pat = np.asarray(pattern, float)
-    period = float(pat.sum())
-    if period <= 0:
-        return [(pts, False)]
-    edges = np.concatenate([[0.0], np.cumsum(pat)]).tolist()
     seg = [math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:])]
     along = np.concatenate([[0.0], np.cumsum(seg)]).tolist()
     total = along[-1]
@@ -208,14 +225,9 @@ def path_dashes(path, pattern):
         return (x0 + t * (x1 - x0), y0 + t * (y1 - y0)), i
 
     out = []
-    t = -float(pat[0]) / 2
-    while t < total:
-        for i in range(0, len(pat), 2):
-            a, b = max(t + edges[i], 0.0), min(t + edges[i + 1], total)
-            if b > a:
-                (pa, ia), (pb, ib) = point(a), point(b)
-                out.append(([pa] + [tuple(p) for p in pts[ia + 1:ib + 1]] + [pb], False))
-        t += period
+    for a, b in dash_spans(total, pattern):
+        (pa, ia), (pb, ib) = point(a), point(b)
+        out.append(([pa] + [tuple(p) for p in pts[ia + 1:ib + 1] if tuple(p) != pb] + [pb], False))
     return out
 
 
@@ -253,31 +265,19 @@ def _joined_runs(x, y, tol=0.01):
 
 
 def fitted_dashes(x, y, pattern):
-    """(x, y) of the dashes of N segments ((N, 2) points) drawn in a line pattern (dash, gap, ...
-    points, starting with a dash), as Revit prints them: at the pattern's own size, started
-    halfway through its first dash (test02's elevation door swing, 18 pt lines in a 9 / 9 "Dash":
-    4.5 dash, 9 gap, 4.5 dash, so a dash at each end and its chevron at the hinge side). Pieces
-    of one line (hidden-line removal) are joined first."""
+    """(x, y) of the dashes of N segments ((N, 2) points) drawn in a line pattern (dash_spans).
+    Pieces of one line (hidden-line removal) are joined first."""
     x, y = _joined_runs(x, y)
-    pat = np.asarray(pattern, float)
-    period = pat.sum()
-    if period <= 0:
+    if sum(pattern) <= 0:
         return x, y
-    phase = pat[0] / 2
-    edges = np.concatenate([[0.0], np.cumsum(pat)])
     xs, ys = [], []
     for (x0, x1), (y0, y1) in zip(x.tolist(), y.tolist()):
-        L = float(np.hypot(x1 - x0, y1 - y0))
+        L = math.hypot(x1 - x0, y1 - y0)
         if L < 1e-9:
             continue
-        t = -phase
-        while t < L:
-            for i in range(0, len(pat), 2):  # the dashes of one repeat
-                a, b = max(t + edges[i], 0.0), min(t + edges[i + 1], L)
-                if b > a:
-                    xs.append((x0 + a / L * (x1 - x0), x0 + b / L * (x1 - x0)))
-                    ys.append((y0 + a / L * (y1 - y0), y0 + b / L * (y1 - y0)))
-            t += period
+        for a, b in dash_spans(L, pattern):
+            xs.append((x0 + a / L * (x1 - x0), x0 + b / L * (x1 - x0)))
+            ys.append((y0 + a / L * (y1 - y0), y0 + b / L * (y1 - y0)))
     return np.array(xs).reshape(-1, 2), np.array(ys).reshape(-1, 2)
 
 

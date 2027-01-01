@@ -15,9 +15,11 @@ not moved reads 0.0; m_endBubbleOverrides bit 0x20 marks the bubble end moved, 0
 site plan pulls its grid 01's bubble end 20.3 ft in (174.4 against 194.7), and Revit's print of
 it draws the heads there, not at the model ends. A view without one draws the model ends.
 
-Drawn from the grid's type (GridAttributes, see GridType): the line runs the type's
-m_endSegmentsLength (paper) past the extents, clipped to each plan viewport's crop grown by that
-length; the head symbol (m_familyTagId) at the bubble end, sized by the extent of its saved
+Drawn from the grid's type (GridAttributes, see GridType): the line stops at the extents, or,
+where a scope box sets them (parameter -1012201, the datum's Scope Box), runs the type's
+m_endSegmentsLength (paper) past both: Snowdon's 15 grids have a scope box and print 72 pt past
+each end, an MEP model's 16 have none and print to their ends (of 268 free ends inside their
+crops, 237 within 0.5 pt). Either is clipped to each plan viewport's crop grown by that length; the head symbol (m_familyTagId) at the bubble end, sized by the extent of its saved
 graphics, with the name in its label's text type; the centre segment in the projection style of
 m_categoryForCenterSegment (pen and line pattern). The head is drawn from its family's own
 curves (families.py), a circle sized by the symbol's extents when the family has none.
@@ -26,6 +28,8 @@ import functools
 import math
 from dataclasses import dataclass
 
+
+SCOPE_BOX = -1012201  # DATUM_VOLUME_OF_INTEREST
 
 
 @dataclass
@@ -36,12 +40,13 @@ class Grid:
     end: tuple
     type_id: int | None = None  # Grid.m_attrId: its GridAttributes
     in_views: dict | None = None  # {view id: (bubble end, other end)} where a view moves its ends
+    boxed: bool = False  # a scope box sets its extents
 
 
 @dataclass
 class GridType:
-    """GridAttributes: m_endSegmentsLength (paper feet: how far the line runs past the grid's
-    extents, Snowdon's "M Grid" 1/12), m_familyTagId (the head symbol), and the head symbol's
+    """GridAttributes: m_endSegmentsLength (paper feet: how far the line may run past a
+    crop, and a scope box's grid past its extents, Snowdon's "M Grid" 1/12), m_familyTagId (the head symbol), and the head symbol's
     extents (its bubble's half size, paper feet) and label text type (font, size feet); its line
     pattern (dashes) and pen number decoded from m_categoryForCenterSegment -> GStyleElem."""
     end_length: float
@@ -50,7 +55,7 @@ class GridType:
     font: str = "Arial"
     size_ft: float | None = None
     head_curves: list | None = None  # the head family's curves (paper feet about the symbol origin)
-    dashes: str | None = None  # PDF dash array (e.g. "[36 9 9 9] 0"), None when solid
+    dashes: tuple | None = None  # its line pattern (dash, gap, ... points), None when solid
     pen: int = 1  # the line's annotation pen
     head_pen: int = 1  # the head's: its family's category's (Grid Heads)
 
@@ -108,6 +113,13 @@ def _view_end(plane, rec):
     return None
 
 
+def _boxed(graph):
+    """Whether a datum's record names a scope box (its Scope Box parameter, an element id)."""
+    from ..core import objgraph
+    return any((objgraph.ref(e.get("m_value")) or -1) > 0 for o in graph.objects if o.name == "ParamValueSetElementId"
+               for e in o.fields.get("m_paramSet") or [] if e["m_paramId"]["m_id"]["m_id64"] == SCOPE_BOX)
+
+
 def _read(rf, path):
     from ..core import objgraph
     planes, out = {}, []
@@ -116,7 +128,7 @@ def _read(rf, path):
         plane = next((o.fields for o in g.objects if o.name == "Plane"), None)
         ends = _ends(plane) if plane else None
         if f.get("m_text") and ends:
-            out.append(Grid(eid, f["m_text"], *ends, objgraph.ref(f.get("m_attrId"))))
+            out.append(Grid(eid, f["m_text"], *ends, objgraph.ref(f.get("m_attrId")), boxed=_boxed(g)))
             planes[eid] = plane
     moved = {}
     for _eid, g in objgraph.elements(path, ("ExtentElem",)):
@@ -154,12 +166,15 @@ def _grid_types(rf, path):
         f = g.objects[0].fields
         head = objgraph.ref(f.get("m_familyTagId"))
         t = GridType(f.get("m_endSegmentsLength") or 0.0, head)
-        style = projection.get(objgraph.ref(f.get("m_categoryForCenterSegment")))
-        if style is None or style not in dashes:
+        # a continuous line (m_centerSegmentStyle 0) is all in the type's own style; the centre's own
+        # is a custom centre's (2), whose ends are not drawn apart yet
+        own = objgraph.ref((f.get("m_lineAndTextAttr") or {}).get("m_categoryId"))
+        style = projection.get(own if f.get("m_centerSegmentStyle") == 0 else objgraph.ref(f.get("m_categoryForCenterSegment")))
+        if style is None or style not in dashes and f.get("m_centerSegmentStyle") != 0:
             style = projection.get(objgraph.ref(f.get("m_leaderCategoryId")), style)
         if style is not None:
             if style in dashes:
-                t.dashes = "[" + " ".join(f"{v:g}" for v in dashes[style]) + "] 0"
+                t.dashes = dashes[style]
             if style_pens.get(style):
                 t.pen = style_pens[style]
         if head in symbols:

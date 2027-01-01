@@ -8,7 +8,7 @@ import numpy as np
 from .. import pdf
 from ..model import fonts, pens
 from . import state
-from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
+from .primitives import PT, dash_spans, draw_leader, in_crop, stroke_segments, to_sheet
 from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
@@ -176,8 +176,9 @@ def draw_grids(page, viewports, grids):
             if L < 1e-6:
                 continue
             u = (dx / L, dy / L)
-            a = (start[0] - m * u[0], start[1] - m * u[1])  # the bubble end
-            line = LineString([view(a), view((end[0] + m * u[0], end[1] + m * u[1]))])
+            past = m if g.boxed else 0.0  # a scope box's grid runs on past its ends
+            a = (start[0] - past * u[0], start[1] - past * u[1])  # the bubble end
+            line = LineString([view(a), view((end[0] + past * u[0], end[1] + past * u[1]))])
             if not line.intersects(crop):
                 continue
             x0, y0, x1, y1 = v.crop
@@ -202,7 +203,16 @@ def draw_grids(page, viewports, grids):
         width, head_width = ((pens.annotation_width_pt(state.PEN_PATH, pen) if state.PEN_PATH else None) or 0.24
                              for pen in (gt.pen, gt.head_pen))
         p, q = sheet(at(t0)), sheet(at(t1))
-        ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], ink, width, dashes=gt.dashes)
+        # the end dashes and, from the gap after the first, the rest in the pattern: a DXF or DWFx,
+        # which has no patterns, keeps an unbroken line, as Revit's DXF has it
+        spans = dash_spans(math.hypot(q.x - p.x, q.y - p.y), gt.dashes) if gt.dashes else []
+        if len(spans) > 1:
+            f = spans[0][1] / spans[-1][1]
+            c, d = ((p.x + k * (q.x - p.x), p.y + k * (q.y - p.y)) for k in (f, 1 - f))
+            ops = pdf.polyline_ops(page, [[(p.x, p.y), c], [d, (q.x, q.y)]], ink, width)
+            ops += pdf.polyline_ops(page, [[c, d]], ink, width, dashes=f"[{' '.join(f'{v:g}' for v in gt.dashes)}] {gt.dashes[0]:g}")
+        else:
+            ops = pdf.polyline_ops(page, [[(p.x, p.y), (q.x, q.y)]], ink, width)
         if gt.head_curves:
             ops += pdf.polyline_ops(page, [[(centre.x + x * PT, centre.y - y * PT) for x, y, *_z in pts] for pts in gt.head_curves],
                                     ink, head_width, fill=(1, 1, 1))
