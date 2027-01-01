@@ -70,3 +70,28 @@ def test_family_text_is_squeezed_about_its_anchor(monkeypatch):
         return x0, x1
     (a0, a1), (b0, b1) = extent(1.0), extent(0.8)
     assert b1 - b0 == pytest.approx(0.8 * (a1 - a0), rel=0.01) and b0 + b1 == pytest.approx(400, abs=0.5)
+
+
+def _symbol_words(monkeypatch, sx, sy, flags=0x240, **kw):
+    """(first word's x, its y, upright) of a symbol's text, the symbol mirrored by `sx`, `sy`."""
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    page = pdf.new_document().new_page(width=400, height=400)
+    text = families.FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), [("CORE ROOM", False, False, 0, 0, None)], 20.0, "Arial", flags, None, **kw)
+    annotate._draw_family(page, lambda p: (sx * p[0] + 200 / 864, sy * p[1] + 200 / 864), [], [text])
+    lines = [ln for b in page.get_text("dict")["blocks"] for ln in b.get("lines", [])]
+    return [("".join(s["text"] for s in ln["spans"]).strip(), ln["bbox"], ln["dir"]) for ln in lines]
+
+
+def test_a_mirrored_symbols_text_reads_as_ever_in_its_mirrored_place(monkeypatch):
+    (_t, plain, _d), = _symbol_words(monkeypatch, 1, 1)
+    (_t, across, d), = _symbol_words(monkeypatch, -1, 1)
+    (_t, down, e), = _symbol_words(monkeypatch, 1, -1)
+    assert d == e == pytest.approx((1.0, 0.0), abs=1e-6)
+    assert plain[0] == pytest.approx(200, abs=3) and across[2] == pytest.approx(200, abs=3)  # from the other side
+    assert across[1] == pytest.approx(plain[1], abs=0.5)
+    assert plain[1] > 195 and down[3] < 205  # below its place; above it
+
+
+def test_a_symbols_note_wraps_at_its_box(monkeypatch):
+    assert [t for t, *_r in _symbol_words(monkeypatch, 1, 1, width_ft=90 / 864)] == ["CORE", "ROOM"]
+    assert [t for t, *_r in _symbol_words(monkeypatch, 1, 1, width_ft=200 / 864)] == ["CORE ROOM"]

@@ -410,11 +410,28 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
         ang = math.degrees(math.atan2(tip[1] - o[1], tip[0] - o[0]))
         h_anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
         v_anchor = "middle" if t.flags & 0x400 else "bottom" if t.flags & 0x800 else "top"
+        align = t.align
+        head = place(tuple(np.add(t.origin, t.up)))
+        if (tip[0] - o[0]) * (head[1] - o[1]) < (tip[1] - o[1]) * (head[0] - o[0]):
+            # in a mirrored symbol the text's place is mirrored and its letters are not: it reads
+            # on from the other end, or hangs from its other edge (the room names of an MEP
+            # model's drainage schematic, mirrored, had printed upside down)
+            if -90.1 < ang <= 89.9:
+                v_anchor = {"top": "bottom", "bottom": "top"}.get(v_anchor, v_anchor)
+            else:
+                ang += 180
+                swap = {"left": "right", "right": "left"}
+                h_anchor, align = swap.get(h_anchor, h_anchor), swap.get(align, align)
         size = t.size_pt
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
         src = [ln for ln in t.lines]
         while src and not src[-1][0].strip():
             src = src[:-1]
+        if t.width_ft:  # wrapped at its box, as a note is
+            box = t.width_ft * PT
+            whole = lambda ln: true_len(ln[0], (t.family, ln[1], ln[2]), size) * t.width_factor <= box + NOTE_SLACK  # noqa: B023
+            src = [(part, *ln[1:]) for ln in src
+                   for part in ([ln[0]] if whole(ln) else wrap(ln[0], box + min(BREAK_SLACK * size, NOTE_SLACK), size, (t.family, ln[1], ln[2]), t.width_factor))]
         height = len(src) * pitch
         top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
         c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
@@ -423,7 +440,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             # a boxed note: white-filled border, the width of its widest line, 1.257 x size a line
             widest = max(text_len(text, f, size) * fonts.widening(text, f) for text, bold, italic, *_r in src
                          for f in ((t.family, bold, italic),)) * t.width_factor
-            left = {"left": 0, "centre": -widest / 2, "right": -widest}[t.align or h_anchor]
+            left = {"left": 0, "centre": -widest / 2, "right": -widest}[align or h_anchor]
             bh = len(src) * 1.257 * size
             btop = {"top": 0, "middle": -bh / 2, "bottom": -bh}[v_anchor]
             shape = page.new_shape()
@@ -434,7 +451,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             font = (t.family, bold, italic)
             wide = t.width_factor * fonts.widening(text, font)
             w = text_len(text, font, size) * wide
-            lx = {"left": 0, "centre": -w / 2, "right": -w}[t.align or h_anchor]
+            lx = {"left": 0, "centre": -w / 2, "right": -w}[align or h_anchor]
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
             colour = shade(getattr(t, "colour", None) or (0, 0, 0))

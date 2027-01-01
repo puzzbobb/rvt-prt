@@ -49,6 +49,7 @@ class FamilyText:
     element_id: int | None = None  # its element in the family document (visibility looks it up)
     colour: tuple | None = None  # its type's Color (titleblock.type_colour), None for black
     width_factor: float = 1.0  # its type's Width Factor (titleblock.TEXT_WIDTH_SCALE): its text squeezed to it
+    width_ft: float | None = None  # its box's, which its lines wrap at
 
 
 @dataclass
@@ -539,7 +540,8 @@ def _family_texts(path, family_id, standalone):
                       if isinstance(d, dict) and "m_paramId" in d), None)
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
                               titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
-                              _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId")))))
+                              _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId"))),
+                              f.get("m_width") or None))
     return out
 
 
@@ -961,7 +963,8 @@ def _symbol_texts(path, sid):
             continue
         bx, by = t.base
         out.append(FamilyText((*t.origin[:2], 0.0), (-by, bx, 0.0), (bx, by, 0.0), t.lines, t.size_pt, t.family,
-                              t.flags, None, colour=_type_colour(path, recs, t.type_id), width_factor=_width_factor(recs, t.type_id)))
+                              t.flags, None, colour=_type_colour(path, recs, t.type_id), width_factor=_width_factor(recs, t.type_id),
+                              width_ft=t.width or None))
     return out
 
 
