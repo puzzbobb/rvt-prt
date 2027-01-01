@@ -187,6 +187,7 @@ All notable changes are listed here. The format follows
 - Detail splines print as curves in their own line style: each had been the straight line between its ends, in black.
 - A symbol's label whose text parameter is left empty prints nothing, not its family's sample text ("N/C").
 - A filled region keeps its holes: an MEP model's earthing schematic had its white rooms grey (precision 98.7% to 99.8%).
+- A line pattern's dots are 1.5 points long, as Revit prints them, and lengthen the pattern (they hardly showed).
 
 ### Changed
 

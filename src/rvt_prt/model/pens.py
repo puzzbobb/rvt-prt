@@ -139,6 +139,11 @@ def line_patterns(path):
     return diskcache.cached(path, "line_patterns", ("pens", "objgraph", "registry"), lambda: _line_patterns(path))
 
 
+# A line pattern's dot (m_type 2, of no length) is a stroke 1.5 points long that its pattern grows by:
+# an MEP model's "Dash Dot Dot" repeats in Revit's print every 32.77 points, its dashes and spaces 29.8
+DOT_PT = 1.5
+
+
 def _line_patterns(path):
     out = {}
     for eid, g in _records(path, "LinePatternElem"):
@@ -146,7 +151,7 @@ def _line_patterns(path):
         segs = lp.get("m_segs") if lp else None
         if not segs:
             continue
-        vals = [(max(s["m_data"] * PT_PER_FT, 0.1), s["m_type"] != 1) for s in segs]
+        vals = [(DOT_PT if s["m_type"] == 2 else max(s["m_data"] * PT_PER_FT, 0.1), s["m_type"] != 1) for s in segs]
         if not vals[0][1]:
             vals = vals[1:] + vals[:1]
         out[eid] = tuple(round(v, 3) for v, _d in vals)
