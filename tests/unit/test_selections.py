@@ -45,6 +45,16 @@ def test_a_solid_hides_the_line_under_it(tmp_path, monkeypatch):
     assert beside is saved._compiled(1)[2][2]  # untouched: the primitive's own segments
 
 
+def test_a_fitting_hung_over_the_cut_hides_its_own_lines(tmp_path, monkeypatch):
+    # a light over a plan's cut plane is drawn whole, seen from above: nothing of it is cut away
+    saved = _saved(tmp_path, monkeypatch)
+    saved.instances = {5: (1, np.eye(4))}
+    length = lambda cut, over: sum(np.abs(w[:, 1, 0] - w[:, 0, 0]).sum() for w, local, _c, _s in
+                                   saved.plan(5, np.eye(4), cut, -9.0, None, over)[1] if np.allclose(w[:, :, 1], 1) and np.allclose(w[:, :, 2], 0))
+    assert abs(length(-1.0, np.inf) - 2) < 2e-3  # of the line's 4 ft under the box, the 2 ft beside it
+    assert abs(length(3.0, None) - 2) < 2e-3  # as where it stands under the cut
+
+
 def test_uncovered_parts_as_one_by_one():
     rng = np.random.default_rng(7)
     seg = np.sort(rng.integers(0, 40, 300))

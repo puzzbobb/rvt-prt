@@ -230,9 +230,11 @@ class Paint:
             got = self._kept.get(key)
             if got is None:
                 parts = []
-                for _conds, kind, _local, i in saved._selected(sym, up, right, v.detail_level, level, False):
-                    if kind != "solid":
-                        continue
+                zs = saved._points(sym) @ R[2] + T[2]
+                through = bool(len(zs) and zs.min() < cut < zs.max())
+                for conds, kind, _local, i in saved._selected(sym, up, right, v.detail_level, level, False):
+                    if kind != "solid" or not through and any(c[0] == "dir" and c[1] in (6, 7) for c in conds):
+                        continue  # a cut representation fills nothing uncut: an MEP model's downlights print unfilled
                     faces = self.faces.get((sym, i))
                     if not isinstance(faces, list):
                         mesh = saved.meshes.get((sym, i))

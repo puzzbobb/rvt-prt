@@ -38,6 +38,9 @@ All notable changes are listed here. The format follows
 - Cones in families (lamp shades, reducers) have their real size: a cone's surface was read by its height where
   Revit keeps the length of its side, and a wide one came out over four times too large. All 606 edges
   checked in four models now meet the flat faces they border, and none did.
+- Lights, and other fittings Revit shows above a plan's cut, are filled in the Consistent Colors style as
+  ducts are, and hide the parts inside them: a hanging light had shown its fixings. On an MEP model's
+  lighting plan the share of ink far off Revit's colour goes from 10.7% to 7.0%.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

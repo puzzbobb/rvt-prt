@@ -114,8 +114,39 @@ def _raised(tag, category, top):
 
 def test_a_shaft_the_plan_cuts_does_not_hide_the_duct_in_it():
     shaft, areas = _raised(1, -2000151, 12.0), {2: (box(0, 0, 1, 1), 10.0)}
+    shaft.verts = np.concatenate([shaft.verts, shaft.verts - (0, 0, 12.0)])  # up from the floor
     assert _stack([shaft], areas) == [2, 1]  # by their tops
     assert _stack([shaft], areas, cut=5.0) == [1, 2]  # the shaft is seen from the cut down
+
+
+def test_a_light_hung_over_the_cut_is_over_the_duct_under_it():
+    light, areas = _raised(1, -2001120, 12.0), {2: (box(0, 0, 1, 1), 10.0)}
+    assert _stack([light], areas, cut=5.0) == [2, 1]
+
+
+def test_a_light_over_the_cut_is_filled_and_a_wall_over_it_is_not():
+    v = SimpleNamespace(discipline=1, halftones=frozenset(), halftone_links=frozenset())
+    of = linework._painter(paint(), [_raised(7, -2001120, 8.0), _raised(8, -2000011, 8.0)], {}, v, 5.0, 9.0, linework.Pale(v))
+    assert [f[1] for f in of(7, -2001120)] == [BLUE] and of(8, -2000011) == []
+
+
+def test_a_cut_representation_fills_only_what_the_cut_goes_through():
+    from rvt_prt.elements import savedgraphics as sg
+
+    class Solid:
+        kind, category = "solid", None
+
+        def __init__(self, points, conds=()):
+            self.points, self.conds = points, conds
+    tris = slab(0, 0, 1, 1, 0.0)
+    flat = Solid([np.array([[0, 0, 0], [1, 0, 0], [1, 1, 1]], float)], (("dir", 6, False, (0.0, 0.0, 1.0), None),))
+    mesh = tris.reshape(-1, 3).astype(np.float32), np.arange(6, dtype=np.int32).reshape(-1, 3)
+    saved = sg.Saved("model.rvt", {8: (1, np.eye(4))}, {1: [flat]}, {(1, 0): mesh})
+    p = paint(symbols=SimpleNamespace(saved=saved, place=np.eye(4)))
+    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), detail_level=2)
+    light = SimpleNamespace(tag=8, category=-2001120)
+    assert p.of(light, v, -3.0, 9.0) == []  # hung over the cut
+    assert len(p.of(light, v, 0.5, 9.0)) == 1
 
 
 def test_a_risers_symbol_is_over_its_bend_and_under_what_stands_between():

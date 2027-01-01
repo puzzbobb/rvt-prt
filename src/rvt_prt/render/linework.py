@@ -457,7 +457,7 @@ def _painter(paint, items, footprints, v, cut, top, pale):
             got = [(footprints[tag][0], *paint.surface(None, tag, category, clear))]
         elif tag in by_id:
             it = by_id[tag]
-            got = paint.of(it, v, cut, top if it.category in linkgeom.MEP_ABOVE_CUT else None, clear)
+            got = paint.of(it, v, cut, top if it.category in linkgeom.ABOVE_CUT else None, clear)
         else:
             got = []
         if category not in pale:
@@ -482,7 +482,10 @@ def _relooked(lines, changed, items, up, paint=None, footprints=(), cut=None, ma
     heights.update({tag: top for tag, (_area, top) in dict(footprints).items()})
     tops = dict(heights)
     if cut is not None:
-        tops.update({it.tag: min(tops[it.tag], cut) for it in items if it.tag in tops and it.category not in linkgeom.MEP_ABOVE_CUT})
+        for it in items:  # a light hung over the cut keeps its own height; a zone's box the cut goes through does not
+            if it.tag in tops and it.category not in linkgeom.MEP_ABOVE_CUT and not (
+                    it.category in linkgeom.ABOVE_CUT and it.verts[:, 2].min() >= cut):
+                tops[it.tag] = min(tops[it.tag], cut)
     split = []
     for tag, joined, layer, _fill in marks:
         own = tops.get(tag, -math.inf), heights.get(tag, -math.inf), tag

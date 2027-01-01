@@ -1002,6 +1002,9 @@ CEILING_PLAN_OCCLUDERS = {-2000032, -2000035}
 # precision -0.35) nor, together, electrical fixtures, lighting devices, plumbing fixtures and
 # specialty equipment (M100 -14)
 MEP_ABOVE_CUT = {-2008000, -2008010, -2008013, -2001140, -2008130, -2008126, -2001040}
+# every category so drawn: with lights, windows, casework, ... (plan_lines), by their lines and, in a
+# view of solid colours, their fills (linework._painter)
+ABOVE_CUT = MEP_ABOVE_CUT | {-2001120, -2000014, -2001000, -2000040, -2000151, -2000100}
 
 # what also hides, in a ceiling plan, the building's own elements behind it (not SHOWS_THROUGH's),
 # whichever linked model each is in: walls, roofs, curtain panels and mullions above the cut.
@@ -1284,7 +1287,7 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
             continue
         # above the cut up to the view's top: windows, casework (-2001000) and generic models, as
         # Revit's view range shows them, lights, columns, and the MEP categories
-        is_overhead = (cat or 0) in (-2001120, -2000014, -2001000, -2000040, -2000151, -2000100) or (cat or 0) in MEP_ABOVE_CUT or _cls in ("IfcLightFixture", "IfcWindow", "IfcColumn")
+        is_overhead = (cat or 0) in ABOVE_CUT or _cls in ("IfcLightFixture", "IfcWindow", "IfcColumn")
         vis = getattr(saved, "visibility", {}).get(it.tag) if saved is not None else None
         if vis is not None and vis != -1 and not vis & 0x08:
             continue  # a nested family its parent hides in plans (savedgraphics.nested_visibility)

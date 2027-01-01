@@ -1039,6 +1039,9 @@ class Saved:
         zs = pts @ R[2] + T[2] if len(pts) else np.zeros(0)
         through = bool(len(zs) and zs.min() < cut < zs.max())
         uncut = cut_only_through and not through
+        if top is None and overhead_top is not None and len(zs) and zs.min() >= cut:
+            cut_local = None  # wholly above the cut and drawn whole, its own solids hiding what is under them: cut
+            # away as what stands over a cut is, none did, and a hanging light showed the parts in its housing
         sel = self._selected(sym, vdir, vright, detail, cut_local, uncut)
         prims = self.prims[sym]
         for want_sil in (False, True):
