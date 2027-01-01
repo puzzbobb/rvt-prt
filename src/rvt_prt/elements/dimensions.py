@@ -116,7 +116,7 @@ def _follow(g, ptr):
 def _style(path, eid, formats):
     """(Style, its value formatter) of a DimensionStyle, None where it is not one."""
     from ..model import units
-    from .annotations import CAP_HEIGHT
+    from .annotations import points
     bodies, decoder = objgraph.channel_bodies(path, 102), objgraph.decoder(path)
     if eid not in bodies:
         return None
@@ -135,7 +135,7 @@ def _style(path, eid, formats):
         for o in decoder.graph(bodies[font]).objects:
             if o.name == "Font" and o.fields.get("m_size"):  # the cap height, as a text type's (annotations.text_notes)
                 s.family = o.fields.get("m_name") or s.family
-                s.size_pt = round(o.fields["m_size"] * 864 / CAP_HEIGHT * 2) / 2
+                s.size_pt = points(o.fields["m_size"], s.family)
     tick = objgraph.ref(f.get("m_arrowHeadStyleId"))
     if tick in bodies:
         t = decoder.graph(bodies[tick])

@@ -51,11 +51,6 @@ def scale_text(scale):
     return f"1 : {ratio}"
 
 
-def annotations_cap():
-    from ..elements import annotations
-    return annotations.CAP_HEIGHT
-
-
 LINE_PITCH = 1.137  # Revit's line spacing for a note, x the text size (Snowdon prints)
 
 

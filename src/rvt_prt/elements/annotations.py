@@ -25,6 +25,11 @@ from ..model import units
 
 RTF = b"{\\rtf"
 CAP_HEIGHT = 0.716  # Arial's cap height per em: Revit's text size is the cap height
+# ... and of fonts whose own differs, by what Revit made of their types' sizes (the RTF's \fs, in half
+# points): Verdana's types of 1.8, 2.5, 3.5, 5, 7 and 30 mm are 14, 20, 27, 39, 55 and 234 (an MEP
+# model's 2,700 notes, and its Revit prints), all six only at 0.7253 to 0.7268; Georgia's of 3/32" is 20,
+# not Arial's 19 (Snowdon Architectural)
+CAP_HEIGHTS = {"georgia": 0.692, "verdana": 0.726}
 MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens", "families", "roomtags", "filters",
            "units", "dimensions")
 
@@ -83,6 +88,11 @@ def _decode_hex(body, rtf):
     return re.sub(r"\\f(\d+)(?![0-9])|((?:\\'[0-9a-fA-F]{2})+)", sub, body)
 
 
+def points(size_ft, family):
+    """The size in points Revit prints a text type of `size_ft` at, to the half point."""
+    return round(size_ft * 864 / CAP_HEIGHTS.get((family or "").lower(), CAP_HEIGHT) * 2) / 2
+
+
 def rtf_to_text(rtf: str):
     """Plain text and the first \\fs size (points) of a RichEdit RTF block."""
     m = re.search(r"\\fs(\d+)", rtf)
@@ -134,10 +144,10 @@ def _text_notes(rf, path):
         align = "centre" if "\\qc" in rtf else "right" if "\\qr" in rtf else None  # None: follow the anchor
         # Revit sizes a note by its type (the RTF's \fs can be stale: M101's "Electrical
         # Transformer Pad" says 25 pt, its type 10352 is 3/32" and prints 9.5 pt); the type's size
-        # is the cap height: points = size / 0.716, to the half point
+        # is the cap height (points)
         typed = fonts.get(objgraph.ref(f.get("m_attrId")))
         if typed:
-            size = round(typed[1] * 864 / CAP_HEIGHT * 2) / 2
+            size = points(typed[1], typed[0])
         note = TextNote(eid, objgraph.ref(f.get("m_ownerDBViewId")), tuple(f["m_orig"]), text.rstrip("\x00").strip(), size,
                         f.get("m_lineWidth"), align, f.get("m_flags", 0x2240) & 0xFFFF)
         note.family = _tb.rtf_family(rtf)

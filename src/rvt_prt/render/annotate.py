@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, draw_underline, put_text, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 SECTIONS = -2000200  # the category view filters on section marks name ("Doc Section" filters, a 156 MB MEP model)
@@ -135,8 +135,9 @@ def draw_grids(page, viewports, grids):
             shape.finish(color=ink, fill=(1, 1, 1), width=head_width)
             shape.commit()
         if gt.size_ft:
+            from ..elements import annotations
             font = (gt.font, False, False)
-            size = round(gt.size_ft * PT / annotations_cap() * 2) / 2
+            size = annotations.points(gt.size_ft, gt.font)
             w = text_len(g.name, font, size)
             put_text(page, (centre.x - w / 2, centre.y + (TB_ASCENT - (TB_ASCENT + TB_DESCENT) / 2) * size), g.name, fontsize=size, fontname=font, color=ink)
         n += 1
@@ -148,7 +149,11 @@ def draw_grids(page, viewports, grids):
 # 0.196 (1.96 pt at 10 pt, 389 words of a 156 MB MEP model's level 03 plan); Arial Narrow's 0.062
 # (0.62 pt at 10 pt, 4,305 lines of a 39-sheet MEP model's notes; 1.8 pt at 39.5, 0.2 at 7)
 NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 1.101}
-NOTE_SLACK = 0.055  # points of a note's box a line may run over, x its size (draw_notes)
+NOTE_SLACK = 1.4  # points a line may run over its note's box and print whole, at any size: Revit prints
+# whole lines up to 1.3 pt over (two of 25 pt on Snowdon's M000; five bold ones of 10 pt in an MEP model,
+# 0.9 to 1.2) and wraps those 2.4 over at 10 pt and 3.1 at 117
+BREAK_SLACK = 0.055  # ... and one broken from a longer paragraph, x the text's size, NOTE_SLACK at most: at
+# 1.4 pt a word more stayed on a line of 22 of the MEP model's sheets than Revit prints there
 
 
 def _placer(page, origin, angle, width_factor, size, colour):
@@ -209,20 +214,18 @@ def draw_notes(page, v, notes):
                 if runs:  # the number is the first run's, up to the tab
                     head = next(k for k, r in enumerate(runs) if "\t" in r[0])
                     runs = [(r[0].split("\t", 1)[1], *r[1:]) if k == head else r for k, r in enumerate(runs) if k >= head]
-            # slack in proportion to the size: Revit fits a box to its text, a little short (a 9.5 pt
-            # line of 3.769 in in a 3.768 in box; 25 pt lines 1.0 and 1.3 pt over theirs, on M000)
-            slack = NOTE_SLACK * size
+            slack = min(BREAK_SLACK * size, NOTE_SLACK)
             if runs:  # words of mixed style: each run in its own font (titleblock.rtf_lines)
                 pieces = [(rt, (t.family, rb, ri)) for rt, rb, ri in runs if rt]
-                fits = sum(true_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + slack
+                fits = sum(true_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + NOTE_SLACK
                 factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-                for k, part in enumerate(wrap_runs(pieces, width - ind + slack, size, factor)):
+                for k, part in enumerate(wrap_runs(pieces, width - ind + (NOTE_SLACK if fits else slack), size, factor)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
                                   (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under))
                 continue
-            fits = true_len(text, font, size) * wf <= width - ind + slack  # a box fitted to its text
+            fits = true_len(text, font, size) * wf <= width - ind + NOTE_SLACK  # a box fitted to its text
             factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-            for k, part in enumerate(wrap(text, width - ind + slack, size, font, factor) if text else [""]):
+            for k, part in enumerate(wrap(text, width - ind + (NOTE_SLACK if fits else slack), size, font, factor) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under))
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
