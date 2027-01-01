@@ -547,7 +547,7 @@ def _family_texts(path, family_id, standalone):
         rtf = rtf[rtf.index(b"{\\rtf"):].decode("cp1252", "replace")
         lines, size = titleblock.rtf_lines(rtf)
         boxed = bool(recs.fields(objgraph.ref(f.get("m_attrId"))).get("m_textBoxVisibility"))
-        align = "centre" if "\\qc" in rtf else "right" if "\\qr" in rtf else None
+        align = titleblock.alignment(f["m_flags"])
         param = next((d["m_paramId"]["m_id"]["m_id64"] for d in f.get("m_paramDataFormattingArr", [])
                       if isinstance(d, dict) and "m_paramId" in d), None)
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,

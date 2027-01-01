@@ -215,8 +215,10 @@ def draw_notes(page, v, notes):
         angle = math.atan2(along[1], along[0]) if math.hypot(*along) > 1e-6 else 0.0
         put = _placer(page, pdf.Point(x * PT, H - y * PT), angle if abs(angle) > 1e-4 else 0.0, wf, size, colour)
         src = t.lines if t.lines else [(line, False, False, 0, 0) for line in t.text.split("\n")]
+        written = len(src)
         while src and not src[-1][0].strip():
             src = src[:-1]
+        empty = written - len(src)  # lines left empty at its end count in its height, as in its m_height
         lines = []  # (text, font, indent pt, hanging prefix, runs [(text, font)] or None, underlined, start past the indent pt)
         for text, bold, italic, indent, *rest in src:
             first = rest[0] if rest else 0
@@ -260,7 +262,7 @@ def draw_notes(page, v, notes):
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
-        height = len(lines) * pitch
+        height = (len(lines) + empty) * pitch
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
         baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
         ends = []  # each printed line's left and right, page points
@@ -270,7 +272,7 @@ def draw_notes(page, v, notes):
             if line:
                 pieces = part or [(line, font)]
                 w = sum(true_len(rt, f, size) for rt, f in pieces) * wf
-                lx = left + ind + {"left": lead, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
+                lx = left + ind + {"left": lead, "centre": max(0.0, (width - ind - w) / 2), "right": max(0.0, width - ind - w)}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
                     put(lx, baseline, rt, f, true_len(rt, f, size) * wf if under else 0.0)
@@ -467,6 +469,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
         src = [ln for ln in t.lines]
         while src and not src[-1][0].strip():
             src = src[:-1]
+        empty = len(t.lines) - len(src)  # counted in its height (draw_notes)
         if t.width_ft:  # wrapped at its box, as a note is
             box = t.width_ft * PT
             broken = []
@@ -476,7 +479,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
                 fits = true_len(ln[0].rstrip(" "), font, size) * t.width_factor <= box + over
                 broken += [(part, *ln[1:]) for part in ([ln[0]] if fits else wrap(ln[0], box + slack, size, font, t.width_factor))]
             src = broken
-        height = len(src) * pitch
+        height = (len(src) + empty) * pitch
         top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
         c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
         turn = lambda lx, ly: pdf.Point(o[0] * PT + lx * c + ly * s_, H - o[1] * PT - lx * s_ + ly * c)
@@ -496,6 +499,8 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             wide = t.width_factor * fonts.widening(text, font)
             w = text_len(text, font, size) * wide
             lx = {"left": 0, "centre": -w / 2, "right": -w}[align or h_anchor]
+            if t.width_ft:  # a word wider than its box starts at the box's left (a meter's "M", its box 0.3 mm)
+                lx = max(lx, {"left": 0, "centre": -box / 2, "right": -box}[align or h_anchor])
             ly = top + ASCENT * size + k * pitch  # local, y down
             pt = turn(lx, ly)
             colour = shade(getattr(t, "colour", None) or (0, 0, 0))

@@ -46,6 +46,8 @@ All notable changes are listed here. The format follows
   plan recall goes from 94.9% to 98.0%. A type parameter of a nested family now takes its host's value too.
 - Symbols print the text of the families nested in them: the "M" of a meter, "UPS", "FACU". On an MEP model's
   schematics recall goes up by as much as 1.8 points.
+- Text notes are aligned by their own setting, not their RTF's, which can keep an old one; a note hung by its
+  middle or bottom counts the empty lines at its end; a word wider than its box starts at the box's left.
 - A solid Revit does not print (a light source's ball) is left out.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the

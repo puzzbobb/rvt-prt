@@ -142,7 +142,7 @@ def _text_notes(rf, path):
             continue
         rtf = bytes(g.objects[j].fields.get("m_arrRtfStream", [])).decode("cp1252", "replace")
         text, size = rtf_to_text(rtf)
-        align = "centre" if "\\qc" in rtf else "right" if "\\qr" in rtf else None  # None: follow the anchor
+        align = _tb.alignment(f.get("m_flags", 0))
         # Revit sizes a note by its type (the RTF's \fs can be stale: M101's "Electrical
         # Transformer Pad" says 25 pt, its type 10352 is 3/32" and prints 9.5 pt); the type's size
         # is the cap height (points)

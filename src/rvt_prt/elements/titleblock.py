@@ -185,6 +185,13 @@ def _runs(text, start, marks):
     return pieces if len({p[1:] for p in pieces if p[0].strip()}) > 1 else None
 
 
+def alignment(flags):
+    """A text note's alignment, by its m_flags: 0x1 centred, 0x2 right, else left (in the 6,700
+    notes of three models always its anchor's side, 0x40 to 0x100). Its RTF can say another: a note
+    set left again after \\qc keeps the \\qc, and Revit prints it left (an MEP model's symbol key)."""
+    return ("left", "centre", "right", None)[flags & 3]
+
+
 def rtf_lines(rtf):
     """[(text, bold, italic, indent twips, first-line indent twips, runs, underlined)] per RTF paragraph (`\\par`), with the size
     (half-points) of the first `\\fs`. Only \\b, \\i, \\caps (and their 0 forms), \\li and \\pard

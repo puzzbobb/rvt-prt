@@ -5,18 +5,18 @@ import pytest
 
 from rvt_prt import pdf
 from rvt_prt.elements.annotations import TextNote
-from rvt_prt.elements.titleblock import rtf_lines
+from rvt_prt.elements.titleblock import alignment, rtf_lines
 from rvt_prt.render import annotate
 from rvt_prt.render.text import true_len
 
 
-def _print(monkeypatch, text, lines, width_pt, family="Arial", size=10.0, tab=720):
+def _print(monkeypatch, text, lines, width_pt, family="Arial", size=10.0, tab=720, flags=0x2240):
     """[(text, x past the box's left, baseline below its top)] as the note prints."""
     put = []
     monkeypatch.setattr(annotate, "_placer", lambda *a: lambda x, y, t, font, underline=0.0: put.append((t, x, y)))
     v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0),
                         crop=(-10, -10, 10, 10), view_id=7, offset=(0.1, 0.4), scale=1.0)
-    note = TextNote(1, 7, (0.0, 0.0, 0.0), text, size, width_pt / 864, family=family, lines=lines, tab=tab)
+    note = TextNote(1, 7, (0.0, 0.0, 0.0), text, size, width_pt / 864, family=family, lines=lines, tab=tab, flags=flags)
     page = pdf.new_document().new_page(width=600, height=500)
     assert annotate.draw_notes(page, v, [note]) == 1
     x0, y0 = 0.1 * 864, 500 - 0.4 * 864
@@ -66,3 +66,20 @@ def test_a_bold_number_does_not_lend_its_text_its_allowance(monkeypatch):
 def test_a_verdana_note_stands_at_revits_height(monkeypatch):
     (_t, _x, y), = _print(monkeypatch, "NOTES", [("NOTES", False, False, 0)], 200, "Verdana", 27.5)
     assert y == pytest.approx(0.997 * 27.5)
+
+
+def test_a_notes_flags_align_it():
+    assert [alignment(flags) for flags in (0x2440, 0x2481, 0x2302)] == ["left", "centre", "right"]
+
+
+def test_a_note_hung_by_its_middle_counts_its_empty_last_line(monkeypatch):
+    # "Legend component" and an empty line, centred in its row: Revit prints it half a line higher
+    line, empty = ("KEY", False, False, 0), ("", False, False, 0)
+    (_t, _x, one), = _print(monkeypatch, "KEY", [line], 200, flags=0x440)
+    (_t, _x, two), = _print(monkeypatch, "KEY", [line, empty], 200, flags=0x440)
+    assert one - two == pytest.approx(annotate.LINE_PITCH * 10 / 2)
+
+
+def test_a_word_wider_than_its_box_starts_at_its_left(monkeypatch):
+    (_t, x, _y), = _print(monkeypatch, "M", [("M", False, False, 0)], 1, flags=0x281)
+    assert x == pytest.approx(-0.5)
