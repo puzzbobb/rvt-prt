@@ -896,7 +896,6 @@ def draw_regions(page, v, regions, curves):
     `curves`: the detail curves, or {element id: curve} of them."""
     from ..elements import patterns
     from .linework import HATCH_PT
-    from shapely.ops import polygonize, unary_union
     if not (regions and v.view_basis and v.view_origin):
         return 0
     by_id = curves if isinstance(curves, dict) else {c.element_id: c for c in curves or []}
@@ -905,7 +904,7 @@ def draw_regions(page, v, regions, curves):
         if r.owner_view != owner(v):
             continue
         segs = [tuple(tuple(round(x, 6) for x in to_sheet(v, p)) for p in by_id[i].points) for i in r.curve_ids if i in by_id]
-        area = unary_union(list(polygonize(segs)))
+        area = _region_area(segs)
         polys = getattr(area, "geoms", [area])
         if getattr(r, "grids", None):
             if r.opaque:
@@ -924,16 +923,29 @@ def draw_regions(page, v, regions, curves):
     return n
 
 
+def _region_area(segs):
+    """The area a region's boundary curves enclose: a loop inside another is a hole in it, one
+    inside that an island (the white rooms of an MEP model's earthing schematics, in their grey zone)."""
+    from ..elements.families import _region_rings
+    from shapely import Polygon
+    from shapely.ops import polygonize
+    area = Polygon()
+    for ring in _region_rings(polygonize(segs)):
+        area = area.symmetric_difference(Polygon(ring))
+    return area
+
+
 def _fill_polygons(page, polys, colour):
-    """Fills the outer rings of shapely polygons in sheet feet; how many it filled."""
+    """Fills shapely polygons in sheet feet, their holes left out; how many it filled."""
     H, n = page.rect.height, 0
     shape = page.new_shape()
     for poly in polys:
         if poly.is_empty:
             continue
-        shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in poly.exterior.coords])
+        for ring in (poly.exterior, *poly.interiors):
+            shape.draw_polyline([pdf.Point(x * PT, H - y * PT) for x, y in ring.coords])
         n += 1
-    shape.finish(color=None, fill=colour, width=0)
+    shape.finish(color=None, fill=colour, width=0, even_odd=True)
     shape.commit()
     return n
 

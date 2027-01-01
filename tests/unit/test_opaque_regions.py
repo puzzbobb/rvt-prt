@@ -24,3 +24,14 @@ def test_an_opaque_regions_hatching_hides_what_is_under_it(opaque, under):
     annotate.draw_regions(page, v, [region], curves)
     grey = np.asarray(pdf.rasterise(page, 72, gray=True))
     assert np.median(grey[60:160, 20:150]) == under and grey[10, 190] == 0
+
+
+def test_a_loop_inside_a_region_is_a_hole_and_one_inside_that_an_island():
+    square = lambda a, b: [((a, a), (b, a)), ((b, a), (b, b)), ((b, b), (a, b)), ((a, b), (a, a))]
+    area = annotate._region_area(square(0.0, 1.0) + square(0.2, 0.8) + square(0.4, 0.6) + square(2.0, 3.0))
+    assert area.area == pytest.approx(1 - 0.36 + 0.04 + 1)
+    page = pdf.new_document().new_page(width=100, height=100)
+    at = 1 / 864 * 100
+    annotate._fill_polygons(page, [annotate._region_area([tuple((x * at, y * at) for x, y in s) for s in square(0.0, 1.0) + square(0.2, 0.8)])], (0.0, 0.0, 0.0))
+    grey = np.asarray(pdf.rasterise(page, 72, gray=True))
+    assert grey[50, 10] == 0 and grey[50, 50] == 255

@@ -186,6 +186,7 @@ All notable changes are listed here. The format follows
   their white centre hidden. With the label rule, one sheet's precision goes from 97.7% to 99.7%.
 - Detail splines print as curves in their own line style: each had been the straight line between its ends, in black.
 - A symbol's label whose text parameter is left empty prints nothing, not its family's sample text ("N/C").
+- A filled region keeps its holes: an MEP model's earthing schematic had its white rooms grey (precision 98.7% to 99.8%).
 
 ### Changed
 
