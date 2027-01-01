@@ -680,6 +680,9 @@ class RevitModel:
 
         with timer.stage("annotation families"):
             sheet_annotations = families.sheet_annotations(self.path)
+            filtered = {v for per_view in (hidden_filters, filter_looks) for v, found in per_view.items() if found}
+            symbol_values = filters.symbol_values(self.rf, self.path, [(i, category) for owner, _m, _c, _t, category, i in sheet_annotations
+                                                                       if owner in filtered])
 
         # the models' caches: built by prefetch's workers while this process read the above
         sources = [links.Host(pathlib.Path(self.path))] + link_list
@@ -705,7 +708,7 @@ class RevitModel:
             images=placed_images, tag_symbols=tag_symbols, schedules=scheds, link_items=link_items, grids=grid_list,
             plan_views=plan_ids, regions=regions, invisible=invisible, room_tags=room_tags,
             dimensions=placed_dimensions, legends=legend_components, imports=cad, hidden=hidden,
-            grid_types=grid_types, sheet_annotations=sheet_annotations, hidden_filters=hidden_filters, filter_looks=filter_looks, flat_views=flat, tag_style=tag_style,
+            grid_types=grid_types, sheet_annotations=sheet_annotations, symbol_values=symbol_values, hidden_filters=hidden_filters, filter_looks=filter_looks, flat_views=flat, tag_style=tag_style,
             pen_path=self.path,
         )
 

@@ -180,15 +180,26 @@ def _values(path, params, categories):
     return texts(path, params, [e for e, category in gelements.categories(path).items() if category in categories])
 
 
+def _tested(filters_, known=lambda p: True):
+    """(parameters, categories) of the filters' rules on text: what of an element they test."""
+    params = frozenset(p for f in filters_ for p, _op, _v in f.rules if p is not None and p != SYSTEM_CLASSIFICATION and known(p))
+    return params, frozenset(c for f in filters_ if any(r[0] in params for r in f.rules) for c in f.categories)
+
+
+def symbol_values(rf, path, symbols):
+    """values() of annotation and detail symbols, [(instance id, category)]: gelements, where
+    values finds its elements, has no head of theirs."""
+    params, categories = _tested(read(rf, path).values())
+    return texts(path, params, [i for i, category in symbols if i is not None and category in categories]) if params else {}
+
+
 def values(rf, path, source=None):
     """{element id: {parameter id: text}} of the elements of `source` (the model itself, or the
     file of one of its links) that the model's filters may test. A parameter of the project (its
     id positive) is its own file's: a link's elements have the built-in ones only."""
     every = read(rf, path).values()
     linked = source is not None and str(source) != str(path)
-    params = frozenset(p for f in every for p, _op, _v in f.rules if p is not None and p != SYSTEM_CLASSIFICATION
-                       and not (linked and p > 0))
-    categories = frozenset(c for f in every if any(r[0] in params for r in f.rules) for c in f.categories)
+    params, categories = _tested(every, lambda p: not (linked and p > 0))
     if not params or not categories:
         return {}
     import hashlib
@@ -257,6 +268,8 @@ class Look:
     fill: tuple | None = None  # the rgb of its surfaces' solid fill
     halftone: bool = False
     clear: float | None = None  # the transparency of its surfaces, 0 to 1
+    pen: int | None = None  # its projection lines' pen number
+    pattern: int | None = None  # ... and line pattern, a LinePatternElem
 
 
 def _rgb(value):
@@ -267,6 +280,7 @@ def _rgb(value):
 
 def _look(g, i, solid):
     """The Look of the OverrideGraphicSettings object `i`; `solid` the ids of the solid patterns."""
+    from ..core import objgraph
     f = g.objects[i].fields
 
     def of(key, name):
@@ -279,8 +293,10 @@ def _look(g, i, solid):
         pid = of(pattern, "m_fillPatternId")
         if fill is None and f.get(shown, True) and pid is not None and pid["m_id"]["m_id64"] in solid:
             fill = _rgb(of(colour, "m_color"))
+    pen = of("m_oProjPenNumber", "m_penNumber")
     return Look(_rgb(of("m_oProjPenColor", "m_color")), fill, bool(f.get("m_bHalftone")),
-                (of("m_oSurfacesTransparency", "m_transparency") or 0) / 100 or None)
+                (of("m_oSurfacesTransparency", "m_transparency") or 0) / 100 or None,
+                pen if pen is not None and pen > 0 else None, objgraph.ref(of("m_oProjLinePattern", "m_linePatternId")))
 
 
 def _all_looks(rf, path):
@@ -318,4 +334,5 @@ def look(looks, category, classification, values=None):
     if not got:
         return None
     return Look(next((k.line for k in got if k.line), None), next((k.fill for k in got if k.fill), None), any(k.halftone for k in got),
-                next((k.clear for k in got if k.clear), None))
+                next((k.clear for k in got if k.clear), None), next((k.pen for k in got if k.pen), None),
+                next((k.pattern for k in got if k.pattern), None))

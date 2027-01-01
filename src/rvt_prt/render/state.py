@@ -49,6 +49,7 @@ PLAN_VIEWS = set()  # DBViewPlan ids: the views that draw grids
 REGIONS = []  # fills.read()
 INVISIBLE = set()  # CurveElem ids drawn in <Invisible lines>
 SHEET_ANNOTATIONS = []  # families.sheet_annotations()
+SYMBOL_VALUES = {}  # {instance id: {parameter id: text}} of those the views' filters test (filters.symbol_values)
 DETAILS_BY_VIEW = None  # (curves, annotate.details_by_view of REGIONS, curves, SHEET_ANNOTATIONS)
 TAG_SYMBOLS = {}  # {tag family symbol id: TitleBlock-like symbol}
 ROOM_TAGS = []  # roomtags.read()

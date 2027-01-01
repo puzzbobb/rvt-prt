@@ -308,12 +308,12 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
 
     `grouped`: details_by_view of `regions`, `curves` and `items`, made once for all the sheets."""
     import itertools
-    from ..model import views
+    from ..model import filters, views
     if grouped is None:
         grouped = details_by_view(regions, curves, items)
     by_view_regions, by_view_curves, by_view_items, by_id = grouped
     placed = {v.view_id: v for v in sheet.viewports if v.view_basis and v.view_origin}
-    instances = {}  # {view id: [(instance id, place, curves, texts)]}
+    instances = {}  # {view id: [(instance id, place, curves, texts, its filters' Look)]}
     shown = [sheet.view_id] + [o for o in placed if o != sheet.view_id]
     for owner, m, fc, texts, category, iid in itertools.chain.from_iterable(by_view_items.get(o, ()) for o in shown):
         if category == -2000280:  # title blocks are drawn by draw_titleblock
@@ -329,7 +329,13 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
             place = lambda p, a=a, v=v: to_sheet(v, a(p))
         else:
             continue
-        instances.setdefault(owner, []).append((iid, place, fc, texts))
+        look = None
+        if owner in placed:  # the view's filters: an MEP model's schematics colour their pipes, symbols placed along lines, so
+            known = state.SYMBOL_VALUES.get(iid)
+            if any(f.matches(category, None, known) for f in state.HIDDEN_FILTERS.get(owner, ())):
+                continue
+            look = filters.look(state.FILTER_LOOKS.get(owner, ()), category, None, known)
+        instances.setdefault(owner, []).append((iid, place, fc, texts, look))
     n = 0
     for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):
         order = getattr(v, "draw_order", None) or {}
@@ -344,10 +350,10 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
             if c.element_id in v.hidden_elements:
                 continue
             entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
-        for iid, place, fc, texts in instances.get(v.view_id, []):
+        for iid, place, fc, texts, look in instances.get(v.view_id, []):
             if iid in v.hidden_elements:
                 continue
-            entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts)))
+            entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts, look)))
         entries.sort(key=lambda e: (e[0], e[1]))
         for kind, run in itertools.groupby(entries, key=lambda e: e[2]):
             got = [e[3] for e in run]
@@ -356,16 +362,17 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
             elif kind == "curve":
                 n += draw_curves(page, v, got)
             else:
-                for place, fc, texts in got:
-                    n += _draw_family(page, place, fc, texts)
+                for place, fc, texts, look in got:
+                    n += _draw_family(page, place, fc, texts, look.halftone if look else False, look)
     return n
 
 
-def _draw_family(page, place, curves, texts, pale=False):
+def _draw_family(page, place, curves, texts, pale=False, look=None):
     """A family's curves and texts, `place` taking its points (family feet) to sheet feet; each
     curve in its line style's colour, annotation pen and pattern where it carries one
     (families.Styled), else black at 0.24 pt; its masks and solid regions filled under them; each
-    text in its type's colour; all in halftone where `pale`."""
+    text in its type's colour; all in halftone where `pale`; `look`: its lines'
+    colour, pen and pattern by a view's filters (filters.Look)."""
     from .linework import halftone
     H = page.rect.height
     n = 0
@@ -385,8 +392,9 @@ def _draw_family(page, place, curves, texts, pale=False):
         if getattr(pts, "fill", None) is not None:
             continue
         style = getattr(pts, "style", None)
-        pen = weights.get(style)
-        key = (shade(colours.get(style, (0, 0, 0))), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24, dashes.get(style))
+        pen = look and look.pen or weights.get(style)
+        key = (shade(look and look.line or colours.get(style, (0, 0, 0))), (pens.annotation_width_pt(path, pen) if pen else None) or 0.24,
+               pens.line_patterns(path).get(look.pattern) if look and look.pattern else dashes.get(style))
         w = [place(p) for p in pts]
         x, y = [q[0] * PT for q in w], [q[1] * PT for q in w]
         x0, x1, y0, y1 = groups.setdefault(key, ([], [], [], []))  # segment ends, in lists: two

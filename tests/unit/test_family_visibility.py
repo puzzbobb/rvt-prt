@@ -246,3 +246,13 @@ def test_a_solid_region_fills_in_its_types_colour_and_keeps_its_hole(monkeypatch
     out = {rid: (rings, colour) for rid, rings, colour in families._fills(recs, NS(members=set()))}
     assert out[1][1] == (1.0, 0.0, 0.0) and out[2][1] == (1.0, 1.0, 1.0)
     assert sorted(len(set(r)) for r in out[1][0]) == [4, 4]  # the outer square and its hole, once each
+
+
+def test_a_line_based_symbol_is_drawn_without_its_documents_masks(monkeypatch):
+    # its own curves are as long as the line it is placed on; the document's mask is as long as the family's sample
+    monkeypatch.setattr(families, "instance_transforms", lambda path: {})
+    doc = NS(fills=[(1, [[(0, 0, 0), (9, 0, 0), (9, 1, 0)]], (1, 1, 1))], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
+    recs = NS(of=lambda classes, ids: [])
+    draw = lambda fills: families._visible_curves("model.rvt", {7: doc}, recs, 7, {}, {}, own=[families.Styled([(0, 0, 0), (2, 0, 0)])], fills=fills)
+    assert [list(c) for c in draw(False)] == [[(0, 0, 0), (2, 0, 0)]]
+    assert len(draw(True)) == 2

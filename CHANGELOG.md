@@ -35,6 +35,10 @@ All notable changes are listed here. The format follows
   capitals, and Arial's had been used for all (a 3.5 mm Verdana note is 13.5 points, not 14). A
   note's line up to 1.4 points over its box stays whole, whatever its size: headings and room names
   of an MEP model's lighting plans had broken in two (five plans' recall from 85-89% to 93-96%).
+- Detail and annotation symbols placed along a line (the pipes of a schematic) are as long as their
+  line, without the white strip that hid what lay beside them, and take the colour, line weight, pattern
+  and halftone a view's filters give them, or are hidden by them. An MEP model's nine pipework and
+  drainage schematics had printed most pipes black, thin or not at all.
 - Upright ducts carry their system type's rise/drop symbol: a cross, a diagonal, or the half-filled
   box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
   ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that

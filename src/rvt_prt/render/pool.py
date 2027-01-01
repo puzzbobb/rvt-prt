@@ -340,7 +340,7 @@ def sheet_drawing(s, footprints, notes, tags, axes, curves, tb, project, images,
     return d
 
 
-def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titleblock=None, project=None, images=None, tag_symbols=None, schedules=None, link_items=None, grids=None, plan_views=None, regions=None, invisible=None, room_tags=None, dimensions=None, legends=None, imports=None, hidden=None, grid_types=None, sheet_annotations=None, hidden_filters=None, filter_looks=None, flat_views=(), tag_style=None, workers=None, fmt="pdf", pen_path=None,
+def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titleblock=None, project=None, images=None, tag_symbols=None, schedules=None, link_items=None, grids=None, plan_views=None, regions=None, invisible=None, room_tags=None, dimensions=None, legends=None, imports=None, hidden=None, grid_types=None, sheet_annotations=None, symbol_values=None, hidden_filters=None, filter_looks=None, flat_views=(), tag_style=None, workers=None, fmt="pdf", pen_path=None,
           separate=False, pages=False, all_sheets=None):
     """Draw the sheets to the PDF `out`, or with `separate` each to its own PDF in the directory
     `out` (sheet_file) and return their paths; with fmt "drawings", return them as
@@ -360,6 +360,8 @@ def write(sheets, out, footprints=None, notes=None, tags=None, curves=None, titl
     state.HIDDEN_FILTERS.clear()
     state.HIDDEN_FILTERS.update(hidden_filters or {})
     state.SHEET_ANNOTATIONS[:] = sheet_annotations or []
+    state.SYMBOL_VALUES.clear()
+    state.SYMBOL_VALUES.update(symbol_values or {})
     state.GRID_TYPES.clear()
     state.GRID_TYPES.update(grid_types or {})
     state.ROOM_TAGS[:] = room_tags or []

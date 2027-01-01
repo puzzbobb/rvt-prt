@@ -77,6 +77,8 @@ drawn. A linked model's worksets are not taken into account.
   A chair under a table, or a wall under a slab, is drawn where Revit hides it. Ceiling plans do
   hide what is above the floors and roofs over the cut, and the building's elements above the
   walls and curtain walls there.
+- **Flex ducts** have the strokes of the one line pattern and scale seen in a Revit print (1:96). Others
+  are drawn with the same strokes.
 - **Handrails and top rails above the cut plane** are left out. Revit draws some of them.
   Railing balusters are drawn as separate symbols.
 - **Solid-fill cut patterns** are left empty. Hatched cut patterns are drawn.
@@ -85,8 +87,8 @@ drawn. A linked model's worksets are not taken into account.
   overridden (dashed, say) is drawn as it is.
 - **View filters and visibility overrides**: categories and filters that *hide* elements are
   applied, and so are categories in halftone and, in plans, a filter's projection line colour,
-  solid surface fill, transparency (of fills) and halftone. Its line weights, line patterns, hatched fills and
-  cut overrides are not, nor are the colours a view gives a whole category or a single element.
+  solid surface fill, transparency (of fills) and halftone. Annotation and detail symbols also take its line
+  weight and line pattern; model elements do not. Its hatched fills and cut overrides are not applied, nor are the colours a view gives a whole category or a single element.
 - **Linked models**: a view that sets a link to a display of its own ("By Linked View", custom) is
   not followed, nor is one that hides a link in sections. A link's own annotations and view-specific elements
   are never drawn. Nested links are not followed.
