@@ -41,6 +41,7 @@ All notable changes are listed here. The format follows
   with such notes go from 89-91% recall to 98-99%.
 - A line of Arial Narrow breaks where Revit breaks it, 0.55 points over its box and not 1.4: 170 labels of a
   39-sheet MEP model had stayed on one line.
+- Notes in Verdana sit at Revit's height; they were 0.1 of their size low (2.9 points at 27.5).
 - Detail and annotation symbols placed along a line (the pipes of a schematic) are as long as their
   line, without the white strip that hid what lay beside them, and take the colour, line weight, pattern
   and halftone a view's filters give them, or are hidden by them. An MEP model's nine pipework and

@@ -61,3 +61,8 @@ def test_a_bold_number_does_not_lend_its_text_its_allowance(monkeypatch):
     line = ("1.\tELECTRICAL ROOM", True, False, 300, -300, [("1.\t", True, False), ("ELECTRICAL ROOM", False, False)])
     got = _print(monkeypatch, line[0], [line], 15 + true_len("ELECTRICAL ROOM", font, 10) - 0.8, "Arial Narrow")
     assert len(got) == 3  # the number and two lines
+
+
+def test_a_verdana_note_stands_at_revits_height(monkeypatch):
+    (_t, _x, y), = _print(monkeypatch, "NOTES", [("NOTES", False, False, 0)], 200, "Verdana", 27.5)
+    assert y == pytest.approx(0.997 * 27.5)
