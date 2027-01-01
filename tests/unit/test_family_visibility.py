@@ -249,14 +249,19 @@ def test_a_solid_region_fills_in_its_types_colour_and_keeps_its_hole(monkeypatch
     assert sorted(len(set(r)) for r in out[1][0]) == [4, 4]  # the outer square and its hole, once each
 
 
-def test_a_line_based_symbol_is_drawn_without_its_documents_masks(monkeypatch):
+def test_a_line_based_symbols_mask_is_as_long_as_its_line(monkeypatch):
     # its own curves are as long as the line it is placed on; the document's mask is as long as the family's sample
     monkeypatch.setattr(families, "instance_transforms", lambda path: {})
-    doc = NS(fills=[(1, [[(0, 0, 0), (9, 0, 0), (9, 1, 0)]], (1, 1, 1))], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
+    doc = NS(fills=[(1, [[(0, -1, 0), (9, -1, 0), (9, 1, 0), (0, 1, 0)]], (1, 1, 1))], curves=[families.Curve(2, [(0, 0, 0), (9, 0, 0)])], members=set())
     recs = NS(of=lambda classes, ids: [])
-    draw = lambda fills: families._visible_curves("model.rvt", {7: doc}, recs, 7, {}, {}, own=[families.Styled([(0, 0, 0), (2, 0, 0)])], fills=fills)
-    assert [list(c) for c in draw(False)] == [[(0, 0, 0), (2, 0, 0)]]
-    assert len(draw(True)) == 2
+    mask, line = families._visible_curves("model.rvt", {7: doc}, recs, 7, {}, {}, own=[families.Styled([(0, 0, 0), (2, 0, 0)])], along=True)
+    assert mask.rings == [[(0, -1, 0), (2, -1, 0), (2, 1, 0), (0, 1, 0)]] and list(line) == [(0, 0, 0), (2, 0, 0)]
+
+
+def test_a_line_based_mask_keeps_its_ends_and_goes_without_a_line():
+    head = [(0, 0, 0), (1, 1, 0), (8, 1, 0), (9, 0, 0)]  # slanted ends, one long each
+    assert families._along([head], [[(0, 0, 0), (9, 0, 0)]], [[(5, 0, 0), (9, 0, 0)]]) == [[(5, 0, 0), (6, 1, 0), (8, 1, 0), (9, 0, 0)]]
+    assert families._along([head], [[(0, 0, 0), (9, 0, 0)]], []) is None
 
 
 def test_a_familys_regions_keep_the_order_of_its_own_view():

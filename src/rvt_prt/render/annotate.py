@@ -474,12 +474,14 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
                 continue
             entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts, look)))
         entries.sort(key=lambda e: (e[0], e[1]))
+        done = 0
         for kind, run in itertools.groupby(entries, key=lambda e: e[2]):
             got = [e[3] for e in run]
+            done += len(got)
             if kind == "region":
                 n += draw_regions(page, v, got, by_id)
             elif kind == "curve":
-                n += draw_curves(page, v, got)
+                n += draw_curves(page, v, got, [e[3][:2] for e in entries[done:] if e[2] == "family"])
             else:
                 for place, fc, texts, look in got:
                     n += _draw_family(page, place, fc, texts, look.halftone if look else False, look)
@@ -808,18 +810,48 @@ def draw_tags(page, v, tags, axes):
     return n
 
 
-def draw_curves(page, v, curves):
+def _masks(over):
+    """The masks and solid regions of `over`'s symbols [(place, curves)], an STRtree of them in
+    sheet points."""
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+    shapes = []
+    for place, curves in over:
+        for c in curves:
+            if getattr(c, "fill", None) is not None:
+                rings = [[(x * PT, y * PT) for x, y in (place(p)[:2] for p in ring)] for ring in c.rings]
+                shape = Polygon(rings[0], rings[1:])
+                shapes.append(shape if shape.is_valid else shape.buffer(0))
+    return STRtree(shapes)
+
+
+def _uncovered(pts, masks):
+    """The pieces of a polyline (points) that the shapes of `masks` (an STRtree) leave, in its order."""
+    from shapely import unary_union
+    from shapely.geometry import LineString
+    line = LineString(pts)
+    hit = masks.query(line, predicate="intersects")
+    if not len(hit):
+        return [pts]
+    left = line.difference(unary_union(masks.geometries[hit]))
+    return [np.array(g.coords) for g in getattr(left, "geoms", [left]) if g.geom_type == "LineString" and g.length > 1e-6]
+
+
+def draw_curves(page, v, curves, over=()):
     """Detail lines of the viewport's view, clipped to its crop (whole curves kept or dropped),
     each in its line style's colour, pen and pattern (pens.style_*: a line style is a graphics
-    style of the Lines category); black, 0.5 pt and solid where the style is not known."""
+    style of the Lines category); black, 0.5 pt and solid where the style is not known. `over`:
+    the symbols drawn over them, [(place, curves)]. A line in a pattern is cut by their masks and
+    solid regions first, and each piece has the pattern's dash at both its ends: an MEP model's
+    level lines start again at each pipe across them."""
     if not (v.view_basis and v.view_origin and v.crop):
         return 0
     path = state.PEN_PATH
     colours = pens.style_colours(path) if path else {}
     numbers = pens.style_pens(path) if path else {}
     dashes = pens.style_dashes(path) if path else {}
-    groups = {}
-    n = 0
+    groups: dict = {}
+    n, masks = 0, None
     for c in curves:
         if c.owner_view != v.view_id or c.element_id in state.INVISIBLE or not any(in_crop(v, p) for p in c.points):
             continue
@@ -827,8 +859,12 @@ def draw_curves(page, v, curves):
         width = (pens.model_width_pt(path, pen, v.scale) if pen else None) or 0.5
         key = (colours.get(c.style, (0.0, 0.0, 0.0)), round(width, 3), dashes.get(c.style))
         pts = np.array([to_sheet(v, p) for p in c.points]) * PT
-        groups.setdefault(key, []).append(pts)
         n += 1
+        if key[2] and over:
+            masks = _masks(over) if masks is None else masks
+            groups.setdefault(key, []).extend(_uncovered(pts, masks))
+        else:
+            groups.setdefault(key, []).append(pts)
     for (colour, width, dash), polylines in groups.items():
         x = np.concatenate([np.stack([p[:-1, 0], p[1:, 0]], 1) for p in polylines])
         y = np.concatenate([np.stack([p[:-1, 1], p[1:, 1]], 1) for p in polylines])

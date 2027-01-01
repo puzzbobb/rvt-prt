@@ -55,6 +55,9 @@ All notable changes are listed here. The format follows
 - Grids stop at their ends, as Revit's do, unless a scope box sets them: only then do they run on past. A grid
   whose type is continuous takes the type's own line style, not its centre's.
 - Dashed lines have the same dash at both ends, as Revit's do, and one shorter than its pattern is solid.
+- A pipe symbol placed along a line hides the lines under it again, 2 mm wide and as long as the pipe, and a dashed
+  line starts again on either side. An MEP model's schematics go from 97-98% recall to 99.4% and over. With the
+  grids, the mean of its sheets goes from 97.9% recall and 99.0% precision to 99.3% and 99.4%.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

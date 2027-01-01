@@ -1,10 +1,11 @@
 """Where a grid's line starts and stops, and how a line pattern is laid along it."""
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from rvt_prt import pdf
-from rvt_prt.elements import grids
+from rvt_prt.elements import families, grids
 from rvt_prt.render import annotate, state
 from rvt_prt.render.primitives import dash_spans
 
@@ -58,3 +59,14 @@ def test_a_patterned_grid_is_unbroken_pieces_with_a_dash_at_each_end(monkeypatch
     runs = sorted((i[1].x, i[2].x) for d in (ends, middle) for i in d["items"])
     assert [x for run in runs for x in run] == pytest.approx([20, 24, 24, 76, 76, 80], abs=0.01)  # (60 - 6 x 10 + 8) / 2 = 4
     assert middle["dashes"] == "[ 8 2 ] 8"  # from its gap
+
+
+def test_a_patterned_line_is_cut_by_the_masks_over_it_before_its_pattern_is_laid():
+    mask = families.Styled([(4, -1), (6, -1), (6, 1), (4, 1)])
+    mask.fill, mask.rings = (1, 1, 1), [list(mask)]
+    black = families.Styled([(0, 0), (9, 0)])
+    masks = annotate._masks([(lambda p: (p[0] / 864, p[1] / 864), [mask, black])])
+    pieces = annotate._uncovered(np.array([(0.0, 0.0), (10.0, 0.0)]), masks)
+    assert [x for p in pieces for x in p[:, 0]] == pytest.approx([0, 4, 6, 10]) and len(pieces) == 2
+    [whole] = annotate._uncovered(np.array([(0.0, 5.0), (10.0, 5.0)]), masks)
+    assert whole.tolist() == [[0, 5], [10, 5]]

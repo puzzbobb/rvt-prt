@@ -812,9 +812,7 @@ def _sheet_annotations(path):
             # model's 1,467; each at the label's own place or saying the same)
             texts += [t for t in _nested_texts(path, docs, recs, fam, evaluated(recs, docs[fam], values), seen) if t.param is None or not variant]
         own = _saved_own(path, recs, iid) if category != TITLE_BLOCKS else None
-        # one placed along a line is as long as it: its own curves are, its document's masks are not
-        # (300 pipes of an MEP model's drainage schematic, each a 1.2 m white strip across the sheet)
-        curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of, own=own, fills=own is None or not _line_based(recs, iid))
+        curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of, own=own, along=own is not None and _line_based(recs, iid))
         if texts or curves:
             out.append((owner, m, curves, texts, category, iid))
         if category == TITLE_BLOCKS:
@@ -869,6 +867,8 @@ def _device_symbols(path):
             if any(symbols[known[key]]):
                 out.setdefault(iid, []).append((m @ tr[i], recs.fields(i)["m_famElemVisibility"]["m_flags"], known[key]))
     return symbols, out
+
+
 def _elevation_marks(path):
     """The elevation markers whose type has a family (InteriorElevAttributes m_elevationSymbolId):
     {InteriorElev id: ((the body's curves, its labels), {arrow id: (turned over, its view's right
@@ -916,8 +916,6 @@ def _label_params(recs, eid):
     """A label's parameters, [(parameter, on a line of its own)] (TagNote m_paramDataFormattingArr)."""
     return [(d["m_paramId"]["m_id"]["m_id64"], bool(d.get("m_bLeadingLineBreak"))) for d in recs.fields(eid).get("m_paramDataFormattingArr", [])
             if isinstance(d, dict) and "m_paramId" in d]
-
-
 
 
 def _visible_texts(path, docs, recs, fam, values, seen, depth=0):
@@ -1195,13 +1193,26 @@ def _line_based(recs, i):
     return g is not None and any(o.name == "CurveBasedFamInstCurveDriver" for o in g.objects)
 
 
-def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, own=None, fills=True):
+def _along(rings, sample, own):
+    """The `rings` of a line-based family's region as long as an instance: its document has them on
+    its `sample` line, and the instance's regenerated curves `own` give its own length, both along
+    x. A point keeps its distance from the end it is nearer (the pipes of an MEP model's schematics
+    have a mask 1 mm either side of a 1,200 mm line, and are 33 to 55 mm long: Revit's prints break
+    the level lines under them 2 mm wide). None where either has no length."""
+    xs, to = ([p[0] for c in curves for p in c] for curves in (sample, own))
+    if not xs or not to or max(xs) - min(xs) < 1e-9 or max(to) - min(to) < 1e-9:
+        return None
+    lo, hi, at, end = min(xs), max(xs), min(to), max(to)
+    return [[(at + x - lo if x - lo < hi - x else end + x - hi, *rest) for x, *rest in ring] for ring in rings]
+
+
+def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, own=None, along=False):
     """An annotation family's curves, less the elements its instance's values hide; each nested
     family's likewise, by its own instance's values and those its host's parameters drive into
     it (the masking region a breaker symbol nests: its reference lines never shown); `vis_of`
     holds each family's visibility once worked out; `own`, the family's own curves where Revit's
-    regenerated ones are known (_saved_own), stands for its document's. `fills` False: without its
-    own masks and solid regions.
+    regenerated ones are known (_saved_own), stands for its document's; `along`: it is placed along
+    a line, and its masks and solid regions are made as long as `own` (_along).
 
     A nested line-based family (its instance driven by a CurveBasedFamInstCurveDriver) is left
     out: its length is its host's, which its document does not hold, so drawn from there it kept
@@ -1211,8 +1222,12 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     annotation families), so the other nested families are drawn from their documents still."""
     d = docs[fam]
     out = []
-    for rid, rings, colour in d.fills if fills else ():  # under the family's own lines
+    for rid, rings, colour in d.fills:  # under the family's own lines
         if _shown(vis, values, rid):
+            if along:
+                rings = _along(rings, [c.points for c in d.curves], own)
+                if not rings:
+                    continue
             pts = Styled(rings[0])
             pts.fill, pts.rings = colour, rings
             out.append(pts)
