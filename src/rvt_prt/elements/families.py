@@ -50,6 +50,7 @@ class FamilyText:
     colour: tuple | None = None  # its type's Color (titleblock.type_colour), None for black
     width_factor: float = 1.0  # its type's Width Factor (titleblock.TEXT_WIDTH_SCALE): its text squeezed to it
     width_ft: float | None = None  # its box's, which its lines wrap at
+    parts: list = field(default_factory=list)  # a label's [titleblock.LabelPart], where it shows more than one parameter
 
 
 @dataclass
@@ -549,12 +550,14 @@ def _family_texts(path, family_id, standalone):
         lines, size = titleblock.rtf_lines(rtf)
         boxed = bool(recs.fields(objgraph.ref(f.get("m_attrId"))).get("m_textBoxVisibility"))
         align = titleblock.alignment(f["m_flags"])
-        param = next((d["m_paramId"]["m_id"]["m_id64"] for d in f.get("m_paramDataFormattingArr", [])
-                      if isinstance(d, dict) and "m_paramId" in d), None)
+        parts = [titleblock.LabelPart(d["m_paramId"]["m_id"]["m_id64"], d.get("m_prefix") or "", d.get("m_suffix") or "",
+                                      bool(d.get("m_bLeadingLineBreak")), int(d.get("m_leadingSpaces") or 0))
+                 for d in f.get("m_paramDataFormattingArr", []) if isinstance(d, dict) and "m_paramId" in d]
+        param = parts[0].param if parts else None
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
                               titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
                               _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId"))),
-                              f.get("m_width") or None))
+                              f.get("m_width") or None, parts if len(parts) > 1 else []))
     return out
 
 
@@ -1250,9 +1253,15 @@ def view_title_texts(texts, values):
 
 def _labelled(recs, t, values):
     """A label showing its family parameter's value where the instance has one (the text it was
-    drawn with in the family, else)."""
+    drawn with in the family, else): each of its parameters' where it shows several (a speaker's
+    "SP" over its "3")."""
     if t.param is None or not t.lines:
         return t
+    if t.parts:
+        from . import titleblock
+        said = {p.param: values.get(_caption(recs, p.param)) for p in t.parts}
+        if all(isinstance(v, str) for v in said.values()):
+            return dataclasses.replace(t, lines=[(line, *t.lines[0][1:]) for line in titleblock.label_lines(t.parts, said.get)])
     value = values.get(_caption(recs, t.param))
     if value is None or isinstance(value, (int, float)):
         return t

@@ -331,3 +331,14 @@ def test_a_polylines_points_are_read_as_its_line():
     pts = sg._curve_points("GPolyLine", {"m_coord": [0, 0, 0, 1, 0, 0, 1, 2, 0]})
     assert pts.tolist() == [[0, 0, 0], [1, 0, 0], [1, 2, 0]]
     assert sg._curve_points("GPolyLine", {"m_coord": [0, 0, 0]}) is None
+
+
+def test_a_label_of_several_parameters_shows_them_all():
+    from rvt_prt.elements.titleblock import LabelPart
+    recs = Recs({i: ("ParamElemFamily", [("ParamDefString", {"m_caption": name})]) for i, name in ((90, "Main"), (91, "Second"))})
+    t = families.FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), [("X", False, False, 0, 0, None), ("X", False, False, 0, 0, None)], 9, "Arial", 0,
+                            None, param=90, parts=[LabelPart(90), LabelPart(91, line_break=True)])
+    said = lambda values: [line[0] for line in families._labelled(recs, t, values).lines]
+    assert said({"Main": "SP", "Second": "3"}) == ["SP", "3"]
+    assert said({"Main": "SP", "Second": ""}) == ["SP"]
+    assert said({}) == ["X", "X"]

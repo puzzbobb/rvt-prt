@@ -181,6 +181,7 @@ All notable changes are listed here. The format follows
 - A note's line that begins with a tab starts at its first tab stop, not at the box's left.
 - Text notes have their type's border and background: a table laid out in bordered notes had no lines (an MEP
   model's sheets' recall from 98.2% and 98.5% to 99.9%), and an opaque note hides what is under its lines.
+- A symbol's label that shows several parameters shows them all (a speaker's "SP" over its "3").
 
 ### Changed
 
