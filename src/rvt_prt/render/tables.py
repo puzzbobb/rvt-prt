@@ -177,7 +177,9 @@ CELL_EXTRA, CELL_BASE, SPACER = 0.99, 1.114, 1.386
 def draw_rising(page, so):
     """A revision table as high as its rows, built upwards from its origin: its title, its
     header, an empty row (spacer), and its rows, the first lowest; a cell too long for its
-    column wraps and its row grows to hold it."""
+    column wraps and its row grows to hold it. A line may run from its inset to the column's far
+    side: in an MEP model's prints "JK /IH" is whole 1.6 points over the inset there (2.1 wide),
+    and "EC /CK" breaks, 4.2 over."""
     from .annotate import _placer
     sc = so.schedule
     x0, y = so.origin[0] * PT, page.rect.height - so.origin[1] * PT
@@ -199,7 +201,7 @@ def draw_rising(page, so):
         for text, style, a, b in zip(cells, styles, xs, xs[1:]):
             size, font = cell_font(style, None)
             pitch = NOTE_PITCH.get(font[0].lower(), LINE_PITCH) * size
-            got = wrap(text, font, size, (b - a - 2 * pad) / style.width_factor)
+            got = wrap(text, font, size, (b - a - pad) / style.width_factor)  # to the column's far side
             lines.append((got, pitch, size))
             high = max(high, len(got) * pitch + CELL_EXTRA)
         top = foot - high

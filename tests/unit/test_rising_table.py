@@ -45,3 +45,9 @@ def test_without_rows_no_gap_is_ruled_over_its_header(monkeypatch):
     # an MEP model's sheets with no revisions: Revit's print ends at the header
     _text, edges = _print(monkeypatch, [], spacer=True)
     assert edges == pytest.approx([0, 20.49], abs=0.03)
+
+
+def test_a_cells_line_runs_to_its_columns_far_side(monkeypatch):
+    # an MEP model's print: 1.6 points over the inset there, and its row still one line high
+    text, edges = _print(monkeypatch, [["P01", "a", "JK /IH"]])
+    assert "JK /IH" in text and edges == pytest.approx([0, 20.49, 20.49 + 10.74], abs=0.1)

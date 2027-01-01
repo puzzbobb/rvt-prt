@@ -65,6 +65,8 @@ All notable changes are listed here. The format follows
 - Grids and section marks are drawn over filled and masking regions, as Revit draws them.
 - Title block labels in Verdana and Georgia print at Revit's size, as notes do: a 5 mm Verdana title is 19.5 points,
   not 20, and stays on one line where its box fits it.
+- A self-sizing revision table's cell may run to its column's far side before it wraps, as in Revit's prints: five
+  sheets of an MEP model had rows a line too high.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans
