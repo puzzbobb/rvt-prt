@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from rvt_prt import pdf
+from rvt_prt.elements import schedules, titleblock
 from rvt_prt.elements.schedules import REVISIONS, CellStyle, Schedule
 from rvt_prt.render import state, tables
 
@@ -51,3 +52,22 @@ def test_a_cells_line_runs_to_its_columns_far_side(monkeypatch):
     # an MEP model's print: 1.6 points over the inset there, and its row still one line high
     text, edges = _print(monkeypatch, [["P01", "a", "JK /IH"]])
     assert "JK /IH" in text and edges == pytest.approx([0, 20.49, 20.49 + 10.74], abs=0.1)
+
+
+def test_a_columns_cells_take_its_fields_own_alignment(monkeypatch):
+    # an MEP model's revision table: the numbers centred, the descriptions to the left
+    obj = lambda name, **fields: NS(name=name, fields=fields)
+    ref = lambda i: {"m_id": {"m_id64": i}}
+    fields = lambda heading, style, **kw: obj("ScheduleField", m_columnHeading=heading, m_columnWidth=0.1, m_paramElemId=ref(-1),
+                                               m_oHeaderStyle=4, m_oStyle=style, **kw)
+    objects = [obj("DBViewSchedule", m_viewName="Revisions", m_bodyTextTypeId=ref(7), m_headerTextTypeId=ref(7), m_titleTextTypeId=ref(7)),
+               obj("ScheduleSchema", m_categoryId=ref(schedules.REVISIONS), m_pFields=[2, 3, 6], m_fieldIds=[]),
+               fields("Rev.", 4), fields("Reason", 5), obj("TableCellStyle", m_horizontalAlignment=1),
+               obj("TableCellStyle", m_horizontalAlignment=0), fields("Hidden", 4, m_hidden=True)]
+    graph = NS(objects=objects, target=lambda i, ptr: ptr)
+    monkeypatch.setattr(schedules.objgraph, "elements", lambda path, classes: [(1, graph)])
+    monkeypatch.setattr(schedules, "text_fonts", lambda rf, path: {7: ("Arial Narrow", 0.01)})
+    monkeypatch.setattr(titleblock, "width_factors", lambda path: {})
+    monkeypatch.setattr(schedules, "_number_format", lambda path, g, fo, param: None)
+    got = schedules._definitions(None, "model.rvt")[1]
+    assert [s.halign for s in got.header_styles] == [1, 1] and [s.halign for s in got.body_styles] == [1, 0]

@@ -133,6 +133,7 @@ def _definitions(rf, path):
         fixed = seg_obj.fields.get("m_height") if seg_obj else None
 
         cols = []
+        aligns = []  # (heading's, cells') of each column shown
         hidden_names = []
         fields = []
         sort = []
@@ -201,6 +202,9 @@ def _definitions(rf, path):
                     hidden_names.append(fld_name)
                 else:
                     cols.append((fld_name, fld_width))
+                    i = g.objects.index(fo)
+                    aligns.append([(g.objects[j].fields.get("m_horizontalAlignment") or 0) if ptr is not None and (j := g.target(i, ptr)) is not None
+                                   else default for ptr, default in ((fo.fields.get("m_oHeaderStyle"), 1), (fo.fields.get("m_oStyle"), 0))])
 
         schema = schema_obj.fields if schema_obj else {}
         if cat != REVISIONS or schema.get("m_bFixedHeight", True) is False:
@@ -209,11 +213,12 @@ def _definitions(rf, path):
         sched = Schedule(eid, name, cols, fixed, hidden_names, fields, sort, filters, grand_total, cat, text_types)
 
         if text_types:
+            # each column's own alignments (its field's m_oHeaderStyle, m_oStyle): an MEP model's
+            # revision table prints its numbers and dates centred, its descriptions to the left
             font = lambda i, tt=text_types: CellStyle(fonts[tt[i]][0], fonts[tt[i]][1] * 12 * 96)
-            ncol = len(cols)
             sched.title_style = font(2)
-            sched.header_styles = [CellStyle(font(1).font, font(1).size_px, False, 1) for _ in range(ncol)]
-            sched.body_styles = [font(0) for _ in range(ncol)]
+            sched.header_styles = [CellStyle(font(1).font, font(1).size_px, False, head) for head, _body in aligns]
+            sched.body_styles = [CellStyle(font(0).font, font(0).size_px, False, body) for _head, body in aligns]
 
         style_objs = [
             (
