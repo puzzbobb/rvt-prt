@@ -35,6 +35,9 @@ All notable changes are listed here. The format follows
   capitals, and Arial's had been used for all (a 3.5 mm Verdana note is 13.5 points, not 14). A
   note's line up to 1.4 points over its box stays whole, whatever its size: headings and room names
   of an MEP model's lighting plans had broken in two (five plans' recall from 85-90% to 93-96%).
+- Cones in families (lamp shades, reducers) have their real size: a cone's surface was read by its height where
+  Revit keeps the length of its side, and a wide one came out over four times too large. All 606 edges
+  checked in four models now meet the flat faces they border, and none did.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

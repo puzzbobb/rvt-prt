@@ -87,7 +87,7 @@ impl Profile {
 enum Surf {
     Plane { o: V3, x: V3, y: V3 },
     Cyl { c: V3, x: V3, y: V3, z: V3, r: Option<f64> },
-    Cone { c: V3, x: V3, y: V3, z: V3, r: f64, tan: f64 },
+    Cone { c: V3, x: V3, y: V3, z: V3, r: f64, sin: f64, cos: f64 },
     Rev { c: V3, x: V3, y: V3, z: V3, p: Profile },
     Ruled { p1: Profile, p2: Profile },
 }
@@ -112,11 +112,12 @@ impl Surf {
                     p[k] = c[k] + r * (cu * x[k] + su * y[k]) + v * z[k];
                 }
             }
-            Surf::Cone { c, x, y, z, r, tan } => {
-                let rad = r + v * tan;
+            Surf::Cone { c, x, y, z, r, sin, cos } => {
+                // v runs along the cone's side
+                let rad = r + v * sin;
                 let (cu, su) = (u.cos(), u.sin());
                 for k in 0..3 {
-                    p[k] = c[k] + rad * (cu * x[k] + su * y[k]) + v * z[k];
+                    p[k] = c[k] + rad * (cu * x[k] + su * y[k]) + v * cos * z[k];
                 }
             }
             Surf::Rev { c, x, y, z, p: prof } => {
@@ -346,8 +347,9 @@ impl BRep {
                 if name == "CylSurf" {
                     Surf::Cyl { c, x, y, z, r }
                 } else {
-                    // `(self.r or 0.0)` and `math.tan(self.half or 0.0)`
-                    Surf::Cone { c, x, y, z, r: r.unwrap_or(0.0), tan: half.unwrap_or(0.0).tan() }
+                    // `(self.r or 0.0)` and `self.half or 0.0`
+                    let half = half.unwrap_or(0.0);
+                    Surf::Cone { c, x, y, z, r: r.unwrap_or(0.0), sin: half.sin(), cos: half.cos() }
                 }
             }
             "SurfRev" => {

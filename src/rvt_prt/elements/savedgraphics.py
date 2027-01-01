@@ -410,8 +410,11 @@ class _Surface:
         if self.kind == "CylSurf":
             return self.c + self.r * (np.cos(u) * self.x + np.sin(u) * self.y) + v * self.z
         if self.kind == "ConeSurf":
-            rad = (self.r or 0.0) + v * math.tan(self.half or 0.0)
-            return self.c + rad * (np.cos(u) * self.x + np.sin(u) * self.y) + v * self.z
+            # v runs along the cone's side, not its axis: all 606 edges cones share with flat faces in
+            # four models lie where the flat face puts them so, and none with v as the height
+            half = self.half or 0.0
+            rad = (self.r or 0.0) + v * math.sin(half)
+            return self.c + rad * (np.cos(u) * self.x + np.sin(u) * self.y) + v * math.cos(half) * self.z
         if self.kind == "SurfRev":
             q = self.profile(v[:, 0])
             cu, su = np.cos(u), np.sin(u)
