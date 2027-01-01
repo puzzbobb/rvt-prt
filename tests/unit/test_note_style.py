@@ -50,3 +50,27 @@ def test_a_note_is_turned_about_its_origin_as_it_reads_in_the_view(monkeypatch, 
     length = text.text_len("Ab", ("Arial", False, False), 10.0)
     assert end[0] - start[0] == pytest.approx(along[0] * length) and end[1] - start[1] == pytest.approx(along[1] * length)
     assert width == pytest.approx(0.66)
+
+
+def test_a_text_types_border_and_background(monkeypatch):
+    from rvt_prt.core import objgraph
+    from rvt_prt.model import pens
+    kind = lambda box, background: SimpleNamespace(objects=[SimpleNamespace(fields={
+        "m_textBoxVisibility": box, "m_leaderOffsetSheet": 2 / 864, "m_lineAndTextAttr": {"m_background": background, "m_categoryId": {"m_id": {"m_id64": 50}}}})])
+    monkeypatch.setattr(objgraph, "elements", lambda path, names: [(1, kind(True, 0)), (2, kind(False, 1))])
+    monkeypatch.setattr(pens, "category_pens", lambda path: {50: {pens.PROJECTION: 3}})
+    monkeypatch.setattr(pens, "annotation_width_pt", lambda path, pen: pen / 10)
+    assert annotations._text_boxes("m.rvt") == {1: (True, (pytest.approx(2), 0.3)), 2: (False, None)}
+
+
+@pytest.mark.parametrize("base, across", [((1, 0, 0), True), ((0, 1, 0), False)])
+def test_a_notes_border_stands_off_its_box_and_its_line_hides_what_is_under(base, across):
+    page = pdf.new_document().new_page(width=300, height=300)
+    note = annotations.TextNote(1, 9, (0.0, 0.0, 0.0), "Ab", 10.0, 0.1, lines=[("Ab", False, False, 0, 0)], base=base, opaque=True, border=(2.0, 0.35))
+    annotate.draw_notes(page, view(), [note])
+    frame, back = page.get_drawings()
+    long, short = (frame["rect"].width, frame["rect"].height) if across else (frame["rect"].height, frame["rect"].width)
+    assert long == pytest.approx(0.1 * 864 + 4, abs=0.01) and short == pytest.approx(annotate.LINE_PITCH * 10 + 4, abs=0.01)
+    assert frame["type"] == "s" and frame["width"] == pytest.approx(0.35) and (back["type"], back["fill"]) == ("f", (1.0, 1.0, 1.0))
+    wide, high = (back["rect"].width, back["rect"].height) if across else (back["rect"].height, back["rect"].width)
+    assert wide == pytest.approx(text.text_len("Ab", ("Arial", False, False), 10.0), abs=0.01) and high == pytest.approx(annotate.LINE_PITCH * 10, abs=0.01)

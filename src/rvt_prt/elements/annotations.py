@@ -66,6 +66,8 @@ class TextNote:
     tab: int = 720  # twips between its tab stops (RTF \\deftab)
     base: tuple = (1.0, 0.0, 0.0)  # the way it reads, in the model (m_baseVec): turned about its origin
     whole: bool = False  # m_bNoWrapping: its lines are never wrapped, however narrow its box
+    opaque: bool = False  # its text type's Background: its lines hide what is under them
+    border: tuple | None = None  # its type's Show Border: (how far it stands off the box, its line's width), points
 
     def anchor(self):
         """(horizontal, vertical) anchor of m_orig on the text box, from m_flags as measured on
@@ -122,6 +124,24 @@ def _styled(line, bold, italic, underlined):
     return text, b or bold, i or italic, indent, first, runs, under or underlined
 
 
+def _text_boxes(path):
+    """{text type id: (opaque, border)}, TextNote's of its notes: m_background 0 is Opaque; the
+    border (m_textBoxVisibility) stands m_leaderOffsetSheet off the box, in the type's own line
+    weight (an MEP model's notes laid out as a table: 1.417 points, pen 1, as Revit's print)."""
+    from ..core import objgraph
+    from ..model import pens
+    out = {}
+    for eid, g in objgraph.elements(path, ("TextNoteAttributes",)):
+        f = g.objects[0].fields
+        attr = f.get("m_lineAndTextAttr") or {}
+        border = None
+        if f.get("m_textBoxVisibility"):
+            pen = pens.category_pens(path).get(objgraph.ref(attr.get("m_categoryId")), {}).get(pens.PROJECTION, 1)
+            border = ((f.get("m_leaderOffsetSheet") or 0.0) * 864, pens.annotation_width_pt(path, pen) or pens.MIN_PT)
+        out[eid] = (attr.get("m_background") == 0, border)
+    return out
+
+
 def _text_notes(rf, path):
     """Every TextNote."""
     from ..core import objgraph
@@ -135,6 +155,7 @@ def _text_notes(rf, path):
         style = tuple(bool(attr.get(k)) for k in ("m_bBold", "m_bItalic", "m_bUnderline"))
         if any(style):
             styles[eid] = style
+    boxes = _text_boxes(path)
     out = []
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields
@@ -164,6 +185,7 @@ def _text_notes(rf, path):
         note.width_factor = widths.get(objgraph.ref(f.get("m_attrId")), 1.0)
         note.colour = colours.get(objgraph.ref(f.get("m_attrId")))
         note.whole = bool(f.get("m_bNoWrapping"))
+        note.opaque, note.border = boxes.get(objgraph.ref(f.get("m_attrId")), (False, None))
         note.leaders = []
         for ptr in f.get("m_leaders", []):
             k = g.target(0, ptr)

@@ -280,6 +280,17 @@ def _placer(page, origin, angle, width_factor, size, colour):
     return put
 
 
+def _turned_box(page, origin, angle, box, **finish):
+    """A rectangle (x0, y0, x1, y1) of a note laid out level, turned with it about `origin` (_placer)."""
+    c, s = math.cos(angle), math.sin(angle)
+    at = lambda x, y: pdf.Point(origin.x + (x - origin.x) * c + (y - origin.y) * s, origin.y - (x - origin.x) * s + (y - origin.y) * c)
+    x0, y0, x1, y1 = box
+    shape = page.new_shape()
+    shape.draw_polyline([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)])
+    shape.finish(closePath=True, **finish)
+    shape.commit()
+
+
 def draw_notes(page, v, notes):
     """Text notes owned by the viewport's view, hung from m_orig, wrapped at their width
     but where Revit is told not to (TextNote.whole: a legend's "Typical Emergency Luminaire" runs
@@ -356,6 +367,10 @@ def draw_notes(page, v, notes):
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
         baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
         ends = []  # each printed line's left and right, page points
+        origin = pdf.Point(x * PT, H - y * PT)
+        if t.border:
+            off, pen_pt = t.border
+            _turned_box(page, origin, angle, (left - off, top - off, left + width + off, top + height + off), color=colour, width=pen_pt)
         for line, font, ind, hang, part, under, lead in lines:
             if hang:
                 put(left + hang[1], baseline, hang[0], font)
@@ -364,10 +379,13 @@ def draw_notes(page, v, notes):
                 w = sum(true_len(rt, f, size) for rt, f in pieces) * wf
                 lx = left + ind + {"left": lead, "centre": max(0.0, (width - ind - w) / 2), "right": max(0.0, width - ind - w)}[t.align or h_anchor]
                 ends.append((lx, lx + w))
+                if t.opaque:
+                    _turned_box(page, origin, angle, (lx, top, lx + w, top + pitch), color=None, fill=(1, 1, 1), width=0)
                 for rt, f in pieces:
                     put(lx, baseline, rt, f, true_len(rt, f, size) * wf if under else 0.0)
                     lx += true_len(rt, f, size) * wf
             baseline += pitch
+            top += pitch
         # a leader starts at the text, not at the box: its stored anchor is on the box's side,
         # which can lie well beyond a short line (Revit draws "LIFT STEELWORK" leader from the
         # word's end, its box twice as wide)
@@ -375,8 +393,8 @@ def draw_notes(page, v, notes):
         for end, elbow, anchor in t.leaders or []:
             ax, ay = to_sheet(v, anchor)
             px = ax * PT
-            if angle:
-                pass  # turned: from its stored anchor, on the box's side
+            if angle or t.border:
+                pass  # from its stored anchor, on the box's side
             elif hi is not None and px > hi + LEADER_GAP_PT:
                 px = hi + LEADER_GAP_PT
             elif lo is not None and px < lo - LEADER_GAP_PT:
