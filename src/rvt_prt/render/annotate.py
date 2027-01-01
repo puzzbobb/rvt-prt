@@ -578,7 +578,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             lx = {"left": 0, "centre": -w / 2, "right": -w}[align or h_anchor]
             if t.width_ft:  # a word wider than its box starts at the box's left (a meter's "M", its box 0.3 mm)
                 lx = max(lx, {"left": 0, "centre": -box / 2, "right": -box}[align or h_anchor])
-            ly = top + ASCENT * size + k * pitch  # local, y down
+            ly = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size + k * pitch  # local, y down
             pt = turn(lx, ly)
             colour = shade(getattr(t, "colour", None) or (0, 0, 0))
             put_text(page, pt, text, fontsize=size, fontname=font, color=colour,
