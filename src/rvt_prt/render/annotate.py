@@ -12,6 +12,7 @@ from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
 from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
+TITLE_BLOCKS = -2000280
 SECTIONS = -2000200  # the category view filters on section marks name ("Doc Section" filters, a 156 MB MEP model)
 
 
@@ -316,7 +317,7 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
     instances = {}  # {view id: [(instance id, place, curves, texts, its filters' Look)]}
     shown = [sheet.view_id] + [o for o in placed if o != sheet.view_id]
     for owner, m, fc, texts, category, iid in itertools.chain.from_iterable(by_view_items.get(o, ()) for o in shown):
-        if category == -2000280:  # title blocks are drawn by draw_titleblock
+        if category == TITLE_BLOCKS:  # title blocks are drawn by draw_titleblock
             continue
         if owner == sheet.view_id:
             a = _affine(m)
@@ -365,6 +366,16 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
                 for place, fc, texts, look in got:
                     n += _draw_family(page, place, fc, texts, look.halftone if look else False, look)
     return n
+
+
+def draw_titleblock_fills(page, sheet):
+    """The solid regions of the sheet's title block (a logo drawn in its family), under its lines;
+    in its family's coordinates, as its lines are (titleblock.TitleBlock)."""
+    grouped = state.DETAILS_BY_VIEW[1][2].get(sheet.view_id, ()) if state.DETAILS_BY_VIEW else \
+        [a for a in state.SHEET_ANNOTATIONS if a[0] == sheet.view_id]
+    fills = [c for _owner, _m, curves, _texts, category, _i in grouped if category == TITLE_BLOCKS
+             for c in curves if getattr(c, "fill", None) is not None]
+    return _draw_family(page, lambda p: p[:2], fills, []) if fills and sheet.view_id else 0
 
 
 def _draw_family(page, place, curves, texts, pale=False, look=None):

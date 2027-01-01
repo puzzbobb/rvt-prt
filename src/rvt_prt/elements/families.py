@@ -222,10 +222,12 @@ def _documents(path):
             continue
         docs[key] = FamilyDoc(own, "", heads[own].members & recs.keys(), heads[own].category)
     from ..model import pens
+    from . import patterns
     from .fills import INVISIBLE
+    solid = patterns.solid_ids(path)
     invisible = {sid for sid, (cat, _kind) in pens.style_categories(path).items() if cat == INVISIBLE}
     for d in docs.values():
-        _build(recs, d, invisible)
+        _build(recs, d, invisible, solid)
     recs._graphs.clear()  # decoded on demand again: kept, every file's graphs outgrow the memory a print has
     out, first = {}, {}
     for eid, h in heads.items():
@@ -238,7 +240,7 @@ def _documents(path):
     return out, {d.family_id: dataclasses.replace(d, name=first.get(k, (0, ""))[1]) for k, d in docs.items()}
 
 
-def _build(recs, d, invisible=frozenset()):
+def _build(recs, d, invisible=frozenset(), solid=frozenset()):
     """A document's curves, less those in <Invisible lines> (`invisible`, their line styles),
     which Revit does not print: a masking region's boundary."""
     import numpy as np
@@ -257,10 +259,10 @@ def _build(recs, d, invisible=frozenset()):
             kept.append(c)
         cvs = kept
     d.curves = cvs
-    d.fills = _fills(recs, d)
+    d.fills = _fills(recs, d, solid)
 
 
-def _fills(recs, d):
+def _fills(recs, d, solid=frozenset()):
     """A document's masking regions (FilledRegion m_bMasking) and solid filled regions as
     [(region id, [ring], colour)]: the rings their boundaries close (the CurveElems whose
     SketchMembership.m_groupId is the region's m_sketchId), in family feet, an inner ring a hole.
@@ -268,9 +270,8 @@ def _fills(recs, d):
     (a breaker symbol's cuts the cable it sits on at its contacts, in an MEP model's
     schematics), a solid region in its type's colour (_region_colour), white too (that model's
     panel symbols: 770 regions of a type "White"; a distribution board's half filled black).
-    A region of a type with a pattern of lines (one patterns.by_id reads) is not drawn yet; the
-    families' solid ones all name the built-in solid fill, FillPatternElem 20, which the file does
-    not store."""
+    `solid`: the project's solid patterns (patterns.solid_ids), which a family's types name too. A
+    region of a type with a pattern of lines (one patterns.by_id reads) is not drawn yet."""
     from shapely.ops import polygonize
     regions = {}
     for i in recs.of(("FilledRegion",), d.members):
@@ -279,7 +280,7 @@ def _fills(recs, d):
             regions[objgraph.ref(f.get("m_sketchId"))] = (i, (1.0, 1.0, 1.0))
             continue
         attr = recs.fields(objgraph.ref(f.get("m_attrId")))
-        if objgraph.ref(attr.get("m_fillPatternElemId")) == SOLID_FILL:
+        if objgraph.ref(attr.get("m_fillPatternElemId")) in solid:
             regions[objgraph.ref(f.get("m_sketchId"))] = (i, _region_colour(recs, attr))
     if not regions:
         return []
@@ -297,9 +298,6 @@ def _fills(recs, d):
             rid, colour = regions[sketch]
             out.append((rid, [[(x, y, 0.0) for x, y in r] for r in rings], colour))
     return out
-
-
-SOLID_FILL = 20  # the built-in FillPatternElem <Solid fill>, which every family document's solid regions name
 
 
 def _region_rings(faces):
@@ -489,7 +487,7 @@ def _categories_by_name(path):
     return out
 
 
-MODULES = ("families", "savedgraphics", "pens", "container", "schema", "titleblock", "objgraph", "registry")
+MODULES = ("families", "savedgraphics", "pens", "container", "schema", "titleblock", "objgraph", "registry", "patterns")
 
 
 def _disk(name, fn):

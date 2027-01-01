@@ -24,6 +24,15 @@ class Grid:
 
 
 @functools.cache
+def solid_ids(path):
+    """The ids of the file's solid fills, its FillPatternElems without a line: 20 in Autodesk's
+    Snowdon models, 68 in an MEP model whose 1,125 solid region types name it."""
+    from ..core import objgraph
+    return {eid for eid, g in objgraph.elements(path, ("FillPatternElem",))
+            if any(o.name == "FillPattern" and not o.fields.get("m_gridsArr") for o in g.objects)}
+
+
+@functools.cache
 def by_id(rf, path):
     """{FillPatternElem id: (name, [Grid])}."""
     from ..core import objgraph

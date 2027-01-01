@@ -230,20 +230,21 @@ def test_a_mirrored_variants_saved_curves_are_drawn_as_stored(monkeypatch):
 
 
 def test_a_solid_region_fills_in_its_types_colour_and_keeps_its_hole(monkeypatch):
-    # a FilledRegion of solid fill (pattern 20), its type's category styled red, its sketch two
+    # a FilledRegion of the file's solid fill (68 here), its type's category styled red, its sketch two
     # squares, one inside the other; and a masking region, white
     sq = lambda a, b: [[(a, a, 0), (b, a, 0)], [(b, a, 0), (b, b, 0)], [(b, b, 0), (a, b, 0)], [(a, b, 0), (a, a, 0)]]
     edges = {100 + k: (5, seg) for k, seg in enumerate(sq(0, 4) + sq(1, 2))}
     edges.update({200 + k: (6, seg) for k, seg in enumerate(sq(7, 8))})
     graphs = {i: NS(objects=[NS(name="SketchMembership", fields={"m_groupId": ID(sk)})]) for i, (sk, _s) in edges.items()}
     fields = {1: {"m_sketchId": ID(5), "m_attrId": ID(9)}, 2: {"m_sketchId": ID(6), "m_bMasking": True},
-              9: {"m_fillPatternElemId": ID(20), "m_lineAndTextAttr": {"m_categoryId": ID(11)}},
+              9: {"m_fillPatternElemId": ID(68), "m_lineAndTextAttr": {"m_categoryId": ID(11)}},
               11: {"m_gstyleIds": [ID(12)]}}
     graphs[12] = NS(objects=[NS(name="GStyle", fields={"m_color": 0x0000FF})])
     monkeypatch.setattr(families, "curve", lambda i, g: families.Curve(i, edges[i][1]))
     recs = NS(of=lambda classes, ids: [1, 2] if "FilledRegion" in classes else sorted(edges),
               graph=graphs.get, fields=lambda i: fields.get(i, {}))
-    out = {rid: (rings, colour) for rid, rings, colour in families._fills(recs, NS(members=set()))}
+    out = {rid: (rings, colour) for rid, rings, colour in families._fills(recs, NS(members=set()), {68})}
+    assert [rid for rid, *_r in families._fills(recs, NS(members=set()), {20})] == [2]  # a pattern of lines there: the mask alone
     assert out[1][1] == (1.0, 0.0, 0.0) and out[2][1] == (1.0, 1.0, 1.0)
     assert sorted(len(set(r)) for r in out[1][0]) == [4, 4]  # the outer square and its hole, once each
 

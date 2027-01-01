@@ -116,7 +116,7 @@ def _filter(eid, g):
     return Filter(eid, f.get("m_name", ""), cats, rules, tree)
 
 
-MODULES = ("filters", "objgraph", "registry", "gelements")
+MODULES = ("filters", "objgraph", "registry", "gelements", "patterns")
 
 
 def _texts(g, params):
@@ -301,9 +301,9 @@ def _look(g, i, solid):
 
 def _all_looks(rf, path):
     from ..core import objgraph
+    from ..elements import patterns
     fs = read(rf, path)
-    solid = {eid for eid, g in objgraph.elements(path, ("FillPatternElem",))
-             if any(o.name == "FillPattern" and not o.fields.get("m_gridsArr") for o in g.objects)}
+    solid = patterns.solid_ids(path)
     out = {}
     for eid, g in objgraph.elements(path, ("DBView*",)):
         res = []

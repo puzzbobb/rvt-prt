@@ -7,7 +7,7 @@ from .cad import draw_imports
 from .primitives import PT
 from .text import put_text, scale_text, text_len
 from .linework import draw_legend, draw_links, draw_model, draw_model_3d, draw_section, in_colours
-from .annotate import draw_datums, draw_details, draw_dimensions, draw_grids, draw_notes, draw_room_tags, draw_tags
+from .annotate import draw_datums, draw_details, draw_dimensions, draw_grids, draw_notes, draw_room_tags, draw_tags, draw_titleblock_fills
 from .paper import draw_images, draw_titleblock
 from .tables import draw_schedule
 
@@ -20,6 +20,7 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
     P = lambda x, y: pdf.Point(x * PT, H - y * PT)
     if titleblock is not None:
         with layers.of(page, layers.TITLE_BLOCK):
+            draw_titleblock_fills(page, sheet)
             draw_titleblock(page, titleblock, sheet, project or {})
     # viewport crop frames: Revit does not print them; state.SHOW_CROP draws them for checking
     shape = page.new_shape()

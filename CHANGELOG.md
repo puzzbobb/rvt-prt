@@ -42,6 +42,10 @@ All notable changes are listed here. The format follows
 - The text in a mirrored symbol reads the right way, in its mirrored place, not upside down, and a
   symbol's long notes wrap at their box. With the above, the nine schematics' ink recall goes from
   76-90% to 94-96%, precision from 83-96% to 96-98%.
+- Solid regions in symbols and title blocks are filled in every file: the solid pattern is the one the
+  file stores without lines, not always number 20. A logo drawn in a title block's family prints, and
+  safety symbols have their colours. On 60 sheets of an MEP model against Revit's prints, mean ink
+  recall goes from 94.0% to 96.4%.
 - Upright ducts carry their system type's rise/drop symbol: a cross, a diagonal, or the half-filled
   box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
   ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that
