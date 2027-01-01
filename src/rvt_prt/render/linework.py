@@ -92,24 +92,53 @@ def draw_model(page, v, footprints):
     crop = sbox(*v.crop)
     H = page.rect.height
     n = 0
-    shapes = {}
+    shapes, marks = {}, []
+    to_view, to_page = [a, b, d, e, xoff, yoff], [v.scale * PT, 0, 0, -v.scale * PT, v.offset[0] * PT, H - v.offset[1] * PT]
     for fp in in_view(footprints, v, phase=False):
         if fp.saved or not model2d.in_band(fp, lo, hi):
             continue
-        g = affine_transform(fp.shape, [a, b, d, e, xoff, yoff]).intersection(crop)
+        g = affine_transform(fp.shape, to_view).intersection(crop)
         if g.is_empty:
             continue
         n += 1
-        g = affine_transform(g, [v.scale * PT, 0, 0, -v.scale * PT, v.offset[0] * PT, H - v.offset[1] * PT])
+        g = affine_transform(g, to_page)
+        for shape, rgb, width, filled in riser_marks(fp, v, hi):
+            shape = affine_transform(affine_transform(shape, to_view).intersection(crop), to_page)
+            marks += [(part, rgb, width, filled) for part in getattr(shape, "geoms", [shape]) if not part.is_empty]
         shapes.setdefault((model2d.colour(fp), model2d.width_pt(state.PEN_PATH, fp, v.scale)), []).append(g)
     ops = []  # a Shape's operators per colour and width (pdf.polyline_ops), in one content stream
     for (rgb, width), geoms in shapes.items():
         parts = [list(poly.exterior.coords) for g in geoms for poly in getattr(g, "geoms", [g])
                  if poly.geom_type == "Polygon" and len(poly.exterior.coords) > 2]
         ops.append(pdf.polyline_ops(page, parts, rgb, width, close=True))
+    for part, rgb, width, filled in marks:
+        if filled and part.geom_type == "Polygon":
+            ops.append(pdf.polyline_ops(page, [list(part.exterior.coords)], None, fill=rgb, close=True))
+        elif part.geom_type == "LineString":
+            ops.append(pdf.polyline_ops(page, [list(part.coords)], rgb, width))
     if any(ops):
         pdf.stroke_raw(page, "".join(ops))
     return n
+
+
+def riser_marks(fp, v, top):
+    """[(shape in model XY, rgb, width, filled)] of an upright duct's symbol (model2d.riser_mark):
+    lines in its system's colour, a fill in the rise style's."""
+    from shapely.geometry import LineString, Polygon
+    from ..geometry import model2d
+    mark = model2d.riser_mark(fp, *v.view_basis[:2], top, v.reflected)
+    if mark is None or mark[2] in state.HIDDEN.get(v.view_id, ()):
+        return []
+    lines, ring, category = mark
+    path = state.PEN_PATH
+    if ring:
+        rgb = (pens.category_colours(path).get(category, {}).get(pens.PROJECTION) if path else None) or RISE_GREEN
+        return [(Polygon(ring), rgb, 0.0, True)]
+    width = (pens.category_width_pt(path, category, pens.PROJECTION, v.scale) if path else None) or LINK_PROJ_PT
+    return [(LineString(line), model2d.colour(fp), width, False) for line in lines]
+
+
+RISE_GREEN = (0.0, 127 / 255, 0.0)  # Revit's own rise style, where the file has none
 
 
 def halftone(colour):
@@ -242,10 +271,11 @@ def in_colours(v):
 
 
 def _ducts(v, footprints, bottom, top):
-    """([layer], {element id: (its area, its top)}) of the host's footprints in a plan of solid
-    colours: draw_model's outlines, to be painted among the elements over and under them."""
+    """([layer], {element id: (its area, its top)}, [(element id, ids joined, layer, fill)]) of the
+    host's footprints in a plan of solid colours: draw_model's outlines, to be painted among the
+    elements over and under them, and its upright ducts' symbols."""
     from ..geometry import model2d
-    layers_, areas = [], {}
+    layers_, areas, marks = [], {}, []
     for fp in in_view(footprints, v, phase=False):
         if fp.saved or not model2d.in_band(fp, bottom, top) or fp.shape.is_empty:
             continue
@@ -255,7 +285,11 @@ def _ducts(v, footprints, bottom, top):
         layers_.append((_Segs(segs, np.zeros(len(segs), int), [owner]), model2d.width_pt(state.PEN_PATH, fp, v.scale),
                         model2d.colour(fp), None, ""))
         areas[fp.element_id] = fp.shape, fp.zmax
-    return layers_, areas
+        for shape, rgb, width, filled in riser_marks(fp, v, top):
+            line = np.asarray(shape.exterior.coords if filled else shape.coords)[-2:]  # a fill's: its diagonal
+            marks.append((fp.element_id, fp.joined, (_Segs(line[None], np.zeros(1, int), [owner]), width or HATCH_PT, rgb, None, ""),
+                          [(shape, rgb, None)] if filled else None))
+    return layers_, areas, marks
 
 
 def draw_links(page, v, link_items, footprints=()):
@@ -328,8 +362,8 @@ def draw_links(page, v, link_items, footprints=()):
         changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
         if in_colours(v) and getattr(symbols, "link", None) is None:
-            ducts, areas = _ducts(v, footprints, min(bottom, depth), _top)
-            lines, fills = _relooked(lines + ducts, changed, items, False, _painter(surfaces.paint(source, symbols), items, areas, v, cut, _top, pale), areas)
+            ducts, areas, marks = _ducts(v, footprints, min(bottom, depth), _top)
+            lines, fills = _relooked(lines + ducts, changed, items, False, _painter(surfaces.paint(source, symbols), items, areas, v, cut, _top, pale), areas, cut, marks)
         elif changed:
             lines, fills = _relooked(lines, changed, items, v.reflected)
         for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
@@ -427,16 +461,28 @@ def _painter(paint, items, footprints, v, cut, top, pale):
     return of
 
 
-def _relooked(lines, changed, items, up, paint=None, footprints=()):
+def _relooked(lines, changed, items, up, paint=None, footprints=(), cut=None, marks=()):
     """(lines, {id of a layer's segments: [(area, rgb, pattern)]}): draw_links' layers with the elements
     `changed` (_changed) in their filters' colours, and the solid fills (model XY) that go under
     an element's first layer: its filter's, else what `paint` (_painter) gives it. The layers are put in the order of the elements' tops (bottoms,
     looking `up`), so that a fill hides what lies under its element and not what lies over it, as
-    in Revit's prints of an MEP model's cable trays."""
-    from ..geometry import surfaces
+    in Revit's prints of an MEP model's cable trays. What a plan's `cut` goes through is seen from
+    there down, not from its top: a shaft's box does not hide the ducts that come up in it (that
+    model's roof plans). `marks` (_ducts') are put over their duct and the bend it is joined to,
+    unless something stands between them there, and under the rest."""
+    from ..geometry import linkgeom, surfaces
     heights = {it.tag: -it.verts[:, 2].min() if up else it.verts[:, 2].max() for it in items if len(it.verts)}
     heights.update({tag: top for tag, (_area, top) in dict(footprints).items()})
+    tops = dict(heights)
+    if cut is not None:
+        tops.update({it.tag: min(tops[it.tag], cut) for it in items if it.tag in tops and it.category not in linkgeom.MEP_ABOVE_CUT})
     split = []
+    for tag, joined, layer, _fill in marks:
+        own = tops.get(tag, -math.inf), heights.get(tag, -math.inf), tag
+        over = max([own] + [(tops[t], heights[t], t) for t in joined if t in tops])
+        if _between(own[0], over[0], np.asarray(layer[0]).mean(axis=(0, 1)), tops, items, {tag, *joined}):
+            over = own
+        split.append((*over, 1, layer))
     for segs, width, colour, dashes, suffix in lines:
         if not len(segs):
             continue
@@ -454,10 +500,13 @@ def _relooked(lines, changed, items, up, paint=None, footprints=()):
                 colour_ = halftone(colour_) if look.halftone else colour_
             else:
                 colour_ = colour
-            split.append((heights.get(tag, -math.inf), tag or 0, (_Segs(arr[take], codes[take], segs.table), width, colour_, dashes, suffix)))
-    split.sort(key=lambda s: s[:2])  # an element's layers together, in the order they had
-    fills, own = {}, {}
-    for _z, tag, layer in split:
+            split.append((tops.get(tag, -math.inf), heights.get(tag, -math.inf), tag or 0, 0, (_Segs(arr[take], codes[take], segs.table), width, colour_, dashes, suffix)))
+    split.sort(key=lambda s: s[:4])  # an element's layers together, in the order they had
+    fills: dict = {id(layer[0]): fill for _tag, _joined, layer, fill in marks if fill}
+    own: dict = {}
+    for _z, _top, tag, mark, layer in split:
+        if mark:
+            continue
         if tag in changed and changed[tag].fill or paint is not None and tag:
             own.setdefault(tag, []).append(layer[0])
     for tag, layers_ in own.items():
@@ -476,7 +525,13 @@ def _relooked(lines, changed, items, up, paint=None, footprints=()):
         rgb = surfaces.on_paper(look.fill, look.clear or 0.0)
         if not area.is_empty and rgb is not None:
             fills[id(layers_[0])] = [(area, halftone(rgb) if look.halftone else rgb, None)]
-    return [layer for _z, _tag, layer in split], fills
+    return [s[-1] for s in split], fills
+
+
+def _between(low, high, at, tops, items, but):
+    """Whether an item other than `but` has its top between the two heights over the point `at`."""
+    return any(low + 1e-6 < tops.get(it.tag, low) < high and it.tag not in but
+               and (it.verts[:, :2].min(axis=0) <= at).all() and (at <= it.verts[:, :2].max(axis=0)).all() for it in items if len(it.verts))
 
 
 def _enclosed(segs):

@@ -6,6 +6,7 @@ Decoded:
   - m_oSystemOverrides -> SystemOverrides:
     - m_oOverrideGraphicSettings -> OverrideGraphicSettings:
       - m_oProjPenColor -> GStyleColorOverrider: m_color (0x00BBGGRR integer).
+  - m_RiseDropSettings (RbsHvacSystemType): the symbol on its upright ducts (model2d.riser_mark).
 - Systems (RbsHvacSystem, RbsPipingSystem, RbsElectricalSystem, RbsSystem):
   - m_typeId (ref): the system's type id.
 An element names its system; with no system, or an unset colour, none.
@@ -50,9 +51,12 @@ def _last_pen_colour(g, i, body):
 def _read(path):
     types = {}
     names = {}
+    risers = {}
     bodies = objgraph.channel_bodies(path, 102)
     for eid, g in objgraph.elements(path, TYPE_CLASSES):
         root = g.objects[0]
+        if root.fields.get("m_RiseDropSettings") is not None:
+            risers[eid] = root.fields["m_RiseDropSettings"]
         sym_ptr = root.fields.get("m_symbolInfo")
         if sym_ptr:
             s_idx = g.target(0, sym_ptr)
@@ -101,7 +105,7 @@ def _read(path):
         if root.fields.get("m_strName"):
             system_names[eid] = root.fields["m_strName"]
 
-    return {"types": types, "systems": systems, "names": names, "system_names": system_names}
+    return {"types": types, "systems": systems, "names": names, "system_names": system_names, "risers": risers}
 
 
 @functools.cache
@@ -114,6 +118,12 @@ def colour_of_system(path, system_id):
     d = read(path)
     t = d["systems"].get(system_id)
     return d["types"].get(t) if t is not None else None
+
+
+def riser_symbol_of_system(path, system_id):
+    """The rise/drop symbol of a duct system's type (m_RiseDropSettings), or None."""
+    d = read(path)
+    return d["risers"].get(d["systems"].get(system_id))
 
 
 def name_of_system(path, system_id):

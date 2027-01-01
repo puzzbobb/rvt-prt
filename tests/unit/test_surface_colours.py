@@ -97,3 +97,30 @@ def test_hatching_starts_from_the_anchor():
     assert ops == names == []
     linework._add_hatch(ops, names, xs, ys, GREY, 0.5)
     assert len(ops) == len(names) == 1
+
+
+def _stack(items, areas, cut=None, marks=()):
+    layer = lambda tag: (linework._Segs(np.array([[(0, 0), (1, 0)]], float), np.zeros(1, int), [(tag, "", 0)]), 0.5, (0.0, 0.0, 0.0), None, "")
+    lines, _fills = linework._relooked([layer(t) for t in [it.tag for it in items] + list(areas)], {}, items, False,
+                                       lambda tag, category, clear=None: [(box(0, 0, 1, 1), RED, None)], areas, cut, marks)
+    return [segs.table[0][0] for segs, *_rest in lines]
+
+
+def _raised(tag, category, top):
+    it = item(tag, category)
+    it.verts = it.verts + (0, 0, top - it.verts[:, 2].max())
+    return it
+
+
+def test_a_shaft_the_plan_cuts_does_not_hide_the_duct_in_it():
+    shaft, areas = _raised(1, -2000151, 12.0), {2: (box(0, 0, 1, 1), 10.0)}
+    assert _stack([shaft], areas) == [2, 1]  # by their tops
+    assert _stack([shaft], areas, cut=5.0) == [1, 2]  # the shaft is seen from the cut down
+
+
+def test_a_risers_symbol_is_over_its_bend_and_under_what_stands_between():
+    bend, plant, areas = _raised(3, -2008010, 14.0), _raised(4, -2001140, 11.0), {2: (box(0, 0, 1, 1), 10.0)}
+    symbol = linework._Segs(np.array([[(0, 0), (1, 1)]], float), np.zeros(1, int), [("symbol", "", 0)])
+    marks = [(2, (3,), (symbol, 0.5, (0.0, 0.5, 0.0), None, ""), None)]
+    assert _stack([bend], areas, 5.0, marks) == [2, 3, "symbol"]
+    assert _stack([bend, plant], areas, 5.0, marks) == [2, "symbol", 4, 3]

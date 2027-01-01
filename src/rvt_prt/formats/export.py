@@ -14,7 +14,7 @@ import numpy as np
 from ..core import categories
 from ..geometry import linkgeom, model2d
 from .. import render
-from ..render.linework import in_view
+from ..render.linework import in_view, riser_marks
 from .drawing import Block, Drawing, Insert, Prim
 
 
@@ -141,3 +141,8 @@ def _footprints(d, v, footprints):
             d.meta.setdefault(group, {"element": fp.element_id, "family": fp.system, "category": fp.class_name})
             d.prims.append(Prim(rings, fp.class_name, group, model2d.colour(fp),
                                 model2d.width_pt(render.state.PEN_PATH, fp, v.scale), True))
+            for shape, rgb, width, filled in riser_marks(fp, v, hi):
+                line = (shape.boundary if filled else shape).intersection(crop)
+                parts = [list(g.coords) for g in getattr(line, "geoms", [line]) if g.geom_type == "LineString" and not g.is_empty]
+                if parts:
+                    d.prims.append(Prim(parts, fp.class_name, group, rgb, width or model2d.width_pt(render.state.PEN_PATH, fp, v.scale)))

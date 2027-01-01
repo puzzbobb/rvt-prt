@@ -39,6 +39,8 @@ class Footprint:
     saved: bool = False  # drawn in plans from its saved graphics (the host's model geometry), not as a box
     option: int | None = None  # its design option (options.source_options), None in none
     workset: int | None = None  # its workset (worksets.source_worksets), None when not workshared
+    symbol: int | None = None  # an upright rectangular duct's rise/drop symbol (systems.riser_symbol_of_system)
+    joined: tuple = ()  # an upright duct's: the ids of the elements its connectors join
 
 
 MODULES = ("model2d", "gelements", "systems", "annotations", "pens", "objgraph", "registry", "container")
@@ -62,23 +64,36 @@ def _footprints(rf, path):
     element_systems = systems.element_systems(path)
     # duct lines: each duct's location curve (RbsCurveDriver.m_pCrv, a GLine)
     best = {eid: (p0, p1, 0.0) for eid, (p0, p1) in curve_drivers(path).items() if eid in boxes}
-    normals = {eid: g.objects[0].fields.get("m_vNormal") for eid, g in objgraph.elements(path, ("RbsDuctCurve", "RbsPipeCurve"))}
+    normals, joined = {}, {}
+    for eid, g in objgraph.elements(path, ("RbsDuctCurve", "RbsPipeCurve")):
+        normals[eid] = g.objects[0].fields.get("m_vNormal")
+        joined[eid] = tuple(sorted({objgraph.ref(r["m_id"]) for o in g.objects if o.name == "Connector"
+                                    for r in o.fields.get("m_arrRefs") or ()} - {None, eid}))
     out = []
     for eid, (cls, lo, hi) in boxes.items():
-        axis, path3d, width = None, None, 0.0
+        axis, path3d, width, upright = None, None, 0.0, False
         if eid in best:
             p0, p1, _ = best[eid]
             width = sizes[eid][0] if eid in sizes else min(hi[0] - lo[0], hi[1] - lo[1])
             path3d = [p0, p1]
-        if eid in best and math.dist(best[eid][0][:2], best[eid][1][:2]) > 1e-6:
+        if eid in best and math.dist(p0[:2], p1[:2]) > UPRIGHT * abs(p0[2] - p1[2]) + 1e-6:
             axis = LineString([p0[:2], p1[:2]])
             shape = axis.buffer(width / 2, cap_style="flat")
         else:
-            shape = (_riser(sizes[eid], normals.get(eid), lo, hi) if eid in best and eid in sizes else None) or box(lo[0], lo[1], hi[0], hi[1])
+            section = _riser(sizes[eid], normals.get(eid), lo, hi) if eid in best and eid in sizes else None
+            upright = section is not None and len(section.exterior.coords) == 5
+            shape = section or box(lo[0], lo[1], hi[0], hi[1])
         sid = element_systems.get(eid)
         out.append(Footprint(eid, cls, systems.name_of_system(path, sid) if sid else "", lo[2], hi[2], shape, axis, path3d,
-                             (tuple(lo), tuple(hi)), width, systems.colour_of_system(path, sid) if sid else None))
+                             (tuple(lo), tuple(hi)), width, systems.colour_of_system(path, sid) if sid else None,
+                             symbol=systems.riser_symbol_of_system(path, sid) if sid and upright and cls == "Duct" else None,
+                             joined=joined.get(eid, ()) if upright else ()))
     return out + flex_footprints(rf, path, out)
+
+
+# how far over its height a riser may lean and still be drawn as one: an MEP model has 65 ft ones a
+# hair out of plumb, whose lines had made slivers of them; the next steepest duct is at 0.17
+UPRIGHT = 0.001
 
 
 def _riser(size, normal, lo, hi):
@@ -143,6 +158,31 @@ def width_pt(path, fp, scale):
     from ..model import pens
     w = pens.category_width_pt(path, CATEGORIES.get(fp.class_name), pens.PROJECTION, scale) if path else None
     return w or WIDTH_PT.get(fp.class_name, DEFAULT_WIDTH_PT)
+
+
+# the styles of an upright duct's symbol: rising out of a plan's top, and ending in view
+DUCT_RISE, DUCT_DROP = -2008023, -2008022
+
+
+def riser_mark(fp, right, up, top, reflected):
+    """(lines [(p, q)], filled triangle or None, style category) of an upright duct's rise/drop
+    symbol in model XY, in a plan whose axes are `right` and `up`; None without one. By its system
+    type's m_RiseDropSettings: 2 a cross and 4 one diagonal, in the system's colour (every one of
+    Snowdon HVAC's supply and its return and exhaust ducts), 7 the half under the other diagonal
+    filled with the rise style's colour (102 of an MEP model's, on all its prints that show one).
+    The lines have the rise style's pen where the duct goes on above the view and in a ceiling
+    plan (Snowdon: 0.86 pt), the drop style's where its top is seen (0.24)."""
+    if fp.symbol not in (2, 4, 7):
+        return None
+    ring = list(fp.shape.exterior.coords)[:4]
+    at = [(x * right[0] + y * right[1], x * up[0] + y * up[1]) for x, y, *_ in ring]
+    first = min(range(4), key=lambda i: round(at[i][0] + at[i][1], 6))  # the lower left corner
+    ccw = sum(at[i - 1][0] * at[i][1] - at[i][0] * at[i - 1][1] for i in range(4)) > 0
+    ll, lr, ur, ul = (tuple(ring[(first + (k if ccw else -k)) % 4][:2]) for k in range(4))
+    category = DUCT_RISE if reflected or fp.zmax > top else DUCT_DROP
+    if fp.symbol == 7:
+        return [], (ul, ll, lr), DUCT_RISE
+    return [(ll, ur)] + ([(ul, lr)] if fp.symbol == 2 else []), None, category
 
 
 def colour(fp):

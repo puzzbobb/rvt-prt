@@ -31,6 +31,10 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Upright ducts carry their system type's rise/drop symbol: a cross, a diagonal, or the half-filled
+  box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
+  ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that
+  come up in it, and a riser a hair out of plumb is no longer drawn as a sliver.
 - Ducts, pipes and fittings in their system's colour are drawn at their category's line weight, not
   at a fixed 1.3 points: an MEP model's are 0.51 points, as in Revit's prints of it.
 - Text notes and title blocks in Verdana break their lines where Revit does on machines without the
