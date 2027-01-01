@@ -212,7 +212,7 @@ def test_a_symbols_own_curves_leave_out_what_revit_hides(monkeypatch):
              sg.Prim((), "solid", [], -1, solid=(5, 0, np.eye(4))),
              sg.Prim((), "solid", [], -1, solid=(5, 1, np.eye(4))),
              sg.Prim((), "solid", [], -1, solid=(5, 0, np.eye(4)), hidden=True)]  # in a hidden group
-    link = NS(graph=lambda sym: g, primitives=lambda sym, nested=True: prims)
+    link = NS(graph=lambda sym: g, primitives=lambda sym: prims)
     edges = {0: [(2, np.zeros((2, 3))), (3, np.ones((2, 3))), (4, np.ones((2, 3)))], 1: [(2, np.zeros((2, 3)))]}
     monkeypatch.setattr(sg, "_edge_walk", lambda g, gi: edges[gi])
     out = sg.own_curves(link, 5, {7: -2000150, 9: -2000064})
@@ -324,3 +324,10 @@ def test_a_label_its_variant_does_not_hold_is_not_printed(monkeypatch):
     assert printed(label(0.06, 0.037, None), 2)  # a note, not a label
     assert printed(label(0.0, 0.02), 3)  # stored mirrored
     assert printed(label(0.06, 0.037), 4) and printed(label(0.06, 0.037), None)  # none held: as the document shows
+
+
+def test_a_polylines_points_are_read_as_its_line():
+    from rvt_prt.elements import savedgraphics as sg
+    pts = sg._curve_points("GPolyLine", {"m_coord": [0, 0, 0, 1, 0, 0, 1, 2, 0]})
+    assert pts.tolist() == [[0, 0, 0], [1, 0, 0], [1, 2, 0]]
+    assert sg._curve_points("GPolyLine", {"m_coord": [0, 0, 0]}) is None

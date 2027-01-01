@@ -171,7 +171,7 @@ class Link:
                 sil = True
             if name == "GFilter":
                 conds = conds + tuple(_condition(objs[j]) for j in kids(i, "m_oConditions"))
-            elif name in ("GLine", "GArc", "GEllipse", "GNurbSpline"):
+            elif name in ("GLine", "GArc", "GEllipse", "GNurbSpline", "GPolyLine"):
                 pts = _curve_points(name, f)
                 if pts is not None:
                     out.append(Prim(conds, "curve", [_apply(m, pts)], _id(f["m_GInfo"]["m_categoryId"]), gflags=f["m_GInfo"]["m_flags"],
@@ -361,6 +361,9 @@ def _curve_points(name, f):
         return np.array([o + t0 * d, o + t1 * d])
     if name == "GNurbSpline":
         return spline_points(f)
+    if name == "GPolyLine":  # an imported drawing's
+        pts = np.asarray(f["m_coord"], dtype=float).reshape(-1, 3)
+        return pts if len(pts) > 1 else None
     a0, a1 = f["m_endParams"]
     if not f["m_GInfo"]["m_flags"] & BOUND:
         a1 = a0 + 2 * math.pi  # an unbound arc or ellipse: a full turn (families.BOUND)
@@ -1273,19 +1276,20 @@ GINFO_NOT_PRINTED = 0x20
 
 def own_curves(link, sym, styles):
     """A symbol's own printed curves in a plan-like view (an annotation symbol, seen from +z):
-    [(points (N, 3), line style)] in its coordinates, without its nested symbols'; None where
-    the file holds no graphics for it. A family type Revit regenerated for an instance's values
+    [(points (N, 3), line style)] in its coordinates, a drawing imported into its family among
+    them (a lighting schematic's computer; the families it nests its graphics do not hold); None
+    where the file holds no graphics for it. A family type Revit regenerated for an instance's values
     (InstanceInfo.m_symbolId, a variant) holds its curves at the instance's sizes and with what
     its parameters hide flagged (m_GInfo.m_flags 0x20, as reference lines are). Its cached
-    side-view outlines (GGroup flag 0x20) are not printed, nor are regions in such a group. A region (Geometry) is drawn by its
-    boundary edges, each in the line style its own m_GInfo names, unless the region's m_GInfo
+    side-view outlines (GGroup flag 0x20) are not printed, nor are regions in such a
+    group. A region (Geometry) is drawn by its boundary edges, each in the line style its own m_GInfo names, unless the region's m_GInfo
     flags it hidden (0x20; an edge's own 0x20 does not hide it: a shown hexagon's edges carry it)."""
     if link.graph(sym) is None:
         return None
     vdir, vright = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
     printed = lambda style, flags: styles.get(style) not in NOT_PRINTED and not flags & GINFO_NOT_PRINTED
     out = []
-    for p in link.primitives(sym, nested=False):
+    for p in link.primitives(sym):
         if p.silhouette or p.hidden or not all(_holds(c, vdir, vright) for c in p.conds):
             continue
         if p.kind == "curve" and printed(p.category, p.gflags):
