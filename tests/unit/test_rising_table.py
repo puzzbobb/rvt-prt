@@ -39,3 +39,9 @@ def test_without_a_title_or_rows_it_is_its_header(monkeypatch):
 def test_rows_stack_upwards_the_first_lowest(monkeypatch):
     text, _edges = _print(monkeypatch, [["P01", "a", ""], ["P02", "b", ""]])
     assert text["P02"][1] > text["P01"][1] > text["Rev"][1]
+
+
+def test_without_rows_no_gap_is_ruled_over_its_header(monkeypatch):
+    # an MEP model's sheets with no revisions: Revit's print ends at the header
+    _text, edges = _print(monkeypatch, [], spacer=True)
+    assert edges == pytest.approx([0, 20.49], abs=0.03)

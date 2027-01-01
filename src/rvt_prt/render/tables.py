@@ -219,7 +219,7 @@ def draw_rising(page, so):
         put(sc.title, centred, xs[0], xs[-1], y + high / 2 + 0.42 * centred.size_pt)
     if sc.show_headers:
         y = row([name for name, _w in sc.columns], sc.header_styles, y)
-        if sc.spacer:
+        if sc.spacer and so.rows:
             y -= SPACER * sc.body_styles[0].size_pt
     for cells in so.rows:
         y = row(cells, sc.body_styles, y)
