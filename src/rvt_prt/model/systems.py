@@ -22,9 +22,35 @@ CONNECTOR_CLASSES = ("MEPAnalyticalModelCell", "SegmentConnectorCalculation", "M
                      "MEPFamilyConnectorCalculationPiping")
 
 
+# what an OverrideGraphicSettings' objects are saved as, one after the other and in its fields'
+# order, from its projection pen's colour on: GStyleColorOverrider m_color twice (projection, cut);
+# GFillPatternOverrider m_fillPatternId, m_isForeground four times (surface and background, of the
+# projection and of the cut); GFillColorOverrider m_color, m_isForeground four times, as they;
+# GSurfacesTransparencyOverrider m_transparency
+_OVERRIDERS = struct.Struct("<ii" + "q?" * 4 + "i?" * 4 + "i")
+
+
+def _last_pen_colour(g, i, body):
+    """The projection pen's m_color of the OverrideGraphicSettings object `i` of a system type
+    whose record could not be read to its end, or None. An add-in's data on the type (extensible
+    storage: ESEntity, whose layout is the add-in's own schema) stops the reading before the
+    overrides, which are the record's last objects and of fixed sizes: they are read back from its
+    end, where they are what they should be (each pattern and colour flagged as foreground or
+    background in turn, a transparency of 0 to 100). An MEP model printed every duct and pipe of
+    86 such system types in black; their edges print in these colours."""
+    if not g.partial or i != len(g.objects) - 1 or len(body) < _OVERRIDERS.size:
+        return None
+    got = _OVERRIDERS.unpack(body[-_OVERRIDERS.size:])
+    flags = got[3:10:2] + got[11:18:2]
+    if flags != (True, False) * 4 or not 0 <= got[-1] <= 100 or any(not 0 <= c <= 0x1000000 for c in (*got[:2], *got[10:17:2])):
+        return None
+    return got[0]
+
+
 def _read(path):
     types = {}
     names = {}
+    bodies = objgraph.channel_bodies(path, 102)
     for eid, g in objgraph.elements(path, TYPE_CLASSES):
         root = g.objects[0]
         sym_ptr = root.fields.get("m_symbolInfo")
@@ -56,11 +82,8 @@ def _read(path):
             types[eid] = None
             continue
         col_idx = g.target(ogs_idx, col_ptr)
-        if col_idx is None:
-            types[eid] = None
-            continue
-        c_val = g.objects[col_idx].fields.get("m_color")
-        if c_val is None or c_val < 0 or c_val == 0xFFFFFF:
+        c_val = g.objects[col_idx].fields.get("m_color") if col_idx is not None else _last_pen_colour(g, ogs_idx, bodies.get(eid, b""))
+        if c_val is None or not 0 <= c_val < 0xFFFFFF:  # 0x1000000: no colour of its own
             types[eid] = None
         else:
             r = (c_val & 0xFF) / 255.0

@@ -24,6 +24,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Ducts and pipes print in their system type's line colour where an add-in keeps data of its own on
+  the type: those types' colours could not be read, 86 of an MEP model's 93, and their ducts printed
+  near black.
 - Plans show the cable trays, tray fittings, electrical equipment (busbar trunking) and linked ducts
   between the view's cut plane and its top, as Revit does; high-level containment plans had none. On
   the nine sheets with Revit's prints this changes, neither recall nor precision falls: a containment
