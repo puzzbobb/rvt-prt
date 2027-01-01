@@ -185,6 +185,7 @@ All notable changes are listed here. The format follows
 - A symbol's fills lie in the order Revit saved them: speakers and fire telephones had printed as grey discs,
   their white centre hidden. With the label rule, one sheet's precision goes from 97.7% to 99.7%.
 - Detail splines print as curves in their own line style: each had been the straight line between its ends, in black.
+- A symbol's label whose text parameter is left empty prints nothing, not its family's sample text ("N/C").
 
 ### Changed
 

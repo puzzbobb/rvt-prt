@@ -1299,6 +1299,8 @@ def _labelled(recs, t, values):
         if all(isinstance(v, str) for v in said.values()):
             return dataclasses.replace(t, lines=[(line, *t.lines[0][1:]) for line in titleblock.label_lines(t.parts, said.get)])
     value = values.get(_caption(recs, t.param))
+    if value == 0 and any(o.name == "ParamDefString" for o in recs.graph(t.param).objects):
+        value = ""  # a text parameter left empty (transformers without their "N/C")
     if value is None or isinstance(value, (int, float)):
         return t
     return dataclasses.replace(t, lines=[(str(value), *t.lines[0][1:])])

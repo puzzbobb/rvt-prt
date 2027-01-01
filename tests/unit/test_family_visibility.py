@@ -355,3 +355,11 @@ def test_a_symbols_fills_lie_as_its_variants_do(monkeypatch):
     drawn = lambda i: [id(c) for c in families._stacked("stacked.rvt", recs, i, [mask, disc, line])]
     assert drawn(7) == [id(disc), id(mask), id(line)]
     assert drawn(8) == [id(mask), id(disc), id(line)]  # one the variant does not hold
+
+
+def test_a_label_of_a_text_parameter_left_empty_prints_nothing():
+    recs = Recs({90: ("ParamElemFamily", [("ParamElemFamily", {}), ("ParamDefString", {"m_caption": "Mark"})]),
+                 91: ("ParamElemFamily", [("ParamElemFamily", {}), ("ParamDefInteger", {"m_caption": "Count"})])})
+    label = lambda param: families.FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), [("N/C", False, False, 0, 0, None)], 9, "Arial", 0, None, param=param)
+    assert families._labelled(recs, label(90), {"Mark": 0}).lines[0][0] == ""
+    assert families._labelled(recs, label(91), {"Count": 0}).lines[0][0] == "N/C"
