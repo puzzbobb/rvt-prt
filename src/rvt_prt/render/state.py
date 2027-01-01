@@ -38,6 +38,7 @@ NO_SECTION_LINES = False  # sections and elevations drawn without their model li
 PEN_PATH = None  # the model whose Object Styles and pen table give line weights
 HIDDEN = {}  # {view id: BuiltInCategory ids the view hides}
 FILTER_LOOKS = {}  # {view id: [(filters.Filter, filters.Look)] of the filters it draws otherwise}
+FLAT = set()  # the ids of the views in solid colours, the Consistent Colors style (surfaces.py)
 HIDDEN_FILTERS = {}  # {view id: [filters.Filter] the view hides}
 
 LINK_ITEMS = []  # [(linkgeom.meshes(source), {material: cut pattern grids}, symbols, stair edges)] per source (host, links)

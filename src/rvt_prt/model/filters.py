@@ -256,6 +256,7 @@ class Look:
     line: tuple | None = None  # its projection lines' rgb
     fill: tuple | None = None  # the rgb of its surfaces' solid fill
     halftone: bool = False
+    clear: float | None = None  # the transparency of its surfaces, 0 to 1
 
 
 def _rgb(value):
@@ -278,7 +279,8 @@ def _look(g, i, solid):
         pid = of(pattern, "m_fillPatternId")
         if fill is None and f.get(shown, True) and pid is not None and pid["m_id"]["m_id64"] in solid:
             fill = _rgb(of(colour, "m_color"))
-    return Look(_rgb(of("m_oProjPenColor", "m_color")), fill, bool(f.get("m_bHalftone")))
+    return Look(_rgb(of("m_oProjPenColor", "m_color")), fill, bool(f.get("m_bHalftone")),
+                (of("m_oSurfacesTransparency", "m_transparency") or 0) / 100 or None)
 
 
 def _all_looks(rf, path):
@@ -315,4 +317,5 @@ def look(looks, category, classification, values=None):
     got = [k for f, k in looks if f.matches(category, classification, values)]
     if not got:
         return None
-    return Look(next((k.line for k in got if k.line), None), next((k.fill for k in got if k.fill), None), any(k.halftone for k in got))
+    return Look(next((k.line for k in got if k.line), None), next((k.fill for k in got if k.fill), None), any(k.halftone for k in got),
+                next((k.clear for k in got if k.clear), None))

@@ -234,17 +234,44 @@ def _view_key(k, symbols, v, bottom, cut, hidden, top, filters, view_top, right,
             _rounded((v.crop, v.view_origin, v.view_basis)), CROP_MARGIN, tuple(others))
 
 
-def draw_links(page, v, link_items):
+def in_colours(v):
+    """Whether a viewport is a plan whose elements are filled in their colours (draw_links). Not a
+    ceiling plan: which surface is nearest is not worked out looking up."""
+    return v.view_id in state.FLAT and not v.reflected and bool(v.view_range and v.crop) and any(
+        getattr(it[2], "link", None) is None for it in state.LINK_ITEMS)
+
+
+def _ducts(v, footprints, bottom, top):
+    """([layer], {element id: (its area, its top)}) of the host's footprints in a plan of solid
+    colours: draw_model's outlines, to be painted among the elements over and under them."""
+    from ..geometry import model2d
+    ids = {name: cat for cat, name in model2d.DRAWN.items()} | {"FlexDuct": -2008020}
+    layers_, areas = [], {}
+    for fp in in_view(footprints, v, phase=False):
+        if fp.saved or not model2d.in_band(fp, bottom, top) or fp.shape.is_empty:
+            continue
+        ring = np.asarray(fp.shape.exterior.coords)[:, :2]
+        segs = np.stack([ring[:-1], ring[1:]], axis=1)
+        owner = (fp.element_id, "", ids.get(fp.class_name, 0))
+        layers_.append((_Segs(segs, np.zeros(len(segs), int), [owner]), model2d.WIDTH_PT.get(fp.class_name, model2d.DEFAULT_WIDTH_PT),
+                        model2d.colour(fp), None, ""))
+        areas[fp.element_id] = fp.shape, fp.zmax
+    return layers_, areas
+
+
+def draw_links(page, v, link_items, footprints=()):
     """A linked model's plan linework for a plan viewport: elements cut by the view's cut plane
     (heavier) and those below it down to the view's bottom, the background's (Pale) in halftone,
     clipped to the crop.
     `link_items` is [(items, {material name: cut pattern grids})] per link (the link file's own
     Material.m_cutPatternId). A cut element of one material is hatched with that material's cut
     pattern, as a drafting pattern anchored at the model origin on the sheet; elements of several
-    layers are not (the IFC meshes carry no layer geometry)."""
+    layers are not (the IFC meshes carry no layer geometry).
+    In a view of solid colours (surfaces.py) the host's elements are filled in their materials',
+    the `footprints` among them; draw_model leaves those out."""
     from shapely.affinity import affine_transform
     from shapely.geometry import box as sbox
-    from ..geometry import linkgeom
+    from ..geometry import linkgeom, surfaces
     from ..elements import patterns
     if not (link_items and v.crop and v.view_basis and v.view_origin and v.view_range):
         return 0
@@ -299,11 +326,13 @@ def draw_links(page, v, link_items):
         lines += [(segs, LINK_SYSTEM_PT, halftone(rgb) if pale.all else rgb, None, "") for rgb, segs in coloured.items()]
         changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
-        if changed:
+        if in_colours(v) and getattr(symbols, "link", None) is None:
+            ducts, areas = _ducts(v, footprints, min(bottom, depth), _top)
+            lines, fills = _relooked(lines + ducts, changed, items, False, _painter(surfaces.paint(source, symbols), items, areas, v, cut, _top, pale), areas)
+        elif changed:
             lines, fills = _relooked(lines, changed, items, v.reflected)
         for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
-            if id(segs) in fills:
-                area, rgb = fills[id(segs)]
+            for area, rgb in fills.get(id(segs), ()):
                 area = affine_transform(area, to_paper).intersection(crop_paper)
                 if state.RECORD is not None:
                     _record_fill(area, segs.table[segs.codes[0]], rgb)
@@ -366,13 +395,36 @@ def _changed(items, looks):
     return out
 
 
-def _relooked(lines, changed, items, up):
-    """(lines, {id of a layer's segments: (area, rgb)}): draw_links' layers with the elements
-    `changed` (_changed) in their filters' colours, and the solid fill (model XY) that goes under
-    an element's first layer. The layers are put in the order of the elements' tops (bottoms,
+def _painter(paint, items, footprints, v, cut, top, pale):
+    """The fill of an element in a plan of solid colours, for _relooked: element id -> [(area in
+    model XY, rgb)], by surfaces.Paint; `footprints` {element id: (area, top)} (_ducts')."""
+    from ..geometry import linkgeom
+    by_id = {it.tag: it for it in items}
+
+    def of(tag, category, clear=None):
+        if pale.background and category in pale:
+            return []  # the services' background prints no fill (that model's electrical and mechanical plans)
+        if tag in footprints:
+            rgb = paint.rgb(None, tag, category, clear)
+            got = [(footprints[tag][0], rgb)] if rgb is not None else []
+        elif tag in by_id:
+            it = by_id[tag]
+            got = paint.of(it, v, cut, top if it.category in linkgeom.MEP_ABOVE_CUT else None, clear)
+        else:
+            got = []
+        return [(area, halftone(rgb)) for area, rgb in got] if category in pale else got
+    return of
+
+
+def _relooked(lines, changed, items, up, paint=None, footprints=()):
+    """(lines, {id of a layer's segments: [(area, rgb)]}): draw_links' layers with the elements
+    `changed` (_changed) in their filters' colours, and the solid fills (model XY) that go under
+    an element's first layer: its filter's, else what `paint` (_painter) gives it. The layers are put in the order of the elements' tops (bottoms,
     looking `up`), so that a fill hides what lies under its element and not what lies over it, as
     in Revit's prints of an MEP model's cable trays."""
+    from ..geometry import surfaces
     heights = {it.tag: -it.verts[:, 2].min() if up else it.verts[:, 2].max() for it in items if len(it.verts)}
+    heights.update({tag: top for tag, (_area, top) in dict(footprints).items()})
     split = []
     for segs, width, colour, dashes, suffix in lines:
         if not len(segs):
@@ -395,13 +447,24 @@ def _relooked(lines, changed, items, up):
     split.sort(key=lambda s: s[:2])  # an element's layers together, in the order they had
     fills, own = {}, {}
     for _z, tag, layer in split:
-        if tag in changed and changed[tag].fill:
+        if tag in changed and changed[tag].fill or paint is not None and tag:
             own.setdefault(tag, []).append(layer[0])
     for tag, layers_ in own.items():
+        if tag not in changed or not changed[tag].fill:
+            segs = layers_[0]
+            owner = segs.table[segs.codes[0]]
+            look = changed.get(tag)
+            got = paint(tag, owner[2] if owner else 0, look.clear if look else None)
+            if look and look.halftone:
+                got = [(area, halftone(rgb)) for area, rgb in got]
+            if got:
+                fills[id(segs)] = got
+            continue
         area = _enclosed(np.concatenate([segs.arr for segs in layers_]))
-        if not area.is_empty:
-            look = changed[tag]
-            fills[id(layers_[0])] = area, halftone(look.fill) if look.halftone else look.fill
+        look = changed[tag]
+        rgb = surfaces.on_paper(look.fill, look.clear or 0.0)
+        if not area.is_empty and rgb is not None:
+            fills[id(layers_[0])] = [(area, halftone(rgb) if look.halftone else rgb)]
     return [layer for _z, _tag, layer in split], fills
 
 

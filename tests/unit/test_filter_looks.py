@@ -32,6 +32,11 @@ def test_a_solid_background_gives_the_fill_and_a_hatched_foreground_does_not():
     assert [round(c * 255) for c in look.fill] == [0xFF, 0x80, 0x40] and look.line is None
 
 
+def test_a_transparency_is_read_and_none_is_no_override():
+    clear = lambda percent: filters._look(settings(m_oSurfacesTransparency={"m_transparency": percent}), 0, set())
+    assert clear(40) == filters.Look(clear=0.4) and clear(0) == filters.Look()
+
+
 def test_the_first_filter_that_sets_a_part_has_it():
     looks = [(NAMED("LADDER"), filters.Look(fill=ORANGE)), (EVERY, filters.Look(line=BLUE, fill=BLUE))]
     values = lambda name: {filters.TYPE_NAME: name}
@@ -55,7 +60,7 @@ def test_a_fill_goes_under_its_own_lines_and_over_what_is_lower():
     lines, fills = drawn(items, {7: filters.Look(line=BLUE, fill=ORANGE)})
     tags = [segs.table[segs.codes[0]][0] for segs, *_rest in lines]
     assert tags == [8, 7] and [layer[2] for layer in lines] == [(0.0, 0.0, 0.0), BLUE]
-    (area, rgb), = fills.values()
+    ((area, rgb),), = fills.values()
     assert list(fills) == [id(lines[1][0])] and area.area == pytest.approx(4.0) and rgb == ORANGE
     assert [segs.table[segs.codes[0]][0] for segs, *_rest in drawn(items, {7: filters.Look(fill=ORANGE)}, up=True)[0]] == [7, 8]
 

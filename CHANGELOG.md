@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Plans in the Consistent Colors visual style print in colour: ducts, pipes and fittings in their
+  system type's material, equipment in its own, with its transparency or the view filter's, each
+  over what lies under it. On the 46 of an MEP model's sheets with Revit's prints that this release's
+  colours and duct fixes change, mean recall goes from 82.8% to 87.4% and precision from 86.5% to
+  87.4%; its roof plans' recall from 49% and 60% to 94%. Linked models, ceiling plans and sections
+  stay line drawings, and a DXF has no fills.
 - Linear, radial and angular dimensions, in PDF, DWFx and DXF, on their own PDF layer. Against
   Revit's DXF of the 12 it prints of an MEP model's 21 placed ones, all 124 lines match to 0.3
   points; the other 9 are left out as Revit leaves them out. No reference shows an angular one.

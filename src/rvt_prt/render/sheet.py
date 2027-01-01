@@ -6,7 +6,7 @@ from . import colours, layers, state
 from .cad import draw_imports
 from .primitives import PT
 from .text import put_text, scale_text, text_len
-from .linework import draw_legend, draw_links, draw_model, draw_model_3d, draw_section
+from .linework import draw_legend, draw_links, draw_model, draw_model_3d, draw_section, in_colours
 from .annotate import draw_datums, draw_details, draw_dimensions, draw_grids, draw_notes, draw_room_tags, draw_tags
 from .paper import draw_images, draw_titleblock
 from .tables import draw_schedule
@@ -40,7 +40,7 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
             if not state.NO_SECTION_LINES:
                 draw_section(page, v, state.LINK_ITEMS)
         else:
-            draw_links(page, v, state.LINK_ITEMS)
+            draw_links(page, v, state.LINK_ITEMS, footprints or ())
     for v in sheet.viewports:
         draw_legend(page, v, state.LEGENDS)
     with layers.of(page, layers.GRIDS):
@@ -54,7 +54,7 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
                 if v.camera and not v.view_range and not (v.view_basis and abs(v.view_basis[2][2]) > 0.999):
                     draw_model_3d(page, v, footprints)
                 else:
-                    draw_model(page, v, footprints)
+                    draw_model(page, v, [] if in_colours(v) else footprints)
     own = [sheet.as_viewport()] if sheet.view_id else []
     with layers.of(page, layers.SCHEDULES):
         for so in schedules or []:

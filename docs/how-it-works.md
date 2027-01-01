@@ -245,6 +245,7 @@ again.
 | `geometry/imports.py` | Imported and linked CAD files: lines, fills and text from Revit's saved graphics; drawn by `render/cad.py` |
 | `geometry/linkgeom.py` | Meshes per model, plan cut and projection linework, wall joins, model curves |
 | `geometry/sections.py` | Sections and elevations: cut at the view plane, hidden lines removed |
+| `geometry/surfaces.py` | The solid colours of a view in the Consistent Colors style: materials, and the areas they fill in plan |
 | `geometry/model2d.py` | The host model's MEP footprints |
 | `render/` | `primitives`, `text`, `linework`, `annotate`, `paper`, `tables`, `sheet` (one page), `pool` (parallel sheet workers), `links` (marks to their views' viewports), `state` (what a print shares across its sheets) |
 | `changes.py` | `rvt-prt diff`: two prints' sheets compared line by line and word by word, the changes clouded |

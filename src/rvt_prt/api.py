@@ -8,7 +8,7 @@ from .elements import annotations, dimensions, families, fills, grids, images, p
 from .metrics import bench
 from .core import container, memory, progress
 from .model import filters, layout, levels, options, phases, views, worksets
-from .geometry import imports, legends, linkgeom, links, model2d
+from .geometry import imports, legends, linkgeom, links, model2d, surfaces
 from . import render
 from .settings import PrintSettings
 
@@ -569,6 +569,9 @@ class RevitModel:
             meshes = [i for i in meshes if i.tag in fam.saved.instances or i.tag not in drawn]
             for fp in footprints:
                 fp.saved = fp.element_id in fam.saved.instances
+            if surfaces.flat_views(self.path):
+                with timer.stage("surface colours", say=False):
+                    surfaces.paint(str(l.path), fam)
         entry = (meshes, cut, fam, edges)
         if not isinstance(l, links.Host):
             # what decoding the link left (a cold print builds its caches from it; a warm
@@ -665,13 +668,15 @@ class RevitModel:
                     v.worksets = worksets.view_hidden(self.path, v.view_id)
 
         with timer.stage("view filters"):
-            hidden_filters, filter_looks = {}, {}
+            hidden_filters, filter_looks, flat = {}, {}, set()
             for v in (v for s in target_sheets for v in s.viewports):
                 template = ruled(v, views.VIEW_FILTERS)
                 of = template if template is not None else v.view_id
                 hidden_filters[v.view_id] = (filters.hidden_in_view(self.rf, self.path, of)
                                              or template is None and filters.hidden_in_view(self.rf, self.path, v.template_id) or [])
                 filter_looks[v.view_id] = filters.looks_in_view(self.rf, self.path, of, v.template_id)
+                if (ruled(v, views.VIEW_STYLE) or v.view_id) in surfaces.flat_views(self.path):
+                    flat.add(v.view_id)
 
         with timer.stage("annotation families"):
             sheet_annotations = families.sheet_annotations(self.path)
@@ -700,7 +705,7 @@ class RevitModel:
             images=placed_images, tag_symbols=tag_symbols, schedules=scheds, link_items=link_items, grids=grid_list,
             plan_views=plan_ids, regions=regions, invisible=invisible, room_tags=room_tags,
             dimensions=placed_dimensions, legends=legend_components, imports=cad, hidden=hidden,
-            grid_types=grid_types, sheet_annotations=sheet_annotations, hidden_filters=hidden_filters, filter_looks=filter_looks, tag_style=tag_style,
+            grid_types=grid_types, sheet_annotations=sheet_annotations, hidden_filters=hidden_filters, filter_looks=filter_looks, flat_views=flat, tag_style=tag_style,
             pen_path=self.path,
         )
 

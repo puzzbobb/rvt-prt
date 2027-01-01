@@ -37,6 +37,7 @@ drawn. A linked model's worksets are not taken into account.
 | Legends | Drawn: their components in elevation or plan, detail lines, text, regions and images. The text inside a component's symbol (a receptacle's "GFCI") is not. Only a pipe elbow is measured against Revit; doors, receptacles and lights are checked by eye. No model at hand has a wall, floor or other system type in a legend |
 | Detail and callout views | Drawn as the plan or section they are. Detail components owned by one view are drawn in every plan of the model (they should appear only in their own view) |
 | Area plans | Drawn as plans. Area boundaries are left out |
+| Consistent Colors display | Drawn in floor plans, for the model's own elements. Linked models, ceiling plans, sections and material surface patterns are not coloured, and a DXF has no fills |
 | Shaded, realistic, ray-traced display | Not supported. Everything prints as hidden-line linework |
 
 ## What is not drawn, or drawn differently
@@ -84,7 +85,7 @@ drawn. A linked model's worksets are not taken into account.
   overridden (dashed, say) is drawn as it is.
 - **View filters and visibility overrides**: categories and filters that *hide* elements are
   applied, and so are categories in halftone and, in plans, a filter's projection line colour,
-  solid surface fill and halftone. Its line weights, line patterns, hatched fills, transparency and
+  solid surface fill, transparency (of fills) and halftone. Its line weights, line patterns, hatched fills and
   cut overrides are not, nor are the colours a view gives a whole category or a single element.
 - **Linked models**: a view that sets a link to a display of its own ("By Linked View", custom) is
   not followed, nor is one that hides a link in sections. A link's own annotations and view-specific elements
