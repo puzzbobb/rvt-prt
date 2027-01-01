@@ -28,3 +28,11 @@ def test_nothing_is_taken_where_the_end_is_not_overrides():
     assert systems._last_pen_colour(graph(), 2, body + b"\1") is None and systems._last_pen_colour(graph(), 2, b"short") is None
     assert systems._last_pen_colour(graph(), 2, tail(0x1E00AA, flags=(1, 1, 1, 0))) is None
     assert systems._last_pen_colour(graph(), 2, tail(0x1E00AA, clear=101)) is None
+
+
+def test_an_element_on_several_systems_has_none_of_their_colours(monkeypatch):
+    blue, green = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
+    monkeypatch.setattr(systems, "_joined_systems", lambda path: {1: (7,), 2: (7, 8), 3: (8, 9)})
+    monkeypatch.setattr(systems, "read", lambda path: {"systems": {7: 70, 8: 80, 9: 80}, "types": {70: blue, 80: green}})
+    assert systems.colour_of_element("m.rvt", 1) == blue
+    assert [systems.colour_of_element("m.rvt", e) for e in (2, 3, 4)] == [None, None, None]

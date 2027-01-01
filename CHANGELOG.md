@@ -35,6 +35,9 @@ All notable changes are listed here. The format follows
   box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
   ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that
   come up in it, and a riser a hair out of plumb is no longer drawn as a sliver.
+- An element joined to several duct or pipe systems (a heat recovery unit, a sink) is drawn without
+  a system's colour, as Revit draws it, not in the first one's; and a linked model's fixtures in
+  their system's colour are in halftone where the view draws their category so.
 - Flex ducts are drawn in plans as Revit draws them, strokes across their course, not as an outline
   (the one pattern Snowdon HVAC's 31 have; others keep the outline).
 - Ducts, pipes and fittings in their system's colour are drawn at their category's line weight, not

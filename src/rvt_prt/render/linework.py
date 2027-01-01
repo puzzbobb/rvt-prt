@@ -362,8 +362,10 @@ def draw_links(page, v, link_items, footprints=()):
         if dashed:
             lines.append((dashed, LINK_PROJ_PT, pale.building, "3 2", " hidden"))
         for rgb, segs in coloured.items():  # in the system's colour, at its category's pen
-            rgb = halftone(rgb) if pale.all else rgb
-            lines += [(s, w, rgb, None, "") for s, w, _c, _d in _by_pen(segs, pens.PROJECTION, v.scale, LINK_SYSTEM_PT)]
+            for s, w, _c, _d in _by_pen(segs, pens.PROJECTION, v.scale, LINK_SYSTEM_PT):
+                owner = s.table[s.codes[0]] if hasattr(s, "codes") else None
+                faint = owner[2] in pale if owner else pale.all
+                lines.append((s, w, halftone(rgb) if faint else rgb, None, ""))
         changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
         if in_colours(v) and getattr(symbols, "link", None) is None:

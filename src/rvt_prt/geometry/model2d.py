@@ -87,7 +87,7 @@ def _footprints(rf, path):
             shape = section or box(lo[0], lo[1], hi[0], hi[1])
         sid = element_systems.get(eid)
         out.append(Footprint(eid, cls, systems.name_of_system(path, sid) if sid else "", lo[2], hi[2], shape, axis, path3d,
-                             (tuple(lo), tuple(hi)), width, systems.colour_of_system(path, sid) if sid else None,
+                             (tuple(lo), tuple(hi)), width, systems.colour_of_element(path, eid),
                              symbol=systems.riser_symbol_of_system(path, sid) if sid and upright and cls == "Duct" else None,
                              joined=joined.get(eid, ()) if upright else ()))
     return out + flex_footprints(rf, path, out)

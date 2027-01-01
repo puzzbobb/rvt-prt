@@ -763,7 +763,7 @@ def _instances(items, src):
     out = []
     for i in items:
         if i.tag in sys_of:
-            i = i._replace(rgb=systems.colour_of_system(src, sys_of[i.tag]),
+            i = i._replace(rgb=systems.colour_of_element(src, i.tag),
                            classification=systems.classification_of_system(src, sys_of[i.tag]))
         if i.tag in tr:
             i = i._replace(matrix=tr[i.tag])

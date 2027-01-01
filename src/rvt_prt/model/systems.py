@@ -138,8 +138,28 @@ def classification_of_system(path, system_id):
     return d["names"].get(t) if t is not None else None
 
 
+def colour_of_element(path, element_id):
+    """The line colour an element has of its system, or None: one joined to several systems has
+    none. In Revit's plans of Snowdon HVAC its heat recovery units and the Plumbing link's sinks and
+    basins, on three or four systems each, print without one (all 86 that could be matched), 739
+    of 744 elements on one system in its colour."""
+    sids = _joined_systems(path).get(element_id, ())
+    return colour_of_system(path, sids[0]) if len(sids) == 1 else None
+
+
 def element_systems(path):
-    """{element id: system id}, decoded from MEP connectors and analytical model cells in the object graph."""
+    """{element id: system id}, the first of an element joined to several (_joined_systems)."""
+    return _first_systems(path)
+
+
+@functools.cache
+def _first_systems(path):
+    return {eid: sids[0] for eid, sids in _joined_systems(path).items()}
+
+
+@functools.cache
+def _joined_systems(path):
+    """{element id: (system id, ...) in order}, decoded from MEP connectors and analytical model cells in the object graph."""
     from ..core import diskcache
 
     def compute():
@@ -171,7 +191,7 @@ def element_systems(path):
                     if x is not None:
                         sids.add(x)
             if sids:
-                out[eid] = min(sids)
+                out[eid] = tuple(sorted(sids))
         return out
-    return diskcache.cached(path, "element_systems", ("systems", "objgraph", "registry", "container"), compute)
+    return diskcache.cached(path, "joined_systems", ("systems", "objgraph", "registry", "container"), compute)
 
