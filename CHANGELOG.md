@@ -174,6 +174,8 @@ All notable changes are listed here. The format follows
 - Text notes turned in their view print turned, about their origin, and take the bold, italic and
   underline of their text type as well as their own. Underlined lines are underlined, in notes,
   title blocks and families.
+- A symbol's second label that Revit does not print is left out (a stray "LCP", "LAN" and "G" in the legend of
+  an MEP model's lighting schematics): a label prints where the symbol's type holds it.
 
 ### Changed
 

@@ -310,3 +310,17 @@ def test_a_symbols_nested_text_prints_unless_the_instance_has_its_own(monkeypatc
     assert drawn() == [("X", 3.0)]
     own.append(text("M1"))
     assert drawn() == [("M1", 1.0)]
+
+
+def test_a_label_its_variant_does_not_hold_is_not_printed(monkeypatch):
+    tag = lambda x, y: ("TagNoteData", {"m_orig": [x, y, 0.0]})
+    recs = Recs({2: ("FamilySymbol", [("FamilySymbol", {}), tag(0.0001, -0.0001)]),
+                 3: ("FamilySymbol", [("FamilySymbol", {"m_mirrored": True}), tag(0.0, -0.02)]),
+                 4: ("FamilySymbol", [("FamilySymbol", {})])})
+    monkeypatch.setattr(families, "records", lambda path: recs)
+    label = lambda x, y, param=5: NS(param=param, origin=(x, y, 0.0))
+    printed = lambda t, sid: families._printed_label(t, families._variant_labels("labels.rvt", sid))
+    assert printed(label(0.0001, -0.0001), 2) and not printed(label(0.06, 0.037), 2)  # a panel's hidden second
+    assert printed(label(0.06, 0.037, None), 2)  # a note, not a label
+    assert printed(label(0.0, 0.02), 3)  # stored mirrored
+    assert printed(label(0.06, 0.037), 4) and printed(label(0.06, 0.037), None)  # none held: as the document shows

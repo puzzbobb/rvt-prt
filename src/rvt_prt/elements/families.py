@@ -809,8 +809,9 @@ def _sheet_annotations(path):
         # or not, filled in), and the family document's others (labels, and notes it shows)
         variant = _variant_texts(path, recs, iid)
         said = {ln[0] for t in variant for ln in t.lines}
+        held = _variant_labels(path, _variant(recs, iid))
         texts = variant + [_labelled(recs, t, values) for t in family_texts(path, fam)
-                           if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & said)]
+                           if _shown(vis, values, t.element_id) and not ({ln[0] for ln in t.lines} & said) and _printed_label(t, held)]
         category = element_id(recs.fields(fam).get("m_categoryId"))
         if category != TITLE_BLOCKS:  # whose nested families are drawn apart (_nested)
             # a type variant with texts holds its nested labels' too, filled in (1,246 of an MEP
@@ -1149,6 +1150,30 @@ def _variant_texts(path, recs, iid):
     info = next((o for o in g.objects if o.name == "InstanceInfo"), None) if g is not None else None
     sid = objgraph.ref(info.fields.get("m_symbolId")) if info is not None else None
     return list(_symbol_texts(str(path), sid))
+
+
+@memory.per_file
+def _variant_labels(path, sid):
+    """Where a type variant's own labels stand ([(x, y)], its TagNoteData's m_orig, family feet):
+    those Revit prints for its values. Empty where it holds none or is not read."""
+    recs = records(path)
+    g = recs.graph(sid) if sid is not None and recs.cls(sid) == "FamilySymbol" else None
+    if g is None:
+        return []
+    flip = -1.0 if g.objects[0].fields.get("m_mirrored") else 1.0  # stored mirrored (_saved_own)
+    return [(o.fields["m_orig"][0], flip * o.fields["m_orig"][1]) for o in g.objects if o.name == "TagNoteData"]
+
+
+def _printed_label(t, held):
+    """Whether a family's label is one of its variant's (_variant_labels). A family's second label
+    its document shows, with no parameter to hide it, no variant holds: a panel symbol's, 52
+    points to its right, which Revit's prints of an MEP model do not have. The other 250 labels
+    three models' documents show are held, at the same place."""
+    return t.param is None or not held or any(abs(x - t.origin[0]) < SAME_LABEL_FT and abs(y - t.origin[1]) < SAME_LABEL_FT
+                                              for x, y in held)
+
+
+SAME_LABEL_FT = 5e-4
 
 
 @memory.per_file
