@@ -44,9 +44,6 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
             draw_links(page, v, state.LINK_ITEMS, footprints or ())
     for v in sheet.viewports:
         draw_legend(page, v, state.LEGENDS)
-    with layers.of(page, layers.GRIDS):
-        draw_datums(page, model)
-        draw_grids(page, model, state.GRIDS)
     if footprints:
         with layers.of(page, layers.MODEL):
             for v in model:
@@ -71,6 +68,11 @@ def draw_sheet(doc, sheet, footprints=None, notes=None, tags=None, axes=None, cu
         made = state.DETAILS_BY_VIEW  # made once for these curves before the sheets are drawn (pool.write)
         draw_details(page, sheet, state.REGIONS, curves, state.SHEET_ANNOTATIONS,
                      made[1] if made is not None and made[0] is curves else None)
+    # over the views' regions: a site plan's masking region hides the CAD survey under its building,
+    # and Revit prints the grids across it
+    with layers.of(page, layers.GRIDS):
+        draw_datums(page, model)
+        draw_grids(page, model, state.GRIDS)
     if state.DIMENSIONS:
         with layers.of(page, layers.DIMENSIONS):
             for v in sheet.viewports + own:
