@@ -35,6 +35,12 @@ All notable changes are listed here. The format follows
   capitals, and Arial's had been used for all (a 3.5 mm Verdana note is 13.5 points, not 14). A
   note's line up to 1.4 points over its box stays whole, whatever its size: headings and room names
   of an MEP model's lighting plans had broken in two (five plans' recall from 85-90% to 93-96%).
+- Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
+  the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
+  number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans
+  with such notes go from 89-91% recall to 98-99%.
+- A line of Arial Narrow breaks where Revit breaks it, 0.55 points over its box and not 1.4: 170 labels of a
+  39-sheet MEP model had stayed on one line.
 - Detail and annotation symbols placed along a line (the pipes of a schematic) are as long as their
   line, without the white strip that hid what lay beside them, and take the colour, line weight, pattern
   and halftone a view's filters give them, or are hidden by them. An MEP model's nine pipework and

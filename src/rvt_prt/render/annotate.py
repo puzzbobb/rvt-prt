@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 TITLE_BLOCKS = -2000280
@@ -150,11 +150,26 @@ def draw_grids(page, viewports, grids):
 # 0.196 (1.96 pt at 10 pt, 389 words of a 156 MB MEP model's level 03 plan); Arial Narrow's 0.062
 # (0.62 pt at 10 pt, 4,305 lines of a 39-sheet MEP model's notes; 1.8 pt at 39.5, 0.2 at 7)
 NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 1.101}
-NOTE_SLACK = 1.4  # points a line may run over its note's box and print whole, at any size: Revit prints
-# whole lines up to 1.3 pt over (two of 25 pt on Snowdon's M000; five bold ones of 10 pt in an MEP model,
-# 0.9 to 1.2) and wraps those 2.4 over at 10 pt and 3.1 at 117
-BREAK_SLACK = 0.055  # points a line broken from a longer paragraph may run over its box, x its size, NOTE_SLACK at most: at
-# 1.4 pt a word more stayed on a line of 22 of the MEP model's sheets than Revit prints there
+NOTE_SLACK = 1.4  # points a line may run over its note's box and print whole, at any size, where its font isn't in
+# NOTE_SLACKS: Revit prints whole lines up to 1.3 pt over (two of 25 pt on Snowdon's M000; five bold Verdana
+# ones of 10 pt in an MEP model, 0.9 to 1.2) and wraps those 2.4 over at 10 pt and 3.1 at 117
+NOTE_SLACKS = {  # {(font, bold): points}, halfway from the last line printed whole to the first broken
+    # a 39-sheet MEP model's: 0.544 over whole and 0.553 broken at 10 pt (355 and 162 lines), 0.31 and 0.88 at 7
+    ("arial narrow", False): 0.548,
+}
+BREAK_SLACK = 0.055  # points a line broken from a longer paragraph may run over its box, x its size, its font's
+# NOTE_SLACKS at most: at 1.4 pt a word more stayed on a line of 22 of the MEP model's sheets than Revit prints there
+BREAK_SLACKS = {  # {(font, bold): x its size}, where measured
+    ("verdana", False): 0.01,  # of 542 broken lines of 10 pt in an MEP model those kept run to the box, the next word 0.17 over
+}
+
+
+def _slack(font, size):
+    """(points a whole line, points a line of a broken paragraph) may run over the box, in `font`
+    (family, bold, italic)."""
+    key = (font[0].lower(), bool(font[1]))
+    whole = NOTE_SLACKS.get(key, NOTE_SLACK)
+    return whole, min(BREAK_SLACKS.get(key, BREAK_SLACK) * size, whole)
 
 
 def _placer(page, origin, angle, width_factor, size, colour):
@@ -202,7 +217,7 @@ def draw_notes(page, v, notes):
         src = t.lines if t.lines else [(line, False, False, 0, 0) for line in t.text.split("\n")]
         while src and not src[-1][0].strip():
             src = src[:-1]
-        lines = []  # (text, font, indent pt, hanging prefix, runs [(text, font)] or None, underlined)
+        lines = []  # (text, font, indent pt, hanging prefix, runs [(text, font)] or None, underlined, start past the indent pt)
         for text, bold, italic, indent, *rest in src:
             first = rest[0] if rest else 0
             runs = rest[1] if len(rest) > 1 else None
@@ -215,19 +230,33 @@ def draw_notes(page, v, notes):
                 if runs:  # the number is the first run's, up to the tab
                     head = next(k for k, r in enumerate(runs) if "\t" in r[0])
                     runs = [(r[0].split("\t", 1)[1], *r[1:]) if k == head else r for k, r in enumerate(runs) if k >= head]
-            slack = min(BREAK_SLACK * size, NOTE_SLACK)
+            # a tab moves on to the text's indent where its line hangs before it, else to the next
+            # tab stop: "-", tab, text on a line broken inside a list's item, that starts at the
+            # item's indent and whose next lines go back to it (an MEP model's mechanical notes)
+            lead = 0.0  # the text's start past the indent
+            if prefix:
+                end = ind + first / 20.0 * wf + true_len(prefix, font, size) * wf
+                if first >= 0:
+                    lead = tab_stop(end, t.tab / 20.0 * wf) - ind
+                else:  # a number too wide for its indent ("10."): the text a space after it
+                    lead = max(0.0, end + true_len(" ", font, size) * wf - ind)
+            whole_slack, slack = _slack(font, size)
             if runs:  # words of mixed style: each run in its own font (titleblock.rtf_lines)
                 pieces = [(rt, (t.family, rb, ri)) for rt, rb, ri in runs if rt]
-                fits = sum(true_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + NOTE_SLACK
+                if pieces:  # the line's own style is its number's: the text's fonts decide
+                    whole_slack, slack = (min(x) for x in zip(*(_slack(f, size) for _rt, f in pieces), strict=True))
+                spaces = len(pieces[-1][0]) - len(pieces[-1][0].rstrip(" ")) if pieces else 0  # at a line's end they hang past the box
+                over = true_len(" " * spaces, pieces[-1][1], size) if spaces else 0.0
+                fits = lead + (sum(true_len(rt, f, size) for rt, f in pieces) - over) * wf <= width - ind + whole_slack
                 factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-                for k, part in enumerate(wrap_runs(pieces, width - ind + (NOTE_SLACK if fits else slack), size, factor)):
+                for k, part in enumerate(wrap_runs(pieces, width - ind + (whole_slack if fits else slack), size, factor, lead)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
-                                  (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under))
+                                  (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under, lead if k == 0 else 0.0))
                 continue
-            fits = true_len(text, font, size) * wf <= width - ind + NOTE_SLACK  # a box fitted to its text
+            fits = lead + true_len(text.rstrip(" "), font, size) * wf <= width - ind + whole_slack  # a box fitted to its text
             factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-            for k, part in enumerate(wrap(text, width - ind + (NOTE_SLACK if fits else slack), size, font, factor) if text else [""]):
-                lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under))
+            for k, part in enumerate(wrap(text, width - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
+                lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under, lead if k == 0 else 0.0))
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
@@ -235,13 +264,13 @@ def draw_notes(page, v, notes):
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
         baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
         ends = []  # each printed line's left and right, page points
-        for line, font, ind, hang, part, under in lines:
+        for line, font, ind, hang, part, under, lead in lines:
             if hang:
                 put(left + hang[1], baseline, hang[0], font)
             if line:
                 pieces = part or [(line, font)]
                 w = sum(true_len(rt, f, size) for rt, f in pieces) * wf
-                lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
+                lx = left + ind + {"left": lead, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
                     put(lx, baseline, rt, f, true_len(rt, f, size) * wf if under else 0.0)
@@ -440,9 +469,13 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             src = src[:-1]
         if t.width_ft:  # wrapped at its box, as a note is
             box = t.width_ft * PT
-            whole = lambda ln: true_len(ln[0], (t.family, ln[1], ln[2]), size) * t.width_factor <= box + NOTE_SLACK  # noqa: B023
-            src = [(part, *ln[1:]) for ln in src
-                   for part in ([ln[0]] if whole(ln) else wrap(ln[0], box + min(BREAK_SLACK * size, NOTE_SLACK), size, (t.family, ln[1], ln[2]), t.width_factor))]
+            broken = []
+            for ln in src:
+                font = (t.family, ln[1], ln[2])
+                over, slack = _slack(font, size)
+                fits = true_len(ln[0].rstrip(" "), font, size) * t.width_factor <= box + over
+                broken += [(part, *ln[1:]) for part in ([ln[0]] if fits else wrap(ln[0], box + slack, size, font, t.width_factor))]
+            src = broken
         height = len(src) * pitch
         top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
         c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))

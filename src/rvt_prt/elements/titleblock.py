@@ -201,6 +201,7 @@ def rtf_lines(rtf):
     under, plain = False, False  # whether what is read is underlined; whether the line has words that are not
     began, marks = (False, False), []  # the style at the line's start, and where it changes (_runs)
     indent = first = 0
+    broken = False  # whether the line follows a \line: it starts at the paragraph's indent, not hung as its first does
     line_style = None
     fonts, codec = rtf_codecs(rtf)
     font = None
@@ -213,9 +214,10 @@ def rtf_lines(rtf):
             if m:
                 word, arg = m.group(1), m.group(2)
                 if word == "par":
-                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
+                    out.append((cur, *(line_style or (bold, italic)), indent, 0 if broken else first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
                     cur, line_style, plain = "", None, False
                     began, marks = (bold, italic), []
+                    broken = False
                 elif word == "pard":
                     indent = first = 0
                 elif word == "li" and arg:
@@ -227,9 +229,10 @@ def rtf_lines(rtf):
                 elif word in RTF_CHARS:
                     cur += RTF_CHARS[word].upper() if caps else RTF_CHARS[word]
                 elif word == "line":  # a line break within the paragraph: a new line at its indent
-                    out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
+                    out.append((cur, *(line_style or (bold, italic)), indent, 0 if broken else first, _runs(cur, began, marks), bool(cur.strip()) and not plain))
                     cur, line_style, plain = "", None, False
                     began, marks = (bold, italic), []
+                    broken = True
                 elif word == "b":
                     bold = arg != "0"
                     marks.append((len(cur), (bold, italic)))
@@ -283,7 +286,7 @@ def rtf_lines(rtf):
         cur += ch.upper() if caps else ch
         i += 1
     if cur.strip():
-        out.append((cur, *(line_style or (bold, italic)), indent, first, _runs(cur, began, marks), not plain))
+        out.append((cur, *(line_style or (bold, italic)), indent, 0 if broken else first, _runs(cur, began, marks), not plain))
     return out, size
 
 

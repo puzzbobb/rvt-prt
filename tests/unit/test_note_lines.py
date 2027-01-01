@@ -1,0 +1,63 @@
+"""Where a text note's lines start and break: tab stops, hanging numbers, and how far a line may run over its box."""
+from types import SimpleNamespace
+
+import pytest
+
+from rvt_prt import pdf
+from rvt_prt.elements.annotations import TextNote
+from rvt_prt.elements.titleblock import rtf_lines
+from rvt_prt.render import annotate
+from rvt_prt.render.text import true_len
+
+
+def _print(monkeypatch, text, lines, width_pt, family="Arial", size=10.0, tab=720):
+    """[(text, x past the box's left, baseline below its top)] as the note prints."""
+    put = []
+    monkeypatch.setattr(annotate, "_placer", lambda *a: lambda x, y, t, font, underline=0.0: put.append((t, x, y)))
+    v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0),
+                        crop=(-10, -10, 10, 10), view_id=7, offset=(0.1, 0.4), scale=1.0)
+    note = TextNote(1, 7, (0.0, 0.0, 0.0), text, size, width_pt / 864, family=family, lines=lines, tab=tab)
+    page = pdf.new_document().new_page(width=600, height=500)
+    assert annotate.draw_notes(page, v, [note]) == 1
+    x0, y0 = 0.1 * 864, 500 - 0.4 * 864
+    return [(t, x - x0, y - y0) for t, x, y in put]
+
+
+def test_a_line_broken_inside_a_list_item_starts_at_its_indent():
+    rtf = "{\\rtf1\\deftab369{\\fonttbl{\\f0 Verdana;}}\\pard{\\pntext\\f0 1.\\tab}\\fi-369\\li369 FITTED:\\line -\\tab ON MAINS\\par}"
+    lines = [ln for ln in rtf_lines(rtf)[0] if ln[0].strip()]
+    assert [(ln[3], ln[4]) for ln in lines] == [(369, -369), (369, 0)]
+
+
+def test_a_tab_past_the_indent_goes_to_the_next_stop_and_later_lines_to_the_indent(monkeypatch):
+    text = "-\tON CONNECTION TO ALL EQUIPMENT"
+    got = _print(monkeypatch, text, [(text, False, False, 400, 0)], 150, tab=400)
+    assert got[0][:2] == ("-", pytest.approx(20))
+    assert got[1][1] == pytest.approx(40) and got[2][1] == pytest.approx(20)
+
+
+def test_a_number_wider_than_its_hanging_indent_pushes_its_text(monkeypatch):
+    font = ("Arial", False, False)
+    short = _print(monkeypatch, "9.\tPIPES", [("9.\tPIPES", False, False, 300, -300)], 300)
+    wide = _print(monkeypatch, "100.\tPIPES", [("100.\tPIPES", False, False, 300, -300)], 300)
+    assert short[1][1] == pytest.approx(15)
+    assert wide[1][1] == pytest.approx(true_len("100. ", font, 10), abs=0.01)
+
+
+@pytest.mark.parametrize("family, over, printed", [
+    ("Arial Narrow", 0.5, 1), ("Arial Narrow", 0.6, 2), ("Arial", 1.3, 1), ("Arial", 1.5, 2)])
+def test_a_line_runs_over_its_box_as_far_as_its_font_allows(monkeypatch, family, over, printed):
+    width = true_len("ELECTRICAL ROOM", (family, False, False), 10) - over
+    assert len(_print(monkeypatch, "ELECTRICAL ROOM", [("ELECTRICAL ROOM", False, False, 0)], width, family)) == printed
+
+
+def test_spaces_at_a_lines_end_hang_past_the_box(monkeypatch):
+    width = true_len("LUMINAIRES TO SERVE", ("Arial", False, False), 10) + 0.1
+    assert len(_print(monkeypatch, "LUMINAIRES TO SERVE  ", [("LUMINAIRES TO SERVE  ", False, False, 0)], width)) == 1
+
+
+def test_a_bold_number_does_not_lend_its_text_its_allowance(monkeypatch):
+    font = ("Arial Narrow", False, False)
+    line = ("1.\tELECTRICAL ROOM", True, False, 300, -300, [("1.\t", True, False), ("ELECTRICAL ROOM", False, False)])
+    got = _print(monkeypatch, line[0], [line], 15 + true_len("ELECTRICAL ROOM", font, 10) - 0.8, "Arial Narrow")
+    assert len(got) == 3  # the number and two lines

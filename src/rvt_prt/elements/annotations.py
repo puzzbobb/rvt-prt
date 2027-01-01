@@ -63,6 +63,7 @@ class TextNote:
     lines: list | None = None  # [(text, bold, italic, indent twips)] per RTF paragraph
     width_factor: float = 1.0  # its text type's Width Factor: the text's width, x its font's
     colour: tuple | None = None  # its text type's Color (titleblock.type_colour), None for black
+    tab: int = 720  # twips between its tab stops (RTF \\deftab)
     base: tuple = (1.0, 0.0, 0.0)  # the way it reads, in the model (m_baseVec): turned about its origin
 
     def anchor(self):
@@ -152,6 +153,9 @@ def _text_notes(rf, path):
                         f.get("m_lineWidth"), align, f.get("m_flags", 0x2240) & 0xFFFF)
         note.family = _tb.rtf_family(rtf)
         note.lines, _ = _tb.rtf_lines(rtf)
+        stop = re.search(r"\\deftab(\d+)", rtf)
+        if stop and int(stop[1]):
+            note.tab = int(stop[1])
         style = styles.get(objgraph.ref(f.get("m_attrId")))
         if style:
             note.lines = [_styled(line, *style) for line in note.lines]
