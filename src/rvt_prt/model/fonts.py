@@ -252,7 +252,14 @@ _VERDANA = {
     616, 'bdgp': 623, 'E': 632, 'hnu': 633, '0123456789': 636, 'ASV': 684, 'BXZ': 685, 'K': 693, 'R': 695, 'C':
     698, '&': 727, 'U': 732, 'N': 748, 'H': 751, 'D': 771, 'G': 775, 'OQØ': 787, 'w': 818, 'M': 843, 'm': 973,
     'W': 989}
-WIDTHS = {"verdana": {c: w / 1000 for cs, w in _VERDANA.items() for c in cs}}
+_VERDANA_BOLD = {  # 4,100 characters of the same prints
+    ' il': 342, '.': 361, 't': 456, '-': 480, 'r': 497, 'I': 546, 'c': 588, 's': 593, 'L': 637, 'F': 650, 'e': 664,
+    'a': 668, 'x': 669, 'T': 682, 'E': 683, 'o': 687, 'bdgpq': 699, 'S': 710, '0123456789': 711, 'hnu': 712, 'C': 724,
+    'P': 733, 'Y': 737, 'B': 762, 'VX': 764, 'K': 771, 'A': 776, 'R': 782, 'G': 811, 'U': 812, 'D': 830, 'H': 837,
+    'N': 847, 'OØ': 850, '&': 862, 'M': 948, 'm': 1050, 'W': 1128}
+# by family and whether bold
+WIDTHS = {("verdana", bold): {c: w / 1000 for cs, w in table.items() for c in cs}
+          for bold, table in ((False, _VERDANA), (True, _VERDANA_BOLD))}
 
 
 @functools.lru_cache(maxsize=65536)
@@ -260,10 +267,10 @@ def widening(text, font):
     """How much wider `text` is in `font` than in the font drawn in its place (file_for), from the
     characters whose WIDTHS are known; 1 where the font itself is found. Verdana's names are 1.14 of
     Arial's, its capitals 1.03."""
-    known = WIDTHS.get(spec(font)[0].lower())
+    family, bold, italic = spec(font)
+    known = WIDTHS.get((family.lower(), bool(bold)))
     if not known:
         return 1.0
-    family, bold, italic = spec(font)
     if (_find(family, bold, italic)[1] or "").lower() == family.lower():
         return 1.0
     drawn = [c for c in text if c in known]

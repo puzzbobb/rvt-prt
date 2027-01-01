@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, draw_leader, in_crop, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, draw_underline, put_text, tb_font, text_len, wrap, wrap_runs
+from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, annotations_cap, draw_underline, put_text, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 SECTIONS = -2000200  # the category view filters on section marks name ("Doc Section" filters, a 156 MB MEP model)
@@ -156,16 +156,17 @@ def _placer(page, origin, angle, width_factor, size, colour):
     were level, turned with it by `angle` (radians, counter-clockwise) about `origin`, squeezed to
     `width_factor`, and underlined over `underline` points of its line."""
     c, s = math.cos(angle), math.sin(angle)
-    morph = pdf.Matrix(width_factor, 0, 0, 1, 0, 0) * pdf.Matrix(math.degrees(angle)) if angle else pdf.Matrix(width_factor, 0, 0, 1, 0, 0)
+    turn = pdf.Matrix(math.degrees(angle)) if angle else None
 
     def at(x, y):
         dx, dy = x - origin.x, y - origin.y
         return pdf.Point(origin.x + dx * c + dy * s, origin.y - dx * s + dy * c) if angle else pdf.Point(x, y)
 
     def put(x, y, text, font, underline=0.0):
-        point = at(x, y)
+        point, wide = at(x, y), width_factor * fonts.widening(text, font)  # as wide as in the font asked for
+        morph = pdf.Matrix(wide, 0, 0, 1, 0, 0) * turn if turn else pdf.Matrix(wide, 0, 0, 1, 0, 0)
         put_text(page, point, text, fontsize=size, fontname=font, color=colour,
-                 **({"morph": (point, morph)} if angle or width_factor != 1.0 else {}))
+                 **({"morph": (point, morph)} if angle or wide != 1.0 else {}))
         if underline:
             draw_underline(page, lambda along, down: at(x + along, y + down), underline, size, font[1], colour)
     return put
@@ -213,13 +214,13 @@ def draw_notes(page, v, notes):
             slack = NOTE_SLACK * size
             if runs:  # words of mixed style: each run in its own font (titleblock.rtf_lines)
                 pieces = [(rt, (t.family, rb, ri)) for rt, rb, ri in runs if rt]
-                fits = sum(text_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + slack
+                fits = sum(true_len(rt, f, size) for rt, f in pieces) * wf <= width - ind + slack
                 factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
                 for k, part in enumerate(wrap_runs(pieces, width - ind + slack, size, factor)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
                                   (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under))
                 continue
-            fits = text_len(text, font, size) * wf <= width - ind + slack  # a box fitted to its text
+            fits = true_len(text, font, size) * wf <= width - ind + slack  # a box fitted to its text
             factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
             for k, part in enumerate(wrap(text, width - ind + slack, size, font, factor) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under))
@@ -235,12 +236,12 @@ def draw_notes(page, v, notes):
                 put(left + hang[1], baseline, hang[0], font)
             if line:
                 pieces = part or [(line, font)]
-                w = sum(text_len(rt, f, size) for rt, f in pieces) * wf
+                w = sum(true_len(rt, f, size) for rt, f in pieces) * wf
                 lx = left + ind + {"left": 0, "centre": (width - ind - w) / 2, "right": width - ind - w}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 for rt, f in pieces:
-                    put(lx, baseline, rt, f, text_len(rt, f, size) * wf if under else 0.0)
-                    lx += text_len(rt, f, size) * wf
+                    put(lx, baseline, rt, f, true_len(rt, f, size) * wf if under else 0.0)
+                    lx += true_len(rt, f, size) * wf
             baseline += pitch
         # a leader starts at the text, not at the box: its stored anchor is on the box's side,
         # which can lie well beyond a short line (Revit draws "LIFT STEELWORK" leader from the

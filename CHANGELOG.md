@@ -31,6 +31,10 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Text notes and title blocks in Verdana break their lines where Revit does on machines without the
+  font (most Linux ones), and are as wide: the font drawn in its place is fitted to Verdana's own
+  widths, regular and bold. Against 60 of Revit's prints of an MEP model, mean recall goes from 86.2%
+  to 91.2%, precision from 88.3% to 92.3%, and no sheet is worse.
 - The parts nested in a family (a plant unit's access zones) are shown and hidden with it where it is
   in a design option; they were drawn in every view, without their unit.
 - Ducts and pipes print in their system type's line colour where an add-in keeps data of its own on

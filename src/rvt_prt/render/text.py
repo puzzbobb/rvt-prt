@@ -28,6 +28,12 @@ def text_len(text, font, size):
     return fonts.text_length(text, font, size)
 
 
+def true_len(text, font, size):
+    """text_len in the font asked for, where another is drawn in its place (fonts.widening)."""
+    from ..model import fonts
+    return text_len(text, font, size) * fonts.widening(text, font)
+
+
 def put_text(page, point, text, fontname="helv", **kw):
     """page.insert_text with an embedded font (one with the text's glyphs: fonts.covering)."""
     from ..model import fonts
@@ -72,7 +78,7 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
             trial = f"{line} {word}" if line else word
             # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
             # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)
-            if line and word and text_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
+            if line and word and true_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
                 lines.append(line)
                 line = word
             else:
@@ -97,7 +103,7 @@ def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
 
     def length(ws):
         runs = _joined(ws)
-        return sum(text_len(t, f, size) for t, f in runs)
+        return sum(true_len(t, f, size) for t, f in runs)
 
     for word in words:
         trial = line + [word]
@@ -207,6 +213,7 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     left-aligned line's tab moves on to (tab_stop); elsewhere a tab is a space. `box_height`: a
     text's box in points, which Revit sizes to its printed lines, or a `label`'s to the lines its
     family's sample value took (box_pitch)."""
+    from ..model import fonts
     wf = width_factor
     H = page.rect.height
     width = width_ft * PT
@@ -223,7 +230,7 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             *heads, text = text.split("\t")
             for head in heads:
                 pre.append((head, font, lead))
-                lead = tab_stop(lead + text_len(head, font, size) * wf, tab)
+                lead = tab_stop(lead + true_len(head, font, size) * wf, tab)
             if runs:
                 runs = _after_tabs(runs, len(heads))
         elif "\t" in text:
@@ -249,22 +256,22 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     turned = abs(ux - 1.0) > 1e-6 or abs(uy) > 1e-6
     angle = math.degrees(math.atan2(-uy, ux))  # counter-clockwise
 
-    squeeze = pdf.Matrix(wf, 0, 0, 1, 0, 0)
-
     def at_page(lx, at_y):
         dx, dy = lx - x, at_y - y  # along the text, and down from it, from the anchor
         return pdf.Point(x + dx * ux - dy * uy, y + dx * uy + dy * ux)
 
     def put(lx, at_y, text, font):
+        wide = wf * fonts.widening(text, font)  # as wide as in the font asked for
+        squeeze = pdf.Matrix(wide, 0, 0, 1, 0, 0)
         if not turned:
-            if wf == 1.0:
+            if wide == 1.0:
                 put_text(page, (lx, at_y), text, fontsize=size, fontname=font)
             else:
                 put_text(page, (lx, at_y), text, fontsize=size, fontname=font, morph=(pdf.Point(lx, at_y), squeeze))
             return
         pt = at_page(lx, at_y)
         quarter = round(angle / 90) * 90
-        if wf != 1.0:  # squeezed along the text, then turned
+        if wide != 1.0:  # squeezed along the text, then turned
             put_text(page, pt, text, fontsize=size, fontname=font, morph=(pt, squeeze * pdf.Matrix(angle)))
         elif abs(angle - quarter) < 1e-6:
             put_text(page, pt, text, fontsize=size, fontname=font, rotate=quarter % 360)
@@ -278,11 +285,11 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
                 put(left + at, base_y, t, f)
         if text:
             pieces = runs or [(text, font)]
-            w = sum(text_len(t, f, size) for t, f in pieces) * wf
+            w = sum(true_len(t, f, size) for t, f in pieces) * wf
             lx = {"left": left + lead, "centre": x - w / 2, "right": x - w}[h]
             if under:
                 draw_underline(page, lambda along, down, lx=lx, y0=base_y: at_page(lx + along, y0 + down), w, size, bold)
             for t, f in pieces:
                 put(lx, base_y, t, f)
-                lx += text_len(t, f, size) * wf
+                lx += true_len(t, f, size) * wf
         base_y += pitch
