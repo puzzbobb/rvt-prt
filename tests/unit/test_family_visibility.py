@@ -342,3 +342,16 @@ def test_a_label_of_several_parameters_shows_them_all():
     assert said({"Main": "SP", "Second": "3"}) == ["SP", "3"]
     assert said({"Main": "SP", "Second": ""}) == ["SP"]
     assert said({}) == ["X", "X"]
+
+
+def test_a_symbols_fills_lie_as_its_variants_do(monkeypatch):
+    square = lambda s, colour=None: (setattr(c := families.Styled([(-s, -s, 0), (s, -s, 0), (s, s, 0)]), "fill", colour), setattr(c, "rings", [list(c)]), c)[-1]
+    mask, disc, line = square(1.0, (1, 1, 1)), square(1.1, (0.5, 0.5, 0.5)), families.Styled([(0, 0, 0), (1, 0, 0)])
+    saved = [square(1.1).rings, square(1.0).rings]
+    monkeypatch.setattr(families, "_saved", lambda path: (None,))
+    monkeypatch.setattr(families, "_variant", lambda recs, i: i)
+    monkeypatch.setattr("rvt_prt.elements.savedgraphics.own_fills", lambda link, sym: saved if sym == 7 else saved[:1])
+    recs = NS(fields=lambda i: {})
+    drawn = lambda i: [id(c) for c in families._stacked("stacked.rvt", recs, i, [mask, disc, line])]
+    assert drawn(7) == [id(disc), id(mask), id(line)]
+    assert drawn(8) == [id(mask), id(disc), id(line)]  # one the variant does not hold

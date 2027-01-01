@@ -823,7 +823,7 @@ def _sheet_annotations(path):
         own = _saved_own(path, recs, iid) if category != TITLE_BLOCKS else None
         curves = _visible_curves(path, docs, recs, fam, vis, values, vis_of, own=own, along=own is not None and _line_based(recs, iid))
         if texts or curves:
-            out.append((owner, m, curves, texts, category, iid))
+            out.append((owner, m, curves if category == TITLE_BLOCKS else _stacked(path, recs, iid, curves), texts, category, iid))
         if category == TITLE_BLOCKS:
             nested = _nested(path, docs, recs, owner, m, fam, vis, evaluated(recs, docs[fam], values), vis_of)
             saved = _saved_title_block(path, recs, iid)
@@ -841,6 +841,42 @@ def _sheet_annotations(path):
 
 TITLE_BLOCKS = -2000280
 GENERIC_ANNOTATIONS = -2000150
+
+
+def _stacked(path, recs, iid, curves):
+    """An instance's curves with its fills in the order its type variant's graphics have them,
+    back to front: a speaker's white mask lies over its grey disc, drawn after it in the family.
+    As they are where the variant does not hold each of them once."""
+    fills = [c for c in curves if getattr(c, "fill", None) is not None]
+    sym = _variant(recs, iid) if len(fills) > 1 else None
+    if sym is None:
+        return curves
+    flip = -1.0 if recs.fields(sym).get("m_mirrored") else 1.0  # stored mirrored (_saved_own)
+    boxes = _own_boxes(path, sym, flip)
+    level = ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0))
+    places = []
+    for c in fills:
+        box = _fill_box(c, level)
+        at = [k for k, b in enumerate(boxes) if max(map(abs, map(float.__sub__, box, b))) < SAME_FILL_FT / 4]
+        if len(at) != 1:
+            return curves
+        places.append(at[0])
+    if len(set(places)) != len(places):
+        return curves
+    order = iter([c for _k, c in sorted(zip(places, fills, strict=True), key=lambda p: p[0])])
+    return [next(order) if getattr(c, "fill", None) is not None else c for c in curves]
+
+
+@memory.per_file
+def _own_boxes(path, sym, flip):
+    """The boxes (_fill_box) of a type variant's solid fills (savedgraphics.own_fills), y times `flip`."""
+    from . import savedgraphics
+    out = []
+    for rings in savedgraphics.own_fills(_saved(path)[0], sym):
+        c = Styled(rings[0])
+        c.rings = rings
+        out.append(_fill_box(c, ((1.0, 0.0, 0.0, 0.0), (0.0, flip, 0.0, 0.0))))
+    return out
 
 
 SAME_FILL_FT = 0.002  # 0.6 mm: two fills whose boxes agree so are one

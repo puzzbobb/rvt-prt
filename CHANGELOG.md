@@ -182,6 +182,8 @@ All notable changes are listed here. The format follows
 - Text notes have their type's border and background: a table laid out in bordered notes had no lines (an MEP
   model's sheets' recall from 98.2% and 98.5% to 99.9%), and an opaque note hides what is under its lines.
 - A symbol's label that shows several parameters shows them all (a speaker's "SP" over its "3").
+- A symbol's fills lie in the order Revit saved them: speakers and fire telephones had printed as grey discs,
+  their white centre hidden. With the label rule, one sheet's precision goes from 97.7% to 99.7%.
 
 ### Changed
 
