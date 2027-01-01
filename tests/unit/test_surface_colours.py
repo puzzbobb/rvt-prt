@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from shapely.geometry import box
 
+from rvt_prt.elements.patterns import Grid
 from rvt_prt.geometry import surfaces
 from rvt_prt.render import linework
 
@@ -15,25 +16,33 @@ def slab(x0, y0, x1, y1, z):
     return np.array([[(x0, y0, z), (x1, y0, z), (x1, y1, z)], [(x0, y0, z), (x1, y1, z), (x0, y1, z)]], float)
 
 
+CROSS = Grid(0.0, (0.0, 0.0), 0.0, 0.25, ())
+
+
+def colour(p, *args):
+    return p.surface(*args)[0]
+
+
 def paint(**kw):
     p = object.__new__(surfaces.Paint)
     p.symbols, p.systems, p.faces, p._kept = SimpleNamespace(saved=None), {7: 70}, {}, {}
     p.colours = {1: (RED, 0.0), 2: (BLUE, 0.0), 3: (GREEN, 0.4), 4: (GREEN, 1.0)}
     p.by_system, p.by_category = {70: 2}, {-5: 3}
+    p.patterns = {4: (GREY, [CROSS])}
     p.__dict__.update(kw)
     return p
 
 
 def test_a_system_types_material_goes_over_the_familys_then_the_categorys_then_grey():
     p = paint()
-    assert p.rgb(1, 7, -5) == BLUE and p.rgb(1, 8, -5) == RED
-    assert p.rgb(None, 8, -5) == pytest.approx((0.4, 1.0, 0.4)) and p.rgb(None, 8, -6) == GREY
+    assert colour(p, 1, 7, -5) == BLUE and colour(p, 1, 8, -5) == RED
+    assert colour(p, None, 8, -5) == pytest.approx((0.4, 1.0, 0.4)) and colour(p, None, 8, -6) == GREY
 
 
 def test_a_transparent_surface_fills_nothing_and_a_filters_transparency_goes_over_the_materials():
     p = paint()
-    assert p.rgb(4, 8, -6) is None and p.rgb(1, 8, -6, 1.0) is None
-    assert p.rgb(1, 8, -6, 0.4) == pytest.approx((1.0, 0.4, 0.4)) and p.rgb(None, 8, -6, 1.0) is None
+    assert colour(p, 4, 8, -6) is None and colour(p, 1, 8, -6, 1.0) is None
+    assert colour(p, 1, 8, -6, 0.4) == pytest.approx((1.0, 0.4, 0.4)) and colour(p, None, 8, -6, 1.0) is None
 
 
 def test_the_highest_surface_is_painted_last_and_an_upright_one_not_at_all():
@@ -55,9 +64,9 @@ def item(tag, category):
 def test_a_services_background_prints_no_fill():
     v = SimpleNamespace(discipline=4, halftones=frozenset(), halftone_links=frozenset())
     of = linework._painter(paint(), [item(7, -2001140), item(8, -2000151)], {9: (box(0, 0, 1, 1), 5.0)}, v, 5.0, 9.0, linework.Pale(v))
-    (area, rgb), = of(7, -2001140)
-    assert area.area == pytest.approx(4.0) and rgb == BLUE
-    assert of(8, -2000151) == [] and of(9, -2008000)[0][1] == GREY and of(10, -2008000) == []
+    (area, rgb, pattern), = of(7, -2001140)
+    assert area.area == pytest.approx(4.0) and rgb == BLUE and pattern is None
+    assert [f[1:] for f in of(8, -2000151)] == [(None, None)] and of(9, -2008000)[0][1] == GREY and of(10, -2008000) == []
 
 
 def test_a_duct_is_painted_between_what_is_under_it_and_over_it():
@@ -66,5 +75,25 @@ def test_a_duct_is_painted_between_what_is_under_it_and_over_it():
     low, high = item(1, 0), item(3, 0)
     high.verts = high.verts + (0, 0, 8.0)
     lines, fills = linework._relooked([layer(3), layer(1), layer(2)], {}, [low, high], False,
-                                      lambda tag, category, clear=None: [(box(0, 0, 1, 1), RED)], {2: (box(0, 0, 1, 1), 4.0)})
+                                      lambda tag, category, clear=None: [(box(0, 0, 1, 1), RED, None)], {2: (box(0, 0, 1, 1), 4.0)})
     assert [segs.table[0][0] for segs, *_rest in lines] == [1, 2, 3] and len(fills) == 3
+
+
+def test_a_transparent_surface_still_prints_its_pattern_and_pale_in_a_background():
+    p = paint(by_category={-2000151: 4})
+    assert p.surface(None, 8, -2000151) == (None, (GREY, [CROSS]))
+    (area, rgb, pattern), = p.of(item(8, -2000151), None, 5.0)
+    assert area.area == pytest.approx(4.0) and rgb is None and pattern == (GREY, [CROSS])
+    v = SimpleNamespace(discipline=4, halftones=frozenset(), halftone_links=frozenset())
+    (_area, rgb, pattern), = linework._painter(p, [item(8, -2000151)], {}, v, 5.0, 9.0, linework.Pale(v))(8, -2000151)
+    assert rgb is None and pattern == (linework.halftone(GREY), [CROSS])
+
+
+def test_hatching_starts_from_the_anchor():
+    xs, ys = linework._hatch_lines(box(0, 0, 1, 1), [CROSS], (0.0, 0.1))
+    assert sorted(round(y0, 6) for y0, _y1 in ys) == [0.1, 0.35, 0.6, 0.85] and all(sorted(x) == [0.0, 1.0] for x in xs)
+    ops, names = [], []
+    linework._add_hatch(ops, names, [], [], GREY, 0.5)
+    assert ops == names == []
+    linework._add_hatch(ops, names, xs, ys, GREY, 0.5)
+    assert len(ops) == len(names) == 1

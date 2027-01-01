@@ -37,7 +37,7 @@ drawn. A linked model's worksets are not taken into account.
 | Legends | Drawn: their components in elevation or plan, detail lines, text, regions and images. The text inside a component's symbol (a receptacle's "GFCI") is not. Only a pipe elbow is measured against Revit; doors, receptacles and lights are checked by eye. No model at hand has a wall, floor or other system type in a legend |
 | Detail and callout views | Drawn as the plan or section they are. Detail components owned by one view are drawn in every plan of the model (they should appear only in their own view) |
 | Area plans | Drawn as plans. Area boundaries are left out |
-| Consistent Colors display | Drawn in floor plans, for the model's own elements. Linked models, ceiling plans, sections and material surface patterns are not coloured, and a DXF has no fills |
+| Consistent Colors display | Drawn in floor plans, for the model's own elements. Its materials' drafting surface patterns are drawn, model patterns (brick, tiles) not. Linked models, ceiling plans and sections are not coloured, and a DXF has no fills |
 | Shaded, realistic, ray-traced display | Not supported. Everything prints as hidden-line linework |
 
 ## What is not drawn, or drawn differently

@@ -272,7 +272,6 @@ def draw_links(page, v, link_items, footprints=()):
     from shapely.affinity import affine_transform
     from shapely.geometry import box as sbox
     from ..geometry import linkgeom, surfaces
-    from ..elements import patterns
     if not (link_items and v.crop and v.view_basis and v.view_origin and v.view_range):
         return 0
     (bx, by, _bz), o = v.view_basis, v.view_origin
@@ -285,6 +284,7 @@ def draw_links(page, v, link_items, footprints=()):
     oy = v.offset[1] - v.scale * (o[0] * by[0] + o[1] * by[1])
     to_paper = [a, c, b_, d, ox, oy]
     crop_paper = affine_transform(sbox(*v.crop), [v.scale, 0, 0, v.scale, v.offset[0], v.offset[1]])
+    pattern_width = (pens.model_width_pt(state.PEN_PATH, 1, v.scale) if state.PEN_PATH else None) or HATCH_PT
     n, ops, names = 0, [], []  # names: each stroke's layer (layers.stroke)
     view_hides = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
     hiders = None  # what hides the building's elements in a ceiling plan, in every model: gathered
@@ -332,13 +332,15 @@ def draw_links(page, v, link_items, footprints=()):
         elif changed:
             lines, fills = _relooked(lines, changed, items, v.reflected)
         for (segs, width, colour, dashes, suffix), keep, vx, vy in _clipped(lines, v.crop, (o, bx, by)):
-            for area, rgb in fills.get(id(segs), ()):
+            for area, rgb, pattern in fills.get(id(segs), ()):
                 area = affine_transform(area, to_paper).intersection(crop_paper)
-                if state.RECORD is not None:
+                if rgb is not None and state.RECORD is not None:
                     _record_fill(area, segs.table[segs.codes[0]], rgb)
-                elif text := _fill_ops(affine_transform(area, [PT, 0, 0, PT, 0, 0]), rgb):
+                elif rgb is not None and (text := _fill_ops(affine_transform(area, [PT, 0, 0, PT, 0, 0]), rgb)):
                     ops.append(text)
                     names.append(layers.category(segs.table[segs.codes[0]][2]) if state.LAYERS else None)
+                if pattern is not None:
+                    _add_hatch(ops, names, *_hatch_lines(area, pattern[1], (ox, oy)), *look(pattern[0], pattern_width))
             n += int(keep.sum())
             colour, width = look(colour, width)
             if state.RECORD is not None:
@@ -359,23 +361,30 @@ def draw_links(page, v, link_items, footprints=()):
             if not grids:
                 continue
             region = affine_transform(area, to_paper).intersection(crop_paper)
-            dashes, dots = patterns.hatch(region, grids, (ox, oy))
-            for p, q in dashes:
-                hx.append((p[0], q[0]))
-                hy.append((p[1], q[1]))
-            for p in dots:
-                hx.append((p[0], p[0] + 0.1 / PT))
-                hy.append((p[1], p[1]))
-        hatch_colour, hatch_width = look(pale.building, HATCH_PT)
-        if hx and state.RECORD is not None:
-            from ..formats.drawing import Prim
-            state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "",
-                                     hatch_colour, hatch_width))
-        elif hx:
-            ops.append((np.array(hx) * PT, np.array(hy) * PT, hatch_colour, hatch_width, 1, None))
-            names.append(layers.HATCHING)
+            xs, ys = _hatch_lines(region, grids, (ox, oy))
+            hx += xs
+            hy += ys
+        _add_hatch(ops, names, hx, hy, *look(pale.building, HATCH_PT))
     layers.stroke(page, ops, names)
     return n
+
+
+def _hatch_lines(region, grids, anchor):
+    """([(x0, x1)], [(y0, y1)]) of a pattern's strokes in `region` (sheet feet); a dot is a 0.1 pt one."""
+    from ..elements import patterns
+    dashes, dots = patterns.hatch(region, grids, anchor)
+    return ([(p[0], q[0]) for p, q in dashes] + [(p[0], p[0] + 0.1 / PT) for p in dots],
+            [(p[1], q[1]) for p, q in dashes] + [(p[1], p[1]) for p in dots])
+
+
+def _add_hatch(ops, names, hx, hy, colour, width):
+    """The strokes of a hatching (_hatch_lines) after those of `ops`, or to the recorded drawing."""
+    if hx and state.RECORD is not None:
+        from ..formats.drawing import Prim
+        state.RECORD.append(Prim([[(a * 12, c * 12), (b * 12, d * 12)] for (a, b), (c, d) in zip(hx, hy)], "hatch", "", colour, width))
+    elif hx:
+        ops.append((np.array(hx) * PT, np.array(hy) * PT, colour, width, 1, None))
+        names.append(layers.HATCHING)
 
 
 def _changed(items, looks):
@@ -397,27 +406,28 @@ def _changed(items, looks):
 
 def _painter(paint, items, footprints, v, cut, top, pale):
     """The fill of an element in a plan of solid colours, for _relooked: element id -> [(area in
-    model XY, rgb)], by surfaces.Paint; `footprints` {element id: (area, top)} (_ducts')."""
+    model XY, rgb or None, pattern or None)], by surfaces.Paint; `footprints` {element id: (area, top)} (_ducts')."""
     from ..geometry import linkgeom
     by_id = {it.tag: it for it in items}
 
     def of(tag, category, clear=None):
-        if pale.background and category in pale:
-            return []  # the services' background prints no fill (that model's electrical and mechanical plans)
         if tag in footprints:
-            rgb = paint.rgb(None, tag, category, clear)
-            got = [(footprints[tag][0], rgb)] if rgb is not None else []
+            got = [(footprints[tag][0], *paint.surface(None, tag, category, clear))]
         elif tag in by_id:
             it = by_id[tag]
             got = paint.of(it, v, cut, top if it.category in linkgeom.MEP_ABOVE_CUT else None, clear)
         else:
             got = []
-        return [(area, halftone(rgb)) for area, rgb in got] if category in pale else got
+        if category not in pale:
+            return got
+        # the services' background prints its patterns but no fill (that model's electrical and mechanical plans)
+        return [(area, None if pale.background else rgb and halftone(rgb), pattern and (halftone(pattern[0]), pattern[1]))
+                for area, rgb, pattern in got]
     return of
 
 
 def _relooked(lines, changed, items, up, paint=None, footprints=()):
-    """(lines, {id of a layer's segments: [(area, rgb)]}): draw_links' layers with the elements
+    """(lines, {id of a layer's segments: [(area, rgb, pattern)]}): draw_links' layers with the elements
     `changed` (_changed) in their filters' colours, and the solid fills (model XY) that go under
     an element's first layer: its filter's, else what `paint` (_painter) gives it. The layers are put in the order of the elements' tops (bottoms,
     looking `up`), so that a fill hides what lies under its element and not what lies over it, as
@@ -456,7 +466,7 @@ def _relooked(lines, changed, items, up, paint=None, footprints=()):
             look = changed.get(tag)
             got = paint(tag, owner[2] if owner else 0, look.clear if look else None)
             if look and look.halftone:
-                got = [(area, halftone(rgb)) for area, rgb in got]
+                got = [(area, rgb and halftone(rgb), pattern and (halftone(pattern[0]), pattern[1])) for area, rgb, pattern in got]
             if got:
                 fills[id(segs)] = got
             continue
@@ -464,7 +474,7 @@ def _relooked(lines, changed, items, up, paint=None, footprints=()):
         look = changed[tag]
         rgb = surfaces.on_paper(look.fill, look.clear or 0.0)
         if not area.is_empty and rgb is not None:
-            fills[id(layers_[0])] = [(area, halftone(rgb) if look.halftone else rgb)]
+            fills[id(layers_[0])] = [(area, halftone(rgb) if look.halftone else rgb, None)]
     return [layer for _z, _tag, layer in split], fills
 
 

@@ -60,8 +60,8 @@ def test_a_fill_goes_under_its_own_lines_and_over_what_is_lower():
     lines, fills = drawn(items, {7: filters.Look(line=BLUE, fill=ORANGE)})
     tags = [segs.table[segs.codes[0]][0] for segs, *_rest in lines]
     assert tags == [8, 7] and [layer[2] for layer in lines] == [(0.0, 0.0, 0.0), BLUE]
-    ((area, rgb),), = fills.values()
-    assert list(fills) == [id(lines[1][0])] and area.area == pytest.approx(4.0) and rgb == ORANGE
+    ((area, rgb, pattern),), = fills.values()
+    assert list(fills) == [id(lines[1][0])] and area.area == pytest.approx(4.0) and rgb == ORANGE and pattern is None
     assert [segs.table[segs.codes[0]][0] for segs, *_rest in drawn(items, {7: filters.Look(fill=ORANGE)}, up=True)[0]] == [7, 8]
 
 

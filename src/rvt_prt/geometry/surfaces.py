@@ -17,6 +17,13 @@ types' materials and equipment its family's; a material 0.4 transparent prints 0
 over the paper (112, 156, 140 as 169, 195, 185), and one wholly transparent (a clearance zone)
 fills nothing.
 
+Over its colour a surface prints its material's surface pattern (Material m_surfacePatternId, in
+m_surfacePatternColor) where that is a drafting one (FillPattern m_fpTarget 0: sized on paper), also
+where the material is transparent or the view leaves the surface unfilled. Its lines are square to
+the sheet and start from the model's origin, as a cut pattern's (on eight sheets the clearance
+zones' cross-hatch lies within 0.13 points of it, its lines 8.50 points apart). A model pattern,
+sized and turned with the surface, is not drawn.
+
 Shaded and Realistic views are lit, which is not decoded: they are drawn as hidden line views.
 """
 import functools
@@ -61,6 +68,27 @@ def materials(path):
         c = m.get("m_color") if m else None
         if isinstance(c, int) and 0 <= c <= 0xFFFFFF:
             out[eid] = tuple((c >> s & 255) / 255 for s in (0, 8, 16)), min(max(m.get("m_transparency") or 0.0, 0.0), 1.0)
+    return out
+
+
+@_cached("surface_patterns", (*MODULES, "patterns"))
+def surface_patterns(path):
+    """{MaterialElem id: (rgb, [patterns.Grid])} of the materials with a drafting surface pattern of
+    lines."""
+    from ..elements.patterns import Grid
+    drafting = {}
+    for eid, g in objgraph.elements(path, ("FillPatternElem",)):
+        fp = next((o.fields for o in g.objects if o.name == "FillPattern"), None)
+        grids = [Grid(o.fields["m_angle"], tuple(o.fields["m_origin"]), *o.fields["m_deltas"][:2], tuple(o.fields.get("m_segs", ())))
+                 for o in g.objects if o.name == "FillGrid"]
+        if fp and grids and fp.get("m_fpTarget") == 0:
+            drafting[eid] = grids
+    out = {}
+    for eid, g in objgraph.elements(path, ("MaterialElem",)):
+        m = next((o.fields for o in g.objects if o.name == "Material"), None)
+        pid, c = (objgraph.ref(m.get("m_surfacePatternId")), m.get("m_surfacePatternColor")) if m else (None, None)
+        if pid in drafting and isinstance(c, int) and 0 <= c <= 0xFFFFFF:
+            out[eid] = tuple((c >> s & 255) / 255 for s in (0, 8, 16)), drafting[pid]
     return out
 
 
@@ -164,20 +192,23 @@ class Paint:
         self.symbols, self.systems = symbols, systems  # {element id: system id}
         self.colours, self.by_system = materials(path), system_materials(path)
         self.by_category, self.faces = category_materials(path), _faces(path)
+        self.patterns = surface_patterns(path)
         self._kept = {}
 
-    def rgb(self, material, tag, category, clear=None):
-        """The colour of a surface of an element: its system type's, else its material's, else its
+    def surface(self, material, tag, category, clear=None):
+        """(rgb, pattern) of a surface of an element: its system type's, else its material's, else its
         category's, else Revit's grey, as transparent as it is or as the view's filters have it
-        (`clear`); None where it is wholly so."""
+        (`clear`); None where it is wholly so. The pattern
+        is the material's (surface_patterns), None without."""
         for mid in (self.by_system.get(self.systems.get(tag)), material, self.by_category.get(category)):
             if mid is not None and mid in self.colours:
                 rgb, own = self.colours[mid]
-                return on_paper(rgb, own if clear is None else clear)
-        return on_paper(DEFAULT, clear or 0.0)
+                return on_paper(rgb, own if clear is None else clear), self.patterns.get(mid)
+        return on_paper(DEFAULT, clear or 0.0), None
 
     def of(self, item, v, cut, overhead=None, clear=None):
-        """[(area in model XY, rgb)] of a linkgeom Item in a plan cut at `cut`, from the lowest."""
+        """[(area in model XY, rgb, pattern)] of a linkgeom Item in a plan cut at `cut`, from the
+        lowest: `surface`'s, where it has either."""
         saved = self.symbols.saved
         hit = saved.instances.get(item.tag) if saved is not None else None
         if hit is None or hit[0] not in saved.prims:
@@ -211,9 +242,9 @@ class Paint:
         from shapely.affinity import translate
         out = []
         for area, mid in got:
-            rgb = self.rgb(mid, item.tag, item.category, clear)
-            if rgb is not None:
-                out.append((translate(area, *at) if at != (0.0, 0.0) else area, rgb))
+            rgb, pattern = self.surface(mid, item.tag, item.category, clear)
+            if rgb is not None or pattern is not None:
+                out.append((translate(area, *at) if at != (0.0, 0.0) else area, rgb, pattern))
         return out
 
 
