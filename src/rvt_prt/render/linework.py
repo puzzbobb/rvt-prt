@@ -102,9 +102,11 @@ def draw_model(page, v, footprints):
             continue
         n += 1
         g = affine_transform(g, to_page)
-        for shape, rgb, width, filled in riser_marks(fp, v, hi):
+        for shape, rgb, width, filled in own_marks(fp, v, hi):
             shape = affine_transform(affine_transform(shape, to_view).intersection(crop), to_page)
             marks += [(part, rgb, width, filled) for part in getattr(shape, "geoms", [shape]) if not part.is_empty]
+        if fp.strokes:
+            continue
         shapes.setdefault((model2d.colour(fp), model2d.width_pt(state.PEN_PATH, fp, v.scale)), []).append(g)
     ops = []  # a Shape's operators per colour and width (pdf.polyline_ops), in one content stream
     for (rgb, width), geoms in shapes.items():
@@ -121,11 +123,14 @@ def draw_model(page, v, footprints):
     return n
 
 
-def riser_marks(fp, v, top):
+def own_marks(fp, v, top):
     """[(shape in model XY, rgb, width, filled)] of an upright duct's symbol (model2d.riser_mark):
-    lines in its system's colour, a fill in the rise style's."""
+    lines in its system's colour, a fill in the rise style's; or of a flex duct's corrugations."""
     from shapely.geometry import LineString, Polygon
     from ..geometry import model2d
+    if fp.strokes:
+        width = model2d.width_pt(state.PEN_PATH, fp, v.scale)
+        return [(LineString(s), model2d.colour(fp), width, False) for s in fp.strokes]
     mark = model2d.riser_mark(fp, *v.view_basis[:2], top, v.reflected)
     if mark is None or mark[2] in state.HIDDEN.get(v.view_id, ()):
         return []
@@ -280,12 +285,12 @@ def _ducts(v, footprints, bottom, top):
         if fp.saved or not model2d.in_band(fp, bottom, top) or fp.shape.is_empty:
             continue
         ring = np.asarray(fp.shape.exterior.coords)[:, :2]
-        segs = np.stack([ring[:-1], ring[1:]], axis=1)
+        segs = np.asarray(fp.strokes) if fp.strokes else np.stack([ring[:-1], ring[1:]], axis=1)
         owner = (fp.element_id, "", model2d.CATEGORIES.get(fp.class_name, 0))
         layers_.append((_Segs(segs, np.zeros(len(segs), int), [owner]), model2d.width_pt(state.PEN_PATH, fp, v.scale),
                         model2d.colour(fp), None, ""))
         areas[fp.element_id] = fp.shape, fp.zmax
-        for shape, rgb, width, filled in riser_marks(fp, v, top):
+        for shape, rgb, width, filled in own_marks(fp, v, top) if not fp.strokes else ():
             line = np.asarray(shape.exterior.coords if filled else shape.coords)[-2:]  # a fill's: its diagonal
             marks.append((fp.element_id, fp.joined, (_Segs(line[None], np.zeros(1, int), [owner]), width or HATCH_PT, rgb, None, ""),
                           [(shape, rgb, None)] if filled else None))

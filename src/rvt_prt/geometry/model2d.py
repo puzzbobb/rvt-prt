@@ -11,6 +11,7 @@ from its level to the next level above (render.band).
 import math
 from dataclasses import dataclass
 
+import numpy as np
 from shapely.geometry import LineString, Polygon, box
 
 from ..elements import gelements
@@ -40,6 +41,7 @@ class Footprint:
     option: int | None = None  # its design option (options.source_options), None in none
     workset: int | None = None  # its workset (worksets.source_worksets), None when not workshared
     symbol: int | None = None  # an upright rectangular duct's rise/drop symbol (systems.riser_symbol_of_system)
+    strokes: tuple = ()  # a flex duct's corrugations [(p, q)], model XY, drawn in place of its outline
     joined: tuple = ()  # an upright duct's: the ids of the elements its connectors join
 
 
@@ -129,6 +131,9 @@ def flex_footprints(rf, path, others):
         if not diam or not pts or len(pts) < 2:
             continue
         line = LineString([q[:2] for q in pts])
+        course = _spline(next((o.fields.get("m_NodeArray") for o in g.objects if o.name == "GHermiteSpline"), None))
+        strokes = corrugations(course, diam) if course is not None and root.fields.get("m_pattern") == 0 else ()
+        shape = (LineString(course) if course is not None else line).buffer(diam / 2)
         system, rgb = "", None
         for end in (Point(pts[0][:2]), Point(pts[-1][:2])):
             near = min(others, key=lambda f: f.shape.distance(end), default=None)
@@ -137,8 +142,44 @@ def flex_footprints(rf, path, others):
                 break
         zs = [q[2] for q in pts]
         out.append(Footprint(eid, "FlexDuct", system, min(zs) - diam / 2, max(zs) + diam / 2,
-                             line.buffer(diam / 2), line, [tuple(q) for q in pts], None, diam, rgb))
+                             shape, line, [tuple(q) for q in pts], None, diam, rgb, strokes=strokes))
     return out
+
+
+def _spline(nodes):
+    """The plan course of a cubic Hermite spline (GHermiteSpline m_NodeArray: parameter, point and
+    tangent of each node) as an (N, 2) array of close points, or None."""
+    if not nodes or len(nodes) < 2:
+        return None
+    s = np.linspace(0, 1, 101)[:, None]
+    out = []
+    for a, b in zip(nodes, nodes[1:]):
+        h = b["m_iParametr"] - a["m_iParametr"]
+        p, q, u, v = (np.array(n[k][:2], float) for n, k in ((a, "m_iPoint"), (b, "m_iPoint"), (a, "m_iTangent"), (b, "m_iTangent")))
+        part = (2 * s**3 - 3 * s**2 + 1) * p + (s**3 - 2 * s**2 + s) * h * u + (3 * s**2 - 2 * s**3) * q + (s**3 - s**2) * h * v
+        out.append(part[1:] if out else part)
+    return np.concatenate(out)
+
+
+# the step between a flex duct's corrugations (feet) in the pattern Snowdon HVAC's all have
+# (RbsFlexDuctCurve m_pattern 0), from Revit's prints of its plans: whole steps along the duct's
+# course in plan, as many as come nearest to this, on all 21 ducts measured (1.4 to 4.3 ft long).
+# All are at 1:96: whether it grows with the view's scale is not known
+CORRUGATION_FT = 0.4375
+
+
+def corrugations(course, width):
+    """((p, q), ...): strokes across a flex duct's `course` (model XY), as long as it is wide."""
+    steps = np.linalg.norm(np.diff(course, axis=0), axis=1)
+    along = np.concatenate([[0.0], np.cumsum(steps)])
+    if along[-1] < 1e-6:
+        return ()
+    at = np.linspace(0, along[-1], max(1, round(along[-1] / CORRUGATION_FT)) + 1)
+    x, y = (np.interp(at, along, course[:, i]) for i in (0, 1))
+    ahead, back = np.minimum(at + 0.01, along[-1]), np.maximum(at - 0.01, 0.0)
+    dx, dy = (np.interp(ahead, along, course[:, i]) - np.interp(back, along, course[:, i]) for i in (0, 1))
+    k = width / 2 / np.maximum(np.hypot(dx, dy), 1e-9)
+    return tuple(((a - u, b - w), (a + u, b + w)) for a, b, u, w in zip(x.tolist(), y.tolist(), (-dy * k).tolist(), (dx * k).tolist()))
 
 
 def in_band(fp, bottom, top):
