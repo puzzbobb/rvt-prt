@@ -76,7 +76,7 @@ def _parallel(tasks, workers, seconds=None, memory=None):
         for t, why in failed:
             progress.say(f"rvt-prt: sheet {t[1].number} failed in a render worker ({why}); {then}")
         if light is None:
-            results.update((t[0], _blank(t)) for t, _why in failed)
+            results.update((t[0], _blank(t, why)) for t, why in failed)
             bar.update(bar.done + len(failed), note=f"{len(failed)} sheet(s) left blank")
             break
         if not failed:
@@ -248,13 +248,18 @@ def _short_of_memory(why, exitcode):
     return (exitcode or 0) < 0 or any(w in why for w in ("MemoryError", "allocate", "memory low"))
 
 
-def _blank(task):
-    """A sheet's page, blank but for a line saying it was too large to draw (_parallel's last resort)."""
+def _blank(task, why):
+    """A sheet's page, blank but for a line saying why it was not drawn (_parallel's last resort): a
+    fault in the drawing is not put down to memory, which sent its reader to look for more of it."""
     _idx, s, _tb, fmt = task
     doc = pdf.new_document()
     w, h = s.size
     page = doc.new_page(width=w * PT, height=(h - s.bottom) * PT)
-    page.insert_text((36, 36), f"Sheet {s.number}: too large to draw in the memory available", fontsize=12, fontname="helv")
+    killed = why.startswith("exit code -")  # by a signal, as at the memory cap (_short_of_memory)
+    said = ("too large to draw in the memory available" if killed or _short_of_memory(why, 0)
+            else "not drawn in the time allowed" if why.startswith("stopped: over")
+            else f"could not be drawn ({why})"[:200])
+    page.insert_text((36, 36), f"Sheet {s.number}: {said}", fontsize=12, fontname="helv")
     if fmt == "drawings":
         from ..formats import drawing
         return drawing.from_page(page, s.number)

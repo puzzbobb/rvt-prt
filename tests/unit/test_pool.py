@@ -41,6 +41,15 @@ def test_fallbacks(monkeypatch, capsys):
     assert "sheet hopeless failed in a render worker (MemoryError: too big); leaving its page blank" in err
 
 
+@pytest.mark.parametrize("why, said", [
+    ("MemoryError: too big", "too large to draw"), ("stopped: memory low", "too large to draw"), ("exit code -11", "too large to draw"),
+    ("stopped: over 60 s", "not drawn in the time allowed"), ("ValueError: too many values", "could not be drawn (ValueError: too many values)")])
+def test_a_blank_page_says_why(why, said):
+    sheet = SimpleNamespace(number="M1", size=(1.0, 0.5), bottom=0.0)
+    page = pdf.open_document(pool._blank((0, sheet, None, "pdf"), why))[0]
+    assert f"Sheet M1: {said}" in page.get_text()
+
+
 def test_sheet_file():
     """A sheet's own file: "<number> - <name>.<ext>", characters a file name cannot hold replaced."""
     sheet = SimpleNamespace
