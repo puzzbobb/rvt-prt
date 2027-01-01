@@ -40,6 +40,12 @@ def test_elements_of_options_a_view_does_not_show_are_left_out(monkeypatch):
     assert [i.tag for i in options.visible(items, options.view_shows("m", 2))] == [1, 2, 4]
 
 
+def test_a_nested_component_is_in_the_option_of_the_instance_it_is_nested_in():
+    read = {1: (12, None), 2: (-4, 1), 3: (-4, 2), 4: (-4, 5), 5: (-1, None), 6: (-4, 99), 7: (-4, 8), 8: (-4, 7), 9: (None, None)}
+    assert options._with_nested(read) == {1: 12, 2: 12, 3: 12}
+    assert options._number({"m_id": {"m_id64": -4}}) == -4 and options._number(None) is None
+
+
 def test_a_views_options_key_its_kept_linework():
     from types import SimpleNamespace
 

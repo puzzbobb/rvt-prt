@@ -30,6 +30,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- The parts nested in a family (a plant unit's access zones) are shown and hidden with it where it is
+  in a design option; they were drawn in every view, without their unit.
 - Ducts and pipes print in their system type's line colour where an add-in keeps data of its own on
   the type: those types' colours could not be read, 86 of an MEP model's 93, and their ducts printed
   near black.

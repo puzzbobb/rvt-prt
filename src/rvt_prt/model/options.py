@@ -4,7 +4,8 @@ Read from the records' object graphs (channel 102):
 - DesignOptionSet.m_mainDesignOption: the set's primary option.
 - DesignOption.m_DesignOptionSetId: the set an option belongs to.
 - An element's `m_designOptionId` (-1 for none: the main model), a field of every element
-  record's root object.
+  record's root object; -4 for a shared component nested in a family instance, which is in the
+  option of the instance it is nested in (m_superInstanceId).
 - A view's choices: its DesignOptionViewSettings object (DBView.m_oDesignOptionViewSettings),
   `m_mOverridingOptions2` [{first: set id, second: option id}]; a set it does not name shows its
   primary option ("Automatic"). Its template's choices where the view has none.
@@ -58,11 +59,30 @@ def project(path):
 def _elements(path):
     """{element id: design option id} of every element in a design option, from its record's
     root object alone."""
+    return _with_nested({eid: (_number(f.get("m_designOptionId")), objgraph.ref(f.get("m_superInstanceId")))
+                         for eid, f in objgraph.root_fields(path, ("m_designOptionId", "m_superInstanceId")).items()})
+
+
+AS_ITS_HOST = -4  # a nested component's m_designOptionId
+
+
+def _number(ref):
+    """The id a field holds, negative ones too (objgraph.ref gives None for those)."""
+    return ref["m_id"]["m_id64"] if isinstance(ref, dict) and "m_id64" in (ref.get("m_id") or {}) else objgraph.ref(ref)
+
+
+def _with_nested(read):
+    """{element id: option id} of {element id: (its m_designOptionId, the instance it is nested in)}:
+    a nested component's is its host's, however deep. The access zones of a plant unit in an
+    option no view shows were drawn without their unit on 11 sheets of an MEP model."""
     out = {}
-    for eid, fields in objgraph.root_fields(path, ("m_designOptionId",)).items():
-        opt = objgraph.ref(fields.get("m_designOptionId"))
-        if opt is not None:
-            out[eid] = opt
+    for eid, (option, host) in read.items():
+        seen = {eid}
+        while option == AS_ITS_HOST and host in read and host not in seen:
+            seen.add(host)
+            option, host = read[host]
+        if option is not None and option >= 0:
+            out[eid] = option
     return out
 
 
