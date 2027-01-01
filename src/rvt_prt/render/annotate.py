@@ -281,8 +281,10 @@ def _placer(page, origin, angle, width_factor, size, colour):
 
 
 def draw_notes(page, v, notes):
-    """Text notes owned by the viewport's view, hung from m_orig, wrapped at their width, in the
-    RTF's font with its bold, italic and indented lines, in their type's colour."""
+    """Text notes owned by the viewport's view, hung from m_orig, wrapped at their width
+    but where Revit is told not to (TextNote.whole: a legend's "Typical Emergency Luminaire" runs
+    past its box, and its ten labels below would be a line too low), in the RTF's font with its
+    bold, italic and indented lines, in their type's colour."""
     if not (v.view_basis and v.view_origin and v.crop):
         return 0
     H = page.rect.height
@@ -294,6 +296,7 @@ def draw_notes(page, v, notes):
             continue
         x, y = to_sheet(v, t.origin)
         width = (t.width_ft or 1.0) * PT
+        room = math.inf if getattr(t, "whole", False) else width  # its lines break past it
         size = t.size_pt
         wf = t.width_factor  # its type's Width Factor: every width below x it
         colour = t.colour or (0, 0, 0)  # its type's Color
@@ -336,15 +339,15 @@ def draw_notes(page, v, notes):
                     whole_slack, slack = (min(x) for x in zip(*(_slack(f, size) for _rt, f in pieces), strict=True))
                 spaces = len(pieces[-1][0]) - len(pieces[-1][0].rstrip(" ")) if pieces else 0  # at a line's end they hang past the box
                 over = true_len(" " * spaces, pieces[-1][1], size) if spaces else 0.0
-                fits = lead + (sum(true_len(rt, f, size) for rt, f in pieces) - over) * wf <= width - ind + whole_slack
+                fits = lead + (sum(true_len(rt, f, size) for rt, f in pieces) - over) * wf <= room - ind + whole_slack
                 factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-                for k, part in enumerate(wrap_runs(pieces, width - ind + (whole_slack if fits else slack), size, factor, lead)):
+                for k, part in enumerate(wrap_runs(pieces, room - ind + (whole_slack if fits else slack), size, factor, lead)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
                                   (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under, lead if k == 0 else 0.0))
                 continue
-            fits = lead + true_len(text.rstrip(" "), font, size) * wf <= width - ind + whole_slack  # a box fitted to its text
+            fits = lead + true_len(text.rstrip(" "), font, size) * wf <= room - ind + whole_slack  # a box fitted to its text
             factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-            for k, part in enumerate(wrap(text, width - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
+            for k, part in enumerate(wrap(text, room - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under, lead if k == 0 else 0.0))
         h_anchor, v_anchor = t.anchor()
         pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size

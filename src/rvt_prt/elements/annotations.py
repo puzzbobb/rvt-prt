@@ -65,6 +65,7 @@ class TextNote:
     colour: tuple | None = None  # its text type's Color (titleblock.type_colour), None for black
     tab: int = 720  # twips between its tab stops (RTF \\deftab)
     base: tuple = (1.0, 0.0, 0.0)  # the way it reads, in the model (m_baseVec): turned about its origin
+    whole: bool = False  # m_bNoWrapping: its lines are never wrapped, however narrow its box
 
     def anchor(self):
         """(horizontal, vertical) anchor of m_orig on the text box, from m_flags as measured on
@@ -162,6 +163,7 @@ def _text_notes(rf, path):
         note.base = tuple(f.get("m_baseVec") or (1.0, 0.0, 0.0))
         note.width_factor = widths.get(objgraph.ref(f.get("m_attrId")), 1.0)
         note.colour = colours.get(objgraph.ref(f.get("m_attrId")))
+        note.whole = bool(f.get("m_bNoWrapping"))
         note.leaders = []
         for ptr in f.get("m_leaders", []):
             k = g.target(0, ptr)

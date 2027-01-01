@@ -71,6 +71,7 @@ All notable changes are listed here. The format follows
 - Title blocks print what Revit saved for them: a logo kept as an imported drawing, which was missing, and a nested
   key plan's curved walls, without the reference lines that place them. Recall 98.2% to 99.1% on a 39-sheet model.
 - Spline curves in saved family graphics are drawn.
+- A text note set not to wrap keeps each line whole past its box, as in Revit: legends had their labels a line too low.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
   number. Spaces at a line's end no longer push its last word down. An MEP model's mechanical plans

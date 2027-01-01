@@ -8,11 +8,11 @@ from rvt_prt.render.annotate import draw_notes
 TEXT = "ALL PIPEWORK SHALL BE INSTALLED IN ACCORDANCE WITH THE SPECIFICATION"
 
 
-def _chars(text, width_factor, width_in):
+def _chars(text, width_factor, width_in, whole=False):
     """[(char, x of its origin)] per printed line of a 10 pt note `width_in` wide."""
     v = SimpleNamespace(view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), hidden_elements=frozenset(), view_origin=(0, 0, 0), crop=(-10, -10, 10, 10),
                         view_id=7, offset=(0.1, 0.4), scale=1.0)
-    note = TextNote(1, 7, (0.0, 0.0, 0.0), text, 10.0, width_in / 12, width_factor=width_factor)
+    note = TextNote(1, 7, (0.0, 0.0, 0.0), text, 10.0, width_in / 12, width_factor=width_factor, whole=whole)
     doc = pdf.new_document()
     page = doc.new_page(width=600, height=400)
     assert draw_notes(page, v, [note]) == 1
@@ -32,3 +32,9 @@ def test_a_note_of_a_narrower_type_fits_more_words_on_a_line():
     plain, squeezed = words(1.0), words(0.8)
     assert len(squeezed[0]) > len(plain[0])
     assert sum(squeezed, []) == sum(plain, []) == TEXT.split()
+
+
+def test_a_note_told_not_to_wrap_runs_past_its_box():
+    assert len(_chars(TEXT, 1.0, 3)) > 1
+    (line,) = _chars(TEXT, 1.0, 3, whole=True)
+    assert "".join(c for c, _x in line).rstrip() == TEXT
