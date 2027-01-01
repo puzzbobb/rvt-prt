@@ -275,6 +275,56 @@ def in_colours(v):
         getattr(it[2], "link", None) is None for it in state.LINK_ITEMS)
 
 
+# a nested symbol's m_famElemVisibility bit for each detail level (coarse, medium, fine)
+DETAIL_BITS = {1: 0x2000, 2: 0x4000, 3: 0x8000}
+
+
+def draw_devices(page, v, link_items):
+    """The annotation symbols nested in the model's families (families.device_symbols) in a plan,
+    over its lines: each where its instance stands and turned with it, at the size on paper its
+    family has, in the detail levels it shows at; those of the instances the view shows, whose
+    height reaches its range, above the cut too (an MEP model's presence detectors, on the ceiling)."""
+    from ..elements import families
+    from ..geometry import linkgeom
+    from ..model import filters
+    from .annotate import _draw_family
+    from .primitives import to_sheet
+    if not (link_items and link_items[0] and v.crop and v.view_basis and v.view_origin and v.view_range) or v.reflected or abs(v.view_basis[2][2]) < 0.999:
+        return 0
+    items, _patterns, symbols, _stairs = link_items[0]
+    source = getattr(getattr(symbols, "saved", None), "path", None)
+    if getattr(symbols, "link", None) is not None or source is None:
+        return 0
+    drawn, placed = families.device_symbols(str(source))
+    if not placed:
+        return 0
+    bottom, _col, cut, depth, top = v.view_range
+    hidden, off = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
+    pale, looks, bit = Pale(v, symbols), state.FILTER_LOOKS.get(v.view_id, ()), DETAIL_BITS.get(v.detail_level, 0xE000)
+    (bx, by, _bz), n = np.asarray(v.view_basis, float), 0
+    x0, y0, x1, y1 = v.crop
+    for it in in_view(in_crop([i for i in items if i.tag in placed], v), v):
+        if it.category in hidden or any(f.matches(it.category, it.classification, it.values) for f in off):
+            continue
+        if not linkgeom.beyond_any(it.verts[:, 2].min(), it.verts[:, 2].max(), cut, min(bottom, depth), None, top, True):
+            continue
+        look = filters.look(looks, it.category, it.classification, it.values)
+        for m, flags, k in placed[it.tag]:
+            m = symbols.place @ m
+            o = m[:3, 3]
+            d = o - np.asarray(v.view_origin, float)
+            if not flags & bit or not (x0 <= d @ bx <= x1 and y0 <= d @ by <= y1):
+                continue
+            ex, ey = (np.array([m[:3, a] @ bx, m[:3, a] @ by]) for a in (0, 1))
+            if min(np.hypot(*ex), np.hypot(*ey)) < 0.999:
+                continue  # not lying in the view
+            at = np.asarray(to_sheet(v, tuple(o))[:2], float)
+            place = lambda p, at=at, ex=ex, ey=ey: tuple((at + p[0] * ex + p[1] * ey).tolist())
+            curves, texts = drawn[k]
+            n += _draw_family(page, place, curves, texts, it.category in pale or bool(look and look.halftone), look)
+    return n
+
+
 def _ducts(v, footprints, bottom, top):
     """([layer], {element id: (its area, its top)}, [(element id, ids joined, layer, fill)]) of the
     host's footprints in a plan of solid colours: draw_model's outlines, to be painted among the

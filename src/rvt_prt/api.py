@@ -680,6 +680,7 @@ class RevitModel:
 
         with timer.stage("annotation families"):
             sheet_annotations = families.sheet_annotations(self.path)
+            families.device_symbols(str(self.path))  # here, not in each sheet's process (linework.draw_devices)
             filtered = {v for per_view in (hidden_filters, filter_looks) for v, found in per_view.items() if found}
             symbol_values = filters.symbol_values(self.rf, self.path, [(i, category) for owner, _m, _c, _t, category, i in sheet_annotations
                                                                        if owner in filtered])

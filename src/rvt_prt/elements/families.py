@@ -516,6 +516,7 @@ instance_transforms = _disk("instance_transforms", _instance_transforms)
 categories_by_name = _disk("categories_by_name", _categories_by_name)
 view_owned = _disk("view_owned", _view_owned)
 sheet_annotations = _disk("sheet_annotations", lambda path: _sheet_annotations(path))
+device_symbols = _disk("device_symbols", lambda path: _device_symbols(path))
 
 
 
@@ -708,7 +709,7 @@ def nested_values(recs, iid, host_values):
                         symbol = int(chosen)
     fam = objgraph.ref(recs.fields(symbol).get("m_familyId")) if symbol is not None else None
     return (fam if fam is not None else instance_family(recs, iid),
-            {**instance_values(recs, iid, symbol), **associated(recs, iid, host_values)})
+            {**instance_values(recs, iid, symbol), **associated(recs, iid, host_values, symbol)})
 
 
 def _shown(vis, values, eid):
@@ -808,6 +809,72 @@ def _sheet_annotations(path):
 
 
 TITLE_BLOCKS = -2000280
+GENERIC_ANNOTATIONS = -2000150
+
+
+def _device_symbols(path):
+    """The annotation symbols the model's families nest (a detector's circle round "PD", a floor
+    box's square): ([(curves, [FamilyText])], {instance id: [(4x4 of the symbol in the model, its
+    m_famElemVisibility m_flags, index of its curves and texts)]}). Revit draws one at the paper
+    size its family has, whatever the view's scale, where the instance stands; an instance's saved
+    graphics do not hold it. Only what an instance's own family nests: of 1,621 such devices in an
+    MEP model none nests one deeper."""
+    path = str(path)
+    from ..model import pens
+    docs, recs, tr, owned = documents(path, standalone=True), records(path), instance_transforms(path), view_owned(path)
+    # lines By Category are in the project's Generic Annotations style (an emergency light's: 0.71 pt)
+    default = next((s for s, (c, kind) in pens.style_categories(path).items() if c == GENERIC_ANNOTATIONS and kind == pens.PROJECTION), None)
+    vis_of: dict = {}
+    nests: dict = {}  # {family: [its nested annotation instances]}
+    symbols, known, out = [], {}, {}
+
+    def seen(fam):
+        if fam not in vis_of:
+            vis_of[fam] = visibility(recs, docs[fam])
+        return vis_of[fam]
+    for iid, m in tr.items():
+        if iid not in recs.project or iid in owned:
+            continue
+        fam = instance_family(recs, iid)
+        if fam not in docs:
+            continue
+        if fam not in nests:
+            nests[fam] = [i for i in recs.of(("FamilyInstance",), docs[fam].members) if i in tr and element_id(
+                recs.fields(instance_family(recs, i)).get("m_categoryId")) == GENERIC_ANNOTATIONS]
+        if not nests[fam]:
+            continue
+        values = evaluated(recs, docs[fam], instance_values(recs, iid))
+        for i in nests[fam]:
+            sub, own = nested_values(recs, i, values)
+            if sub not in docs or not _shown(seen(fam), values, i):
+                continue
+            own = evaluated(recs, docs[sub], own)
+            key = sub, repr(sorted(own.items()))
+            if key not in known:
+                known[key] = len(symbols)
+                curves = _visible_curves(path, docs, recs, sub, seen(sub), own, vis_of)
+                for c in curves:
+                    c.style = default if c.style is None else c.style
+                symbols.append((curves, _visible_texts(path, docs, recs, sub, own, seen)))
+            if any(symbols[known[key]]):
+                out.setdefault(iid, []).append((m @ tr[i], recs.fields(i)["m_famElemVisibility"]["m_flags"], known[key]))
+    return symbols, out
+
+
+def _visible_texts(path, docs, recs, fam, values, seen, depth=0):
+    """An annotation family's texts and those of the families it nests (_visible_curves' way), in
+    its coordinates; `seen(fam)` a family's visibility()."""
+    out = [_labelled(recs, t, values) for t in family_texts(path, fam) if _shown(seen(fam), values, t.element_id)]
+    tr = instance_transforms(path)
+    for i in recs.of(("FamilyInstance",), docs[fam].members) if depth <= 4 else ():
+        nested, own = nested_values(recs, i, values)
+        if i not in tr or nested not in docs or nested == fam or not _shown(seen(fam), values, i):
+            continue
+        m = tr[i]
+        turned = lambda p, w, m=m: tuple((m @ (*p, w))[:3].tolist())
+        for t in _visible_texts(path, docs, recs, nested, evaluated(recs, docs[nested], own), seen, depth + 1):
+            out.append(dataclasses.replace(t, origin=turned(t.origin, 1.0), up=turned(t.up, 0.0), base=turned(t.base, 0.0)))
+    return out
 
 # a family parameter's formula (the document's own Family, FamilyParams m_params[].m_oExpression):
 # a tree of BinaryOperatorExpression (m_binaryOperator), FunctionExpression (m_function, its
@@ -909,13 +976,18 @@ def evaluated(recs, d, values):
     return out
 
 
-def associated(recs, iid, host_values):
+def associated(recs, iid, host_values, symbol=None):
     """A nested instance's parameters its host family's parameters drive
     (FamilyParametrizedElemParamsCell: m_elemPropId, a parameter of the nested family, set from
-    m_famParamId, the host's): {caption: the host's value}."""
+    m_famParamId, the host's): {caption: the host's value}. A type parameter's is kept by the
+    instance's type (`symbol`, else its master symbol), not by the instance: the "PD" of a
+    presence detector's symbol is switched on so."""
     g = recs.graph(iid)
+    if g is None:
+        return {}
+    kind = recs.graph(symbol if symbol is not None else objgraph.ref(g.objects[0].fields.get("m_masterSymbolId")))
     out = {}
-    for o in g.objects if g is not None else ():
+    for o in (*(kind.objects if kind is not None else ()), *g.objects):
         if o.name != "FamilyParametrizedElemParamsCell":
             continue
         for e in o.fields.get("m_paramDrivenData", []):

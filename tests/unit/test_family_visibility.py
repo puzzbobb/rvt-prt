@@ -95,7 +95,7 @@ def test_a_title_blocks_nested_families_show_as_its_values_say(monkeypatch):
     monkeypatch.setattr(families, "_visible_curves", lambda path, docs, recs, fam, vis, values, vis_of=None: [[(0, 0, 0), (1, 0, 0)]])
     monkeypatch.setattr(families, "element_id", lambda v: v)
     monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
-    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
+    monkeypatch.setattr(families, "associated", lambda recs, i, values, symbol=None: {})
     vis = {10: ("Key Plan", False), 11: ("North Arrow", False)}
     out = families._nested("model.rvt", docs, recs, 99, shift(10.0), 1, vis, {"Key Plan": 1}, {})
     assert [(owner, m[0, 3], category) for owner, m, _c, _t, category, _i in out] == [(99, 11.0, 2)]
@@ -138,7 +138,7 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
     monkeypatch.setattr(families, "instance_family", lambda recs, i: 8)
     monkeypatch.setattr(families, "visibility", lambda recs, d: {3: (None, False)} if d is mask else {})
     monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
-    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
+    monkeypatch.setattr(families, "associated", lambda recs, i, values, symbol=None: {})
     monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
     recs = NS(of=lambda classes, ids: [] if "FilledRegion" in classes else sorted(ids), graph=lambda i: None)
     out = families._visible_curves("model.rvt", {7: host, 8: mask}, recs, 7, {}, {})
@@ -157,7 +157,7 @@ def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch
     monkeypatch.setattr(families, "instance_family", lambda recs, i: {10: 8, 11: 9}[i])
     monkeypatch.setattr(families, "visibility", lambda recs, d: {})
     monkeypatch.setattr(families, "instance_values", lambda recs, i, symbol=None: {})
-    monkeypatch.setattr(families, "associated", lambda recs, i, values: {})
+    monkeypatch.setattr(families, "associated", lambda recs, i, values, symbol=None: {})
     monkeypatch.setattr(families, "evaluated", lambda recs, d, values: values)
     graphs = {10: NS(objects=[NS(name="FamilyInstance", fields={}), NS(name="CurveBasedFamInstCurveDriver", fields={})]),
               11: NS(objects=[NS(name="FamilyInstance", fields={})])}
@@ -265,3 +265,20 @@ def test_a_familys_regions_keep_the_order_of_its_own_view():
     recs = NS(of=lambda classes, ids: [5] if classes == ("DBViewPlan",) else [], graph=lambda i: order)
     got = families._draw_order(recs, NS(members=set()))
     assert sorted([24, 30, 36], key=lambda r: got.get(r, len(got))) == [36, 24, 30]
+
+
+def test_a_hosts_parameter_drives_a_nested_types_parameter():
+    # the type of the nested instance, not the instance, keeps what drives a type parameter: the
+    # "PD" of a presence detector's symbol, off in its own family
+    p = ("ParamElemFamily", [("ParamDefYesNo", {"m_caption": "IsVisiblePD"})])
+    recs = Recs({
+        1: ("FamilyInstance", [("FamilyInstance", {"m_masterSymbolId": ID(30)})]),
+        30: ("FamilySymbol", [("FamilySymbol", {"m_familyId": ID(5)}),
+                              ("FamilyParams", {"m_params": [{"m_paramId": ID(91), "m_int": 0}]}),
+                              ("FamilyParametrizedElemParamsCell", {"m_paramDrivenData": [
+                                  {"m_elemPropId": ID(91), "m_famParamId": ID(90), "m_bIsSymbol": False}]})]),
+        90: p,
+        91: p,
+    })
+    assert families.associated(recs, 1, {"IsVisiblePD": 1}) == {"IsVisiblePD": 1}
+    assert families.associated(recs, 1, {}) == {}

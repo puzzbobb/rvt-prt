@@ -41,6 +41,9 @@ All notable changes are listed here. The format follows
 - Lights, and other fittings Revit shows above a plan's cut, are filled in the Consistent Colors style as
   ducts are, and hide the parts inside them: a hanging light had shown its fixings. On an MEP model's
   lighting plan the share of ink far off Revit's colour goes from 10.7% to 7.0%.
+- The annotation symbols inside devices' families (a presence detector's circled "PD", an emergency light's
+  mark) print in plans, at their size on paper, in the detail levels they show at. On an MEP model's lighting
+  plan recall goes from 94.9% to 98.0%. A type parameter of a nested family now takes its host's value too.
 - A solid Revit does not print (a light source's ball) is left out.
 - Text notes' lists print as Revit's: a dash and its text on a line broken inside a numbered item start at
   the item's indent and the next tab stop, and the text of items 10 and up starts a space after the
