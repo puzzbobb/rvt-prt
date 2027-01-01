@@ -27,3 +27,9 @@ def test_the_drivers_curve_comes_first():
 
 def test_a_line_is_its_line():
     assert curve_object(Graph([LINE])) is LINE
+
+
+def test_a_detail_spline_is_its_spline_not_the_line_between_its_ends():
+    spline = NS(name="GNurbSpline", fields={})
+    driver, drawn = NS(name="CurveElemDriver", fields={"m_pCrv": "p"}), NS(name="MultilineData", fields={"m_oCrv": "q"})
+    assert curve_object(Graph([driver, drawn, LINE, spline], {(0, "p"): 2, (1, "q"): 3})) is spline

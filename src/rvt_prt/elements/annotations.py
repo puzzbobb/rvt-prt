@@ -478,7 +478,12 @@ class DetailCurve:
 def curve_object(g):
     """A CurveElem graph's curve: the GLine, GArc or GEllipse its CurveElemDriver's m_pCrv points
     to. Else the first of them that has a length: an arc's record holds a GLine too, of no
-    length at its centre (m_endParams 0, 0), before its GArc."""
+    length at its centre (m_endParams 0, 0), before its GArc. A detail spline's driver holds the
+    line between its ends, and its MultilineData the spline drawn (GNurbSpline)."""
+    for i, o in enumerate(g.objects):
+        j = g.target(i, o.fields["m_oCrv"]) if o.name == "MultilineData" and o.fields.get("m_oCrv") is not None else None
+        if j is not None and g.objects[j].name == "GNurbSpline":
+            return g.objects[j]
     drv = next((i for i, o in enumerate(g.objects) if o.name == "CurveElemDriver"), None)
     j = g.target(drv, g.objects[drv].fields.get("m_pCrv")) if drv is not None and g.objects[drv].fields.get("m_pCrv") is not None else None
     if j is not None and g.objects[j].name in ("GLine", "GArc", "GEllipse"):
@@ -490,7 +495,7 @@ def curve_object(g):
 
 def _detail_curves(rf, path):
     """CurveElem records (detail and model lines): m_ownerDBViewId and the curve its
-    m_pCurveDriver holds (a GLine, GArc or GEllipse in the record's graph), and the line style
+    m_pCurveDriver holds (curve_object, in the record's graph), and the line style
     its m_GInfo names."""
     from ..core import objgraph
     from . import savedgraphics
