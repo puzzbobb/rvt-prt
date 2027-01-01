@@ -62,6 +62,7 @@ def _footprints(rf, path):
     element_systems = systems.element_systems(path)
     # duct lines: each duct's location curve (RbsCurveDriver.m_pCrv, a GLine)
     best = {eid: (p0, p1, 0.0) for eid, (p0, p1) in curve_drivers(path).items() if eid in boxes}
+    normals = {eid: g.objects[0].fields.get("m_vNormal") for eid, g in objgraph.elements(path, ("RbsDuctCurve", "RbsPipeCurve"))}
     out = []
     for eid, (cls, lo, hi) in boxes.items():
         axis, path3d, width = None, None, 0.0
@@ -73,11 +74,30 @@ def _footprints(rf, path):
             axis = LineString([p0[:2], p1[:2]])
             shape = axis.buffer(width / 2, cap_style="flat")
         else:
-            shape = box(lo[0], lo[1], hi[0], hi[1])
+            shape = (_riser(sizes[eid], normals.get(eid), lo, hi) if eid in best and eid in sizes else None) or box(lo[0], lo[1], hi[0], hi[1])
         sid = element_systems.get(eid)
         out.append(Footprint(eid, cls, systems.name_of_system(path, sid) if sid else "", lo[2], hi[2], shape, axis, path3d,
                              (tuple(lo), tuple(hi)), width, systems.colour_of_system(path, sid) if sid else None))
     return out + flex_footprints(rf, path, out)
+
+
+def _riser(size, normal, lo, hi):
+    """An upright duct's or pipe's section in plan: a rectangle of its width and height turned by
+    its normal (RbsCurve m_vNormal), or a circle, whichever fills its box (lo, hi) as the element
+    does; None where neither does. Its box alone stood askew on the sheet wherever the project is
+    turned from the model's axes (an MEP model's by 25 degrees)."""
+    from shapely.geometry import Point
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    w, h, _round = size
+    fits = []
+    length = math.hypot(*normal[:2]) if normal else 0.0
+    if h and length > 0.5:
+        nx, ny = normal[0] / length, normal[1] / length
+        for a, b in ((w / 2, h / 2), (h / 2, w / 2)):  # across the normal, along it
+            fits.append(Polygon([(cx - s * a * ny + t * b * nx, cy + s * a * nx + t * b * ny) for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))]))
+    fits.append(Point(cx, cy).buffer(w / 2))
+    want = (lo[0], lo[1], hi[0], hi[1])
+    return next((f for f in fits if max(abs(p - q) for p, q in zip(f.bounds, want)) < 0.02), None)
 
 
 def flex_footprints(rf, path, others):
