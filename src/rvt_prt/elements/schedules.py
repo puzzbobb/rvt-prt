@@ -42,6 +42,7 @@ class CellStyle:
     size_px: float  # m_textSize, 1/96 in (12 = 1/8")
     bold: bool = False
     halign: int = 0  # m_horizontalAlignment: 0 left, 1 centre, 2 right
+    width_factor: float = 1.0  # the schedule's text type's (titleblock.width_factors): its text squeezed to it
 
     @property
     def size_pt(self):
@@ -72,6 +73,8 @@ class Schedule:
     top_down: bool = True  # m_bBuildScheduleTopDown: else its header at the foot, its rows above it
     show_headers: bool = True  # m_showHeaders
     show_outline: bool = True  # m_showOutline: else its outline is drawn as its grid
+    title: str | None = None  # a revision schedule's printed title (m_altScheduleTitle, where m_showTitle)
+    spacer: bool = False  # m_showInitialSpacer: an empty row between its header and its rows
 
 
 @dataclass
@@ -117,7 +120,9 @@ def definitions(rf, path):
 
 
 def _definitions(rf, path):
+    from . import titleblock
     fonts = text_fonts(rf, path)
+    factors = titleblock.width_factors(path)
     out = {}
     for eid, g in objgraph.elements(path, ("DBViewSchedule",)):
         root = g.objects[0]
@@ -197,8 +202,9 @@ def _definitions(rf, path):
                 else:
                     cols.append((fld_name, fld_width))
 
-        if cat != REVISIONS:
-            fixed = None
+        schema = schema_obj.fields if schema_obj else {}
+        if cat != REVISIONS or schema.get("m_bFixedHeight", True) is False:
+            fixed = None  # as high as its rows: its stored height is not used
 
         sched = Schedule(eid, name, cols, fixed, hidden_names, fields, sort, filters, grand_total, cat, text_types)
 
@@ -235,10 +241,16 @@ def _definitions(rf, path):
                     if len(body_cells) == ncol and all(va == 0 for _c, va in body_cells):
                         sched.body_styles = [c for c, _va in body_cells]
                     break
-        schema = next((o.fields for o in g.objects if o.name == "ScheduleSchema"), {})
         # built-in line styles: negative ids, which objgraph.ref reads as none
         sched.grid_style = _builtin_id(schema.get("m_bodyGridCategoryId"))
         sched.outline_style = _builtin_id(schema.get("m_outlineGridCategoryId"))
+        if cat == REVISIONS and schema.get("m_showTitle"):
+            sched.title = schema.get("m_altScheduleTitle") or None
+        sched.spacer = bool(schema.get("m_showInitialSpacer"))
+        for styles, tid in (([sched.title_style], t_id), (sched.header_styles, h_id), (sched.body_styles, b_id)):
+            for style in styles:
+                if style is not None:
+                    style.width_factor = factors.get(tid, 1.0)
         sched.top_down = schema.get("m_bBuildScheduleTopDown", True) is not False
         sched.show_headers = schema.get("m_showHeaders", True) is not False
         sched.show_outline = schema.get("m_showOutline", True) is not False
@@ -316,19 +328,20 @@ def _numbering(path):
     (1: each sheet numbers its own revisions), ProjectRevision m_sequenceNumber,
     m_revisionNumberingSequenceId and m_numberStr, and each RevisionNumberingSequence's settings:
     Alphanumeric (m_sequence, its values doubled, tripled, ... once used up: "0000" after "08"),
-    Numeric (m_startNumber, m_incrementSize, m_minimumDigits)."""
+    Numeric (m_startNumber, m_incrementSize, m_minimumDigits), both between m_prefixStr and
+    m_suffixStr ("P" and 2 digits: P01)."""
     per_sheet, revs, settings = _numbering_read(path)
     seqs = {}
-    for eid, (values, suffix, a, d, n) in settings.items():
+    for eid, (values, prefix, suffix, a, d, n) in settings.items():
         if values:
-            seqs[eid] = lambda k, v=values, sx=suffix: v[k % len(v)] * (k // len(v) + 1) + sx
+            seqs[eid] = lambda k, v=values, px=prefix, sx=suffix: px + v[k % len(v)] * (k // len(v) + 1) + sx
         else:
-            seqs[eid] = lambda k, a=a, d=d, n=n, sx=suffix: str(a + k * d).zfill(n) + sx
+            seqs[eid] = lambda k, a=a, d=d, n=n, px=prefix, sx=suffix: px + str(a + k * d).zfill(n) + sx
     return per_sheet, revs, seqs
 
 
 def _read_numbering(path):
-    """_numbering's, each sequence's settings as (values, suffix, start, increment, digits)."""
+    """_numbering's, each sequence's settings as (values, prefix, suffix, start, increment, digits)."""
     per_sheet = any(g.objects[0].fields.get("m_revisionNumbering") == 1
                     for _eid, g in objgraph.elements(path, ("AllProjectRevisions",)))
     revs = {eid: (f.get("m_sequenceNumber", 0), objgraph.ref(f.get("m_revisionNumberingSequenceId")), f.get("m_numberStr", ""))
@@ -338,10 +351,10 @@ def _read_numbering(path):
         st = next((o.fields for o in g.objects[1:] if o.name.endswith("RevisionSettings")), None)
         if st is None:
             continue
-        suffix = st.get("m_suffixStr") or ""
+        prefix, suffix = st.get("m_prefixStr") or "", st.get("m_suffixStr") or ""
         values = [v.get("m_str", "") for v in st.get("m_sequence", []) if isinstance(v, dict)]
         if values or "m_startNumber" in st:
-            seqs[eid] = (values, suffix, st.get("m_startNumber", 1), st.get("m_incrementSize", 1), st.get("m_minimumDigits", 1))
+            seqs[eid] = (values, prefix, suffix, st.get("m_startNumber", 1), st.get("m_incrementSize", 1), st.get("m_minimumDigits", 1))
     return per_sheet, revs, seqs
 
 
@@ -523,7 +536,7 @@ FILTERS = {
 }
 
 
-ITEM_MODULES = ("schedules", "spaces", "annotations", "objgraph", "registry", "container")
+ITEM_MODULES = ("schedules", "titleblock", "spaces", "annotations", "objgraph", "registry", "container")
 
 
 def items(rf, path, sched, elevations):

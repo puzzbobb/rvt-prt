@@ -43,3 +43,9 @@ def test_a_view_title_fills_its_labels_and_drops_empty_ones():
     out = view_title_texts([text(VIEW_DETAIL_NUMBER, "##"), text(VIEW_TITLE, "View Name"), text(77, "Scale"),
                             text(None, "Note")], values.get)
     assert [t.lines[0][0] for t in out] == ["4", "SECTION THROUGH TANK", "Note"]
+
+
+def test_a_sequences_prefix_stands_before_its_number(monkeypatch):
+    monkeypatch.setattr(schedules, "_numbering_read", lambda path: (
+        True, {1: (1, 7, "P01"), 2: (2, 7, "P02"), 3: (3, 8, "")}, {7: ([], "P", "", 1, 1, 2), 8: (["A", "B"], "", "-x", 1, 1, 1)}))
+    assert schedules.sheet_revision_numbers("prefixed.rvt", [2, 3]) == {2: "P01", 3: "A-x"}

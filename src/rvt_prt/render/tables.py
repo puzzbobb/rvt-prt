@@ -1,10 +1,13 @@
 """Schedules on sheets: element schedules as tables, revision schedules and sheet lists."""
 
+from dataclasses import replace
+
 from .. import pdf
+from ..elements.schedules import REVISIONS
 from ..model import pens
 from . import state
 from .primitives import PT
-from .text import put_text, text_len
+from .text import LINE_PITCH, NOTE_PITCH, put_text, text_len, true_len
 
 
 # Schedule styles measured on Revit's print (TableCellStyle is not decoded): sizes in pt, rows in
@@ -78,7 +81,7 @@ def wrap(text, font, size, width):
     too long for its column; a word longer than the width keeps a line of its own."""
     lines = []
     for word in text.split():
-        if lines and text_len(f"{lines[-1]} {word}", font, size) <= width:
+        if lines and true_len(f"{lines[-1]} {word}", font, size) <= width:
             lines[-1] += f" {word}"
         else:
             lines.append(word)
@@ -165,9 +168,72 @@ def _style_width(style):
     return pens.annotation_width_pt(state.PEN_PATH, pen) if pen else None
 
 
+# a self-sizing revision table's rows, measured in an MEP model's Revit prints (8 pt Verdana, 60 sheets):
+# one of n lines is n lines and CELL_EXTRA points high (two: 20.49), its first baseline CELL_BASE x the
+# size below its top; the empty row under its header is SPACER x the size (11.09)
+CELL_EXTRA, CELL_BASE, SPACER = 0.99, 1.114, 1.386
+
+
+def draw_rising(page, so):
+    """A revision table as high as its rows, built upwards from its origin: its title, its
+    header, an empty row (spacer), and its rows, the first lowest; a cell too long for its
+    column wraps and its row grows to hold it."""
+    from .annotate import _placer
+    sc = so.schedule
+    x0, y = so.origin[0] * PT, page.rect.height - so.origin[1] * PT
+    xs = [x0]
+    for _n, w in sc.columns:
+        xs.append(xs[-1] + w * PT)
+    shape = page.new_shape()
+    pad = PAD_IN * 72
+
+    def put(text, style, a, b, baseline):
+        size, font = cell_font(style, None)
+        w = true_len(text, font, size) * style.width_factor
+        x = {"centre": (a + b - w) / 2, "left": a + pad, "right": b - pad - w}[ALIGN.get(style.halign, "left")]
+        _placer(page, pdf.Point(x, baseline), 0.0, style.width_factor, size, (0, 0, 0))(x, baseline, text, font)
+
+    def row(cells, styles, foot):
+        """Draws a row standing on `foot`; the row's top."""
+        lines, high = [], 0.0
+        for text, style, a, b in zip(cells, styles, xs, xs[1:]):
+            size, font = cell_font(style, None)
+            pitch = NOTE_PITCH.get(font[0].lower(), LINE_PITCH) * size
+            got = wrap(text, font, size, (b - a - 2 * pad) / style.width_factor)
+            lines.append((got, pitch, size))
+            high = max(high, len(got) * pitch + CELL_EXTRA)
+        top = foot - high
+        for (got, pitch, size), style, a, b in zip(lines, styles, xs, xs[1:]):
+            for k, text in enumerate(got):
+                if text:
+                    put(text, style, a, b, top + CELL_BASE * size + k * pitch)
+        for a, b in zip(xs, xs[1:]):
+            shape.draw_rect(pdf.Rect(a, top, b, foot))
+        return top
+
+    foot = y
+    if sc.title and sc.title_style:
+        high = max((sc.title_height or 0.0) * PT, sc.title_style.size_pt * ROW_PER_PT)
+        y -= high
+        centred = replace(sc.title_style, halign=1)
+        put(sc.title, centred, xs[0], xs[-1], y + high / 2 + 0.42 * centred.size_pt)
+    if sc.show_headers:
+        y = row([name for name, _w in sc.columns], sc.header_styles, y)
+        if sc.spacer:
+            y -= SPACER * sc.body_styles[0].size_pt
+    for cells in so.rows:
+        y = row(cells, sc.body_styles, y)
+    shape.draw_rect(pdf.Rect(x0, y, xs[-1], foot))
+    shape.finish(color=(0, 0, 0), width=_style_width(sc.grid_style or BORDER_STYLE) or 0.51)
+    shape.commit()
+
+
 def draw_schedule(page, so):
     if so.table is not None:
         return draw_table(page, so)
+    sc = so.schedule
+    if sc.category == REVISIONS and not sc.top_down and not sc.fixed_height and sc.header_styles and sc.body_styles:
+        return draw_rising(page, so)
     heads = [c[0] for c in so.schedule.columns]
     kind = "revision" if heads[:3] == ["No.", "Description", "Date"] else "list"
     st = SCHEDULE_STYLES[kind]

@@ -46,6 +46,10 @@ All notable changes are listed here. The format follows
   file stores without lines, not always number 20. A logo drawn in a title block's family prints, and
   safety symbols have their colours. On 60 sheets of an MEP model against Revit's prints, mean ink
   recall goes from 94.0% to 96.4%.
+- A title block's revision table that sizes itself to its rows prints as Revit draws it: no empty rows,
+  with its title, the gap under its header, and long cells wrapped. Revision numbers keep their
+  sequence's prefix (P01, not 01), in the table and in the title block. On 58 sheets of an MEP model,
+  mean ink precision goes from 93.9% to 95.5%.
 - Upright ducts carry their system type's rise/drop symbol: a cross, a diagonal, or the half-filled
   box. All 102 that an MEP model's Revit prints show have theirs; the types' other symbols, round
   ducts' and pipes' are not drawn. In plans with colours a shaft no longer covers the ducts that
