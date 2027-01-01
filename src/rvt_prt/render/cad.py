@@ -7,7 +7,7 @@ from .. import pdf
 from ..model import fonts, pens, strokefont
 from . import layers, state
 from .linework import LINK_PROJ_PT, _draw_lines, _Segs, halftone
-from .primitives import PT
+from .primitives import PT, owner
 from .text import put_text, text_len
 
 THIN_PT = 0.03  # how far a thinned polyline may lie from its points: half a pixel's width at 1200 dpi
@@ -34,7 +34,7 @@ def shown(v, imports):
                 continue
             if v.worksets and state.PEN_PATH and partitions.elements(state.PEN_PATH).get(i.element_id) in v.worksets:
                 continue
-        elif i.view != v.view_id:
+        elif i.view != owner(v):
             continue
         if i.category not in hidden and i.element_id not in v.hidden_elements:
             out.append(i)

@@ -290,6 +290,12 @@ def to_sheet(v, p):
     return v.offset[0] + v.scale * vx, v.offset[1] + v.scale * vy
 
 
+def owner(v):
+    """The view that owns the notes, tags, dimensions, symbols and detail lines a viewport shows:
+    its own, or the one a dependent view is of (View.m_primaryViewId)."""
+    return getattr(v, "primary_id", None) or v.view_id
+
+
 def in_crop(v, p):
     (bx, by, _bz), o = v.view_basis, v.view_origin
     d = (p[0] - o[0], p[1] - o[1], p[2] - o[2])

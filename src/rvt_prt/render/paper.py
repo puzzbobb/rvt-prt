@@ -3,7 +3,7 @@
 from .. import pdf
 from ..model import pens
 from . import state
-from .primitives import PT, to_sheet
+from .primitives import PT, owner, to_sheet
 from .text import draw_text_block, scale_text
 
 
@@ -129,7 +129,7 @@ def draw_images(page, v, images):
     H = page.rect.height
     n = 0
     for im in images:
-        if im.owner_view != v.view_id or im.instance_id in v.hidden_elements:
+        if im.owner_view != owner(v) or im.instance_id in v.hidden_elements:
             continue
         x, y = to_sheet(v, im.centre)
         w, h = im.size[0] * v.scale, im.size[1] * v.scale

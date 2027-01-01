@@ -658,8 +658,8 @@ class RevitModel:
                 s.draw_order = views.draw_order(self.path, s.view_id) if s.view_id else {}
                 s.hidden_elements = views.hidden_elements(self.path, s.view_id)
                 for v in s.viewports:
-                    v.draw_order = views.draw_order(self.path, v.view_id)
-                    v.hidden_elements = views.hidden_elements(self.path, v.view_id)
+                    v.draw_order = views.draw_order(self.path, v.view_id) or views.draw_order(self.path, v.primary_id)
+                    v.hidden_elements = views.hidden_elements(self.path, v.view_id) | views.hidden_elements(self.path, v.primary_id)
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
                     v.halftones = views.halftones(self.path, v.view_id, v.template_id)
                     v.discipline = views.discipline(self.rf, self.path, v.view_id)

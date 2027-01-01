@@ -44,6 +44,7 @@ class View:
     scheduled: bool = True  # a sheet's m_bScheduled ("Appears In Sheet List")
     params: dict = field(default_factory=dict)  # {parameter element id: str or int}: its project and shared parameters
     kind: str = ""  # its record's class: DBViewPlan, DBViewSection, DBViewAnonDrafting (a drafting view) ...
+    primary_id: int | None = None  # m_primaryViewId: the view a dependent view is of
 
 
 def _sheet_params(g):
@@ -83,7 +84,8 @@ def _view(eid, g):
                 objgraph.ref(f.get("m_dbDrawingId")), f.get("m_scale"), tuple(r for r in map(objgraph.ref, [f.get("m_sheetViewportElemId")] + f.get("m_sheetViewportElemIds", [])) if r),
                 vr, cam, objgraph.ref(f.get("m_viewTemplateId")), bool(f.get("m_isTemplate")), hidden,
                 tuple(objgraph.ref(r) for r in f.get("m_explicitlyPresentRevisionIds", []) if objgraph.ref(r)),
-                f.get("m_bScheduled", True) is not False, _sheet_params(g), g.objects[0].name)
+                f.get("m_bScheduled", True) is not False, _sheet_params(g), g.objects[0].name,
+                primary_id=objgraph.ref(f.get("m_primaryViewId")))
 
 
 def _read(rf, path):

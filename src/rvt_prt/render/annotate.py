@@ -8,7 +8,7 @@ import numpy as np
 from .. import pdf
 from ..model import fonts, pens
 from . import state
-from .primitives import PT, dash_spans, draw_leader, in_crop, stroke_segments, to_sheet
+from .primitives import PT, dash_spans, draw_leader, in_crop, owner, stroke_segments, to_sheet
 from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
@@ -288,7 +288,7 @@ def draw_notes(page, v, notes):
     H = page.rect.height
     n = 0
     for t in notes:
-        if t.owner_view != v.view_id or t.element_id in v.hidden_elements:
+        if t.owner_view != owner(v) or t.element_id in v.hidden_elements:
             continue
         if not in_crop(v, t.origin) and not any(in_crop(v, pt) for leader in (t.leaders or []) for pt in leader):
             continue
@@ -431,45 +431,42 @@ def draw_details(page, sheet, regions, curves, items, grouped=None):
     if grouped is None:
         grouped = details_by_view(regions, curves, items)
     by_view_regions, by_view_curves, by_view_items, by_id = grouped
-    placed = {v.view_id: v for v in sheet.viewports if v.view_basis and v.view_origin}
-    instances = {}  # {view id: [(instance id, place, curves, texts, its filters' Look)]}
-    shown = [sheet.view_id] + [o for o in placed if o != sheet.view_id]
-    for owner, m, fc, texts, category, iid in itertools.chain.from_iterable(by_view_items.get(o, ()) for o in shown):
-        if category == TITLE_BLOCKS:  # title blocks are drawn by draw_titleblock
-            continue
-        if owner == sheet.view_id:
-            a = _affine(m)
-            place = lambda p, a=a: a(p)[:2]
-        elif owner in placed:
-            v = placed[owner]
-            if v.crop and not in_crop(v, m[:3, 3]):
+    instances = {}  # {place of the viewport, None the sheet's own: [(instance id, place, curves, texts, its filters' Look)]}
+    shown = [(None, None, sheet.view_id)] + [(k, v, owner(v)) for k, v in enumerate(sheet.viewports)
+                                             if v.view_basis and v.view_origin and v.view_id != sheet.view_id]
+    for k, v, view in shown:
+        for _owner, m, fc, texts, category, iid in by_view_items.get(view, ()):
+            if category == TITLE_BLOCKS:  # title blocks are drawn by draw_titleblock
                 continue
             a = _affine(m)  # once placed: a sheet is handed every view's instances
-            place = lambda p, a=a, v=v: to_sheet(v, a(p))
-        else:
-            continue
-        look = None
-        if owner in placed:  # the view's filters: an MEP model's schematics colour their pipes, symbols placed along lines, so
-            known = state.SYMBOL_VALUES.get(iid)
-            if any(f.matches(category, None, known) for f in state.HIDDEN_FILTERS.get(owner, ())):
-                continue
-            look = filters.look(state.FILTER_LOOKS.get(owner, ()), category, None, known)
-        instances.setdefault(owner, []).append((iid, place, fc, texts, look))
+            look = None
+            if v is None:
+                place = lambda p, a=a: a(p)[:2]
+            else:
+                if v.crop and not in_crop(v, m[:3, 3]):
+                    continue
+                place = lambda p, a=a, v=v: to_sheet(v, a(p))
+                # the view's filters: an MEP model's schematics colour their pipes, symbols placed along lines, so
+                known = state.SYMBOL_VALUES.get(iid)
+                if any(f.matches(category, None, known) for f in state.HIDDEN_FILTERS.get(v.view_id, ())):
+                    continue
+                look = filters.look(state.FILTER_LOOKS.get(v.view_id, ()), category, None, known)
+            instances.setdefault(k, []).append((iid, place, fc, texts, look))
     n = 0
-    for v in sheet.viewports + ([sheet.as_viewport()] if sheet.view_id else []):
+    for at, v in [*enumerate(sheet.viewports)] + ([(None, sheet.as_viewport())] if sheet.view_id else []):
         order = getattr(v, "draw_order", None) or {}
         entries, boundary = [], {}
-        for r in by_view_regions.get(v.view_id, ()):
+        for r in by_view_regions.get(owner(v), ()):
             if r.element_id in v.hidden_elements:
                 continue
             k = views.detail_rank(order, r.element_id, 0)
             entries.append((k, 0, "region", r))
             boundary.update(dict.fromkeys(r.curve_ids, k))
-        for c in by_view_curves.get(v.view_id, ()):
+        for c in by_view_curves.get(owner(v), ()):
             if c.element_id in v.hidden_elements:
                 continue
             entries.append((boundary.get(c.element_id) or views.detail_rank(order, c.element_id, 1), 1, "curve", c))
-        for iid, place, fc, texts, look in instances.get(v.view_id, []):
+        for iid, place, fc, texts, look in instances.get(at, []):
             if iid in v.hidden_elements:
                 continue
             entries.append((views.detail_rank(order, iid, 2), 2, "family", (place, fc, texts, look)))
@@ -781,7 +778,7 @@ def draw_tags(page, v, tags, axes):
     (bx, by, _bz) = v.view_basis
     n = 0
     for t in tags:
-        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not (t.text or t.graphics) or not in_crop(v, t.head):
+        if t.owner_view != owner(v) or t.element_id in v.hidden_elements or not (t.text or t.graphics) or not in_crop(v, t.head):
             continue
         if t.graphics and t.category in state.HIDDEN.get(v.view_id, ()):
             continue
@@ -853,7 +850,7 @@ def draw_curves(page, v, curves, over=()):
     groups: dict = {}
     n, masks = 0, None
     for c in curves:
-        if c.owner_view != v.view_id or c.element_id in state.INVISIBLE or not any(in_crop(v, p) for p in c.points):
+        if c.owner_view != owner(v) or c.element_id in state.INVISIBLE or not any(in_crop(v, p) for p in c.points):
             continue
         pen = numbers.get(c.style)
         width = (pens.model_width_pt(path, pen, v.scale) if pen else None) or 0.5
@@ -884,7 +881,7 @@ def draw_regions(page, v, regions, curves):
     by_id = curves if isinstance(curves, dict) else {c.element_id: c for c in curves or []}
     n = 0
     for r in regions:
-        if r.owner_view != v.view_id:
+        if r.owner_view != owner(v):
             continue
         segs = [tuple(tuple(round(x, 6) for x in to_sheet(v, p)) for p in by_id[i].points) for i in r.curve_ids if i in by_id]
         area = unary_union(list(polygonize(segs)))
@@ -937,7 +934,7 @@ def draw_dimensions(page, v, dims):
         return 0
     n = 0
     for d in dims:
-        if d.owner_view != v.view_id or d.element_id in v.hidden_elements or not any(in_crop(v, p) for p in d.ends):
+        if d.owner_view != owner(v) or d.element_id in v.hidden_elements or not any(in_crop(v, p) for p in d.ends):
             continue
         a, b = (np.array(to_sheet(v, p)) * PT for p in d.ends)
         length = math.hypot(*(b - a))
@@ -1086,7 +1083,7 @@ def draw_room_tags(page, v, tags, style=None):
     bold, plain = (st.font_name, True, False), (st.font_name, False, False)
     n = 0
     for t in tags:
-        if t.owner_view != v.view_id or t.element_id in v.hidden_elements or not t.number or not in_crop(v, t.head or t.point):
+        if t.owner_view != owner(v) or t.element_id in v.hidden_elements or not t.number or not in_crop(v, t.head or t.point):
             continue
         category = st.categories.get(t.symbol) or ROOM_TAGS
         ink = _ink(v, category)
