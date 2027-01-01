@@ -192,6 +192,25 @@ def _int_param(rf, path, view_id, param):
     return params.get(param)
 
 
+# what a template sets or leaves to its views (m_nonPropagatedTemplateParamIds): the visual style,
+# the model and annotation categories' and the filters' tabs of Visibility/Graphics. Named by what
+# differs between 749 views and their templates in eight models: the style and the filters only
+# where the template leaves theirs out.
+VIEW_STYLE, VIEW_MODEL, VIEW_ANNOTATION, VIEW_FILTERS = -1005131, -1006961, -1006962, -1006964
+
+
+def ruled_by(rf, path, view_id, *params):
+    """The template whose settings a view has for all of `params`, or None where it has its own.
+    The view keeps a copy of them that can be out of date: an MEP model's coordination plan still
+    hid Ducts and Duct Fittings in its own, and lacked a filter's transparency, where its template
+    (and the print) did not."""
+    views = int_params(rf, path)
+    template = views.get(view_id, ({}, None, ()))[1]
+    if template is None or template not in views or any(p in views[template][2] for p in params):
+        return None
+    return template
+
+
 def detail_level(rf, path, view_id):
     """A view's detail level (1 coarse, 2 medium, 3 fine), None when not stored."""
     return _int_param(rf, path, view_id, VIEW_DETAIL_LEVEL)

@@ -640,11 +640,14 @@ class RevitModel:
             cad = imports.read(self.rf, self.path)
 
         with timer.stage("visibility"):
-            hidden = {
-                v.view_id: views.hidden_categories(self.rf, self.path, v.view_id)
-                or views.hidden_categories(self.rf, self.path, v.template_id)
-                for s in target_sheets for v in s.viewports
-            }
+            def ruled(v, *params):
+                return views.ruled_by(self.rf, self.path, v.view_id, *params)
+            hidden = {}
+            for v in (v for s in target_sheets for v in s.viewports):
+                template = ruled(v, views.VIEW_MODEL, views.VIEW_ANNOTATION)
+                hidden[v.view_id] = (views.hidden_categories(self.rf, self.path, template) if template is not None
+                                     else views.hidden_categories(self.rf, self.path, v.view_id)
+                                     or views.hidden_categories(self.rf, self.path, v.template_id))
 
         with timer.stage("detail levels"):
             for s in target_sheets:
@@ -662,14 +665,13 @@ class RevitModel:
                     v.worksets = worksets.view_hidden(self.path, v.view_id)
 
         with timer.stage("view filters"):
-            hidden_filters = {
-                v.view_id: filters.hidden_in_view(self.rf, self.path, v.view_id)
-                or filters.hidden_in_view(self.rf, self.path, v.template_id)
-                for s in target_sheets for v in s.viewports
-            }
-
-            filter_looks = {v.view_id: filters.looks_in_view(self.rf, self.path, v.view_id, v.template_id)
-                            for s in target_sheets for v in s.viewports}
+            hidden_filters, filter_looks = {}, {}
+            for v in (v for s in target_sheets for v in s.viewports):
+                template = ruled(v, views.VIEW_FILTERS)
+                of = template if template is not None else v.view_id
+                hidden_filters[v.view_id] = (filters.hidden_in_view(self.rf, self.path, of)
+                                             or template is None and filters.hidden_in_view(self.rf, self.path, v.template_id) or [])
+                filter_looks[v.view_id] = filters.looks_in_view(self.rf, self.path, of, v.template_id)
 
         with timer.stage("annotation families"):
             sheet_annotations = families.sheet_annotations(self.path)

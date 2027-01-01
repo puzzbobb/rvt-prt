@@ -29,6 +29,8 @@ All notable changes are listed here. The format follows
   near black.
 - Vertical ducts and pipes are drawn turned as they stand, round ones as circles, not as boxes square
   to the model's axes, which lay askew on sheets whose project is turned from them.
+- A view shows and hides what its template says, for what the template sets, not its own older copy:
+  an MEP model's roof coordination plan had lost its duct bends and tapers.
 - Plans show the cable trays, tray fittings, electrical equipment (busbar trunking) and linked ducts
   between the view's cut plane and its top, as Revit does; high-level containment plans had none. On
   the nine sheets with Revit's prints this changes, neither recall nor precision falls: a containment
