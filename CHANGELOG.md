@@ -31,6 +31,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Ducts, pipes and fittings in their system's colour are drawn at their category's line weight, not
+  at a fixed 1.3 points: an MEP model's are 0.51 points, as in Revit's prints of it.
 - Text notes and title blocks in Verdana break their lines where Revit does on machines without the
   font (most Linux ones), and are as wide: the font drawn in its place is fitted to Verdana's own
   widths, regular and bold. Against 60 of Revit's prints of an MEP model, mean recall goes from 86.2%

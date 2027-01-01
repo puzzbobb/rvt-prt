@@ -140,4 +140,4 @@ def _footprints(d, v, footprints):
             group = f"E{fp.element_id}"
             d.meta.setdefault(group, {"element": fp.element_id, "family": fp.system, "category": fp.class_name})
             d.prims.append(Prim(rings, fp.class_name, group, model2d.colour(fp),
-                                model2d.WIDTH_PT.get(fp.class_name, model2d.DEFAULT_WIDTH_PT), True))
+                                model2d.width_pt(render.state.PEN_PATH, fp, v.scale), True))

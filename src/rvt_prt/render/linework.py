@@ -101,7 +101,7 @@ def draw_model(page, v, footprints):
             continue
         n += 1
         g = affine_transform(g, [v.scale * PT, 0, 0, -v.scale * PT, v.offset[0] * PT, H - v.offset[1] * PT])
-        shapes.setdefault((model2d.colour(fp), model2d.WIDTH_PT.get(fp.class_name, model2d.DEFAULT_WIDTH_PT)), []).append(g)
+        shapes.setdefault((model2d.colour(fp), model2d.width_pt(state.PEN_PATH, fp, v.scale)), []).append(g)
     ops = []  # a Shape's operators per colour and width (pdf.polyline_ops), in one content stream
     for (rgb, width), geoms in shapes.items():
         parts = [list(poly.exterior.coords) for g in geoms for poly in getattr(g, "geoms", [g])
@@ -245,15 +245,14 @@ def _ducts(v, footprints, bottom, top):
     """([layer], {element id: (its area, its top)}) of the host's footprints in a plan of solid
     colours: draw_model's outlines, to be painted among the elements over and under them."""
     from ..geometry import model2d
-    ids = {name: cat for cat, name in model2d.DRAWN.items()} | {"FlexDuct": -2008020}
     layers_, areas = [], {}
     for fp in in_view(footprints, v, phase=False):
         if fp.saved or not model2d.in_band(fp, bottom, top) or fp.shape.is_empty:
             continue
         ring = np.asarray(fp.shape.exterior.coords)[:, :2]
         segs = np.stack([ring[:-1], ring[1:]], axis=1)
-        owner = (fp.element_id, "", ids.get(fp.class_name, 0))
-        layers_.append((_Segs(segs, np.zeros(len(segs), int), [owner]), model2d.WIDTH_PT.get(fp.class_name, model2d.DEFAULT_WIDTH_PT),
+        owner = (fp.element_id, "", model2d.CATEGORIES.get(fp.class_name, 0))
+        layers_.append((_Segs(segs, np.zeros(len(segs), int), [owner]), model2d.width_pt(state.PEN_PATH, fp, v.scale),
                         model2d.colour(fp), None, ""))
         areas[fp.element_id] = fp.shape, fp.zmax
     return layers_, areas
@@ -323,7 +322,9 @@ def draw_links(page, v, link_items, footprints=()):
         lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, BLACK, pale)]
         if dashed:
             lines.append((dashed, LINK_PROJ_PT, pale.building, "3 2", " hidden"))
-        lines += [(segs, LINK_SYSTEM_PT, halftone(rgb) if pale.all else rgb, None, "") for rgb, segs in coloured.items()]
+        for rgb, segs in coloured.items():  # in the system's colour, at its category's pen
+            rgb = halftone(rgb) if pale.all else rgb
+            lines += [(s, w, rgb, None, "") for s, w, _c, _d in _by_pen(segs, pens.PROJECTION, v.scale, LINK_SYSTEM_PT)]
         changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
         if in_colours(v) and getattr(symbols, "link", None) is None:

@@ -130,9 +130,19 @@ def in_band(fp, bottom, top):
     return fp.zmin < top and fp.zmax >= bottom
 
 
-# stroke widths Revit prints most (pt): 1.3 for duct runs and fittings, 0.86 for the rest
+CATEGORIES = {name: category for category, name in DRAWN.items()} | {"FlexDuct": -2008020}
+# stroke widths (pt) where the file gives a category no pen: what Snowdon HVAC prints at 1:96
 WIDTH_PT = {"Duct": 1.3, "DuctFitting": 1.3, "FlexDuct": 1.3}
 DEFAULT_WIDTH_PT = 0.86
+
+
+def width_pt(path, fp, scale):
+    """The width an outline prints at in a view of `scale`: its category's projection pen's
+    (Object Styles). Snowdon's ducts have pen 5, 1.3 pt at 1:96; an MEP model's pen 1, 0.51 pt,
+    which every duct and pipe of its prints has."""
+    from ..model import pens
+    w = pens.category_width_pt(path, CATEGORIES.get(fp.class_name), pens.PROJECTION, scale) if path else None
+    return w or WIDTH_PT.get(fp.class_name, DEFAULT_WIDTH_PT)
 
 
 def colour(fp):
