@@ -10,6 +10,7 @@ m_boundedSpace {m_orig, m_basis rows right / up / the looking direction, m_bound
 min] per axis], m_boundActive}; m_viewerFlags bit 0 the crop region active (Snowdon's RCPs L2..R2
 have it off: Revit prints the whole model); m_bReflected a ceiling plan (it looks up).
 """
+import collections
 from dataclasses import dataclass
 
 
@@ -82,10 +83,15 @@ def viewer_frames(path, view_ids):
     return out
 
 
+# m_showLabel of a type whose title shows when there are several viewports: an MEP model's nine
+# sheets of one viewport of such a type print without its title's line
+WHERE_SEVERAL = 2
+
+
 def title_types(path, type_ids):
     """{viewport type id: (m_showLabel, title family, m_showExtensionLine)} from each
     ViewportAttributes record's object graph: m_showLabel 0 hides the title (Snowdon's "No
-    Title"), 1 and 2 show it; m_familyTagId is the view title family, None when the type has
+    Title"), 1 shows it, 2 only on a sheet of several viewports (WHERE_SEVERAL); m_familyTagId is the view title family, None when the type has
     none (then the title is its extension line alone: oracle/testfamily)."""
     from ..core import objgraph, registry
     dec = objgraph.Decoder(registry.load(str(path)))
@@ -106,10 +112,10 @@ def title_types(path, type_ids):
 
 def read(rf, path):
     vps = placed_viewports(rf, path)
-    types = title_types(path, {v.attr_id for v in vps})
+    types, on_sheet = title_types(path, {v.attr_id for v in vps}), collections.Counter(v.drawing_id for v in vps)
     for v in vps:
         show, v.title_family, v.title_line = types.get(v.attr_id, (1, -1, True))
-        v.show_title = show != 0
+        v.show_title = show == 1 or show == WHERE_SEVERAL and on_sheet[v.drawing_id] > 1
     frames = viewer_frames(path, {v.view_id for v in vps})
     for v in vps:
         if v.view_id in frames:
