@@ -131,6 +131,7 @@ Accuracy is measured against Revit's own exports of the same file, never by eye 
 | One sheet, by element | `rvt-prt compare REVIT_EXPORT OUR_PRINT` | While working on something |
 | Stored layout | `RVT_PRT_SAMPLES=DIR pytest -m oracle tests/test_stored_layout.py` | After a change to how text is laid out, on models it was not measured on: Revit stores each note's height, so no print is needed |
 | Whole set, ink | `python -m rvt_prt.metrics.metrics out/sheets.pdf oracle/snowdon_hvac 50 2 ink` | Before sending a change that alters what is printed |
+| Text placement | `python -m rvt_prt.metrics.placement out/sheets.pdf oracle/snowdon_hvac` | After a change to text: the ink score cannot see a shift under 2.9 pt |
 | Family symbols | `python -m rvt_prt.metrics.blockbench MODEL REVIT_DXF_DIR` | The same |
 
 **A change that alters what is printed states its effect**: which scores moved, by how much, on

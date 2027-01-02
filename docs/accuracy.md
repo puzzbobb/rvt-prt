@@ -155,6 +155,9 @@ python -m rvt_prt.metrics.blockbench --show 3     # the last runs, each against 
 # Text: our words against Revit's, placed within a tolerance
 python -m rvt_prt.metrics.textscore out/sheets.pdf oracle/snowdon_hvac [tolerance_in]
 
+# Text, in points: how far each line starts from Revit's (the ink score allows 2.9 pt)
+python -m rvt_prt.metrics.placement out/sheets.pdf oracle/snowdon_hvac
+
 # Overlays: our sheet over Revit's print, one PNG per sheet
 python -m rvt_prt.metrics.compare out/sheets.pdf oracle/snowdon_hvac out/overlays [dpi]
 ```

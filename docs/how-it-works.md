@@ -254,7 +254,7 @@ again.
 | `formats/dwfx.py` | DWFx reader and writer |
 | `formats/dxf.py` | DXF reader and writer (ezdxf) |
 | `formats/export.py` | A plan view's linework in model feet, family instances as blocks, for DXF |
-| `metrics/` | `metrics` (ink), `blockbench` (family blocks), `textscore`, `compare` (overlays), `bench` (print-time records), `geobench` and `rvtrs` (meshing benchmarks, comparing rvt-rs revisions) |
+| `metrics/` | `metrics` (ink), `blockbench` (family blocks), `textscore`, `placement` (text, in points), `compare` (overlays), `bench` (print-time records), `geobench` and `rvtrs` (meshing benchmarks, comparing rvt-rs revisions) |
 | `native/src/` | The Rust extension: `lib.rs` (the Python module), `mesh.rs` (meshing), `ifc_names.rs` |
 
 ## Outside the package
