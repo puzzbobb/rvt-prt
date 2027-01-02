@@ -54,7 +54,7 @@ def test_only_a_field_that_calculates_totals_is_summed():
     plain, summed = schedule(0x04), schedule(0x04)
     summed.fields[2].total = True
     assert [r for k, r in table_rows(plain, ITEMS) if k == "footer"] == [["", ""], ["", ""]]
-    assert [r for k, r in table_rows(summed, ITEMS) if k == "footer"] == [["", "36000 SF"], ["", "50000 SF"]]
+    assert [r for k, r in table_rows(summed, ITEMS) if k == "footer"] == [["", "36 kA"], ["", "50 kA"]]
 
 
 def test_a_symbols_own_empty_value_stands_over_its_types(monkeypatch):
@@ -87,6 +87,10 @@ def test_a_blank_row_comes_first_where_the_schedule_asks_for_one():
         sched = schedule(flags)
         sched.spacer = True
         assert [k for k, _r in table_rows(sched, ITEMS)][:2] == ["blank", "header" if flags else "row"]
+
+
+def test_an_area_prints_in_square_metres():
+    assert units.format_number(2.3 / 0.09290304, ("squareMeters", "mSup2", 0.01)) == "2.30 m²"
 
 
 def test_a_sheet_list_keeps_its_filter_and_order():

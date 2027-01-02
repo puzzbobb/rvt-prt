@@ -13,6 +13,8 @@ import re
 # display unit -> how many of it make one internal unit
 UNITS = {
     "feet": 1.0, "inches": 12.0, "meters": 0.3048, "centimeters": 30.48, "millimeters": 304.8,
+    "squareFeet": 1.0, "squareMeters": 0.3048 ** 2, "squareCentimeters": 30.48 ** 2, "squareMillimeters": 304.8 ** 2,
+    "cubicFeet": 1.0, "cubicMeters": 0.3048 ** 3, "liters": 304.8 ** 3 / 1e6,
     "amperes": 1.0, "kiloamperes": 1e-3, "milliamperes": 1e3,
     "degrees": 180 / math.pi,
     "percentage": 100.0, "fixed": 1.0, "general": 1.0,
@@ -20,7 +22,8 @@ UNITS = {
 FEET_INCHES = "feetFractionalInches"  # 5' - 6 1/2", see feet_inches
 FRACTIONAL_INCHES = "fractionalInches"  # 18 1/2", its accuracy in inches (Snowdon's duct and pipe sizes)
 # symbol type -> its text
-SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "ft": "'", "inchDoubleQuote": "\"",
+SYMBOLS = {"ampere": "A", "kA": "kA", "mA": "mA", "mm": "mm", "cm": "cm", "m": "m", "mSup2": "m²", "mSup3": "m³", "ftSup2": "ft²", "ftSup3": "ft³",
+           "sf": "SF", "cf": "CF", "ft": "'", "inchDoubleQuote": "\"",
            "percent": "%", "degree": "°"}
 CLOSE = ("'", "\"", "°")  # the symbols set against the number
 

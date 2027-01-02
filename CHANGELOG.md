@@ -200,6 +200,7 @@ All notable changes are listed here. The format follows
 - A title block's metric scale prints after a space, as Revit's does.
 - A sheet list shows the sheets its filters choose, in its own sort order, not every sheet by number.
 - A schedule's "Blank row before data" and "Show Title" settings are followed.
+- Areas and volumes in schedules print in their unit (`2.30 m²` for `24.757`).
 
 ### Changed
 

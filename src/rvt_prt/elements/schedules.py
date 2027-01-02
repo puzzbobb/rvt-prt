@@ -672,7 +672,7 @@ def table_rows(sched, elements):
         for i, f in enumerate(visible):
             nums = [e[f.param][2] for e in group if f.param in e and e[f.param][2] is not None]
             if nums and f.total:
-                row[i] = f"{round(sum(nums))} SF"
+                row[i] = units.format_number(sum(nums), f.number_format) if f.number_format else f"{round(sum(nums))} SF"
         row[0] = first
         return row
 
