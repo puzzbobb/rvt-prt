@@ -19,7 +19,8 @@ Drawn from the grid's type (GridAttributes, see GridType): the line stops at the
 where a scope box sets them (parameter -1012201, the datum's Scope Box), runs the type's
 m_endSegmentsLength (paper) past both: Snowdon's 15 grids have a scope box and print 72 pt past
 each end, an MEP model's 16 have none and print to their ends (of 268 free ends inside their
-crops, 237 within 0.5 pt). Either is clipped to each plan viewport's crop grown by that length; the head symbol (m_familyTagId) at the bubble end, sized by the extent of its saved
+crops, 237 within 0.5 pt). Either is clipped to each plan viewport's crop grown by an inch
+(render.annotate.PAST_CROP); the head symbol (m_familyTagId) at the bubble end, sized by the extent of its saved
 graphics, with the name in its label's text type; the centre segment in the projection style of
 m_categoryForCenterSegment (pen and line pattern). The head is drawn from its family's own
 curves (families.py), a circle sized by the symbol's extents when the family has none.
@@ -45,8 +46,8 @@ class Grid:
 
 @dataclass
 class GridType:
-    """GridAttributes: m_endSegmentsLength (paper feet: how far the line may run past a
-    crop, and a scope box's grid past its extents, Snowdon's "M Grid" 1/12), m_familyTagId (the head symbol), and the head symbol's
+    """GridAttributes: m_endSegmentsLength (paper feet: how far a scope box's grid
+    runs past its extents, Snowdon's "M Grid" 1/12), m_familyTagId (the head symbol), and the head symbol's
     extents (its bubble's half size, paper feet) and label (its text type's font, size in feet, style and
     width factor, its place about the head's origin in paper feet, and its m_flags); its line
     pattern (dashes) and pen number decoded from m_categoryForCenterSegment -> GStyleElem."""

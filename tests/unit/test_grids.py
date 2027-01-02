@@ -91,3 +91,16 @@ def test_a_grids_name_is_set_as_its_heads_label(monkeypatch):
     assert narrow == pytest.approx(0.8 * wide, abs=0.05) and narrow_x > x  # still centred
     moved_x, _wide, moved_y = name(label_at=(2 / 864, 3 / 864))
     assert (moved_x - x, moved_y - y) == pytest.approx((2, -3), abs=0.01)
+
+
+@pytest.mark.parametrize("end_length", [0.0, 70.87 / 864])
+def test_a_grid_is_cut_an_inch_past_the_crop_whatever_its_types_end_segment(monkeypatch, end_length):
+    monkeypatch.setattr(state, "PLAN_VIEWS", {9})
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    monkeypatch.setattr(state, "GRID_TYPES", {3: grids.GridType(end_length, None)})
+    v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(100, 0, 200, 100),
+                        scale=1 / 864, offset=(0, 0), hidden_elements=frozenset(), halftones=frozenset())
+    page = pdf.new_document().new_page(width=300, height=100)
+    annotate.draw_grids(page, [v], [grids.Grid(1, "A", (0.0, 50.0), (299.0, 50.0), 3)])
+    [line] = pdf.page_drawings(page)
+    assert (line["rect"].x0, line["rect"].x1) == pytest.approx((100 - 72.56, 200 + 72.56), abs=0.6)

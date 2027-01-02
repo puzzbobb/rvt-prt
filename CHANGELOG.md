@@ -237,6 +237,9 @@ All notable changes are listed here. The format follows
 - Centred and right-aligned notes, labels and title block texts are centred by the width Revit lays them out at, not
   their printed letters'. With Verdana installed, a 226-sheet MEP model's lines within 0.1 pt of Revit's go from 68% to
   84%. Schedules' cells stay centred by their letters: Revit's are, as two models' prints show.
+- A grid is cut 72.56 pt past its view's crop, as in Revit's prints of two models, and no longer at its type's end
+  segment length, which only a scope box's grid runs past its extents. An MEP model's bubbles were 1.7 pt too near;
+  of its text, lines within half a point of Revit's go from 95.0% to 98.4%.
 
 ### Changed
 

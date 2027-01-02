@@ -150,9 +150,15 @@ def _ink(v, category):
 GRIDS, ROOM_TAGS = -2000220, -2000480  # OST_Grids, OST_RoomTags (a space tag's is its family's: TagStyle)
 
 
+# how far past a view's crop its grids run, in points: on two MEP models' prints (740 lines, 1:96 and 1:100)
+# whatever the type's end segment (70.9 and 72 pt) and the view's annotation crop offsets (72 to 230 pt, on or
+# off). An inch and 0.56: what the 0.56 is is not known
+PAST_CROP = 72.56
+
+
 def draw_grids(page, viewports, grids):
     """Grids on a sheet's plan viewports (see grids.py). A viewport draws the part of each grid
-    within its crop grown by the type's end segment length; the parts that aligned viewports
+    within its crop grown by PAST_CROP; the parts that aligned viewports
     (same placement) draw are joined into one line, with the head at its bubble end."""
     from shapely.geometry import LineString, Point, box as sbox
     from ..elements import grids as G
@@ -169,14 +175,14 @@ def draw_grids(page, viewports, grids):
             if g.element_id in v.hidden_elements:
                 continue
             gt = state.GRID_TYPES.get(g.type_id) or G.GridType(0.0, None)
-            m = gt.end_length / v.scale  # model feet
+            m = PAST_CROP / PT / v.scale  # model feet
             start, end = (g.in_views or {}).get(v.view_id, (g.start, g.end))  # the view's own ends, if it moves them
             dx, dy = end[0] - start[0], end[1] - start[1]
             L = math.hypot(dx, dy)
             if L < 1e-6:
                 continue
             u = (dx / L, dy / L)
-            past = m if g.boxed else 0.0  # a scope box's grid runs on past its ends
+            past = gt.end_length / v.scale if g.boxed else 0.0  # a scope box's grid runs on past its ends
             a = (start[0] - past * u[0], start[1] - past * u[1])  # the bubble end
             line = LineString([view(a), view((end[0] + past * u[0], end[1] + past * u[1]))])
             if not line.intersects(crop):
