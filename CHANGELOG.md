@@ -198,6 +198,8 @@ All notable changes are listed here. The format follows
 - Title block labels have Revit's size where a rounded factor put them half a point over (a 7 mm
   Arial Narrow sheet number is 27.5 points, not 28).
 - A title block's metric scale prints after a space, as Revit's does.
+- A sheet list shows the sheets its filters choose, in its own sort order, not every sheet by number.
+- A schedule's "Blank row before data" and "Show Title" settings are followed.
 
 ### Changed
 

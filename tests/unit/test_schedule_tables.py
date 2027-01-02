@@ -18,15 +18,15 @@ ITEMS = [{GROUP: ("B", "B", None), REF: ("2", "2", None), AMPS: ("", 50000.0, 50
          {GROUP: ("A", "A", None), REF: ("1", "1", None)}]
 
 
-def test_a_header_and_blank_line_open_each_group():
+def test_a_blank_line_parts_groups_and_each_has_its_header():
     assert table_rows(schedule(0x12), ITEMS) == [
-        ("blank", ["", ""]), ("header", ["A", ""]), ("row", ["1", ""]), ("row", ["3", "36 kA"]),
+        ("header", ["A", ""]), ("row", ["1", ""]), ("row", ["3", "36 kA"]),
         ("blank", ["", ""]), ("header", ["B", ""]), ("row", ["2", "50 kA"])]
 
 
 def test_no_footer_without_its_flag():
     kinds = [k for k, _ in table_rows(schedule(0x10), ITEMS)]
-    assert kinds == ["blank", "row", "row", "blank", "row"]
+    assert kinds == ["row", "row", "blank", "row"]
 
 
 def test_numbers_print_in_their_unit_and_accuracy():
@@ -80,3 +80,20 @@ def test_rows_sort_by_the_numbers_in_their_text():
     items = [{GROUP: ("A", "A", None), REF: (r, r, None)} for r in ("M10", "M2", "M1", "M9", "", "K3")]
     items.append({GROUP: ("A", "A", None)})
     assert [r[0] for _k, r in table_rows(schedule(0), items)] == ["", "", "K3", "M1", "M2", "M9", "M10"]
+
+
+def test_a_blank_row_comes_first_where_the_schedule_asks_for_one():
+    for flags in (0, 0x12):  # with and without groups
+        sched = schedule(flags)
+        sched.spacer = True
+        assert [k for k, _r in table_rows(sched, ITEMS)][:2] == ["blank", "header" if flags else "row"]
+
+
+def test_a_sheet_list_keeps_its_filter_and_order():
+    from types import SimpleNamespace as NS
+
+    from rvt_prt.elements import schedules
+    sheets = [NS(number=n, name="DB " + n, custom={GROUP: g}) for n, g in (("E10", "DBs"), ("E2", "DBs"), ("E1", "Plans"))]
+    fields = [Field("No", schedules.SHEET_NUMBER, 0.1, field_id=0), Field("Group", GROUP, 0.1, True, 1)]
+    sched = Schedule(1, "Sheets", [("No", 0.1)], fields=fields, sort=[SortField(0, 0)], filters=[(1, 2, "DBs")])
+    assert table_rows(sched, [schedules._sheet_item(s) for s in sheets]) == [("row", ["E2"]), ("row", ["E10"])]

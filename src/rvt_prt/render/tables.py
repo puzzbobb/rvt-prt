@@ -121,7 +121,7 @@ def draw_table(page, so):
         for a, b in zip(xs, xs[1:]):
             shape.draw_rect(pdf.Rect(a, top, b, top + h))
 
-    if so.schedule.name:
+    if so.schedule.name and sc.show_title:
         shape.draw_rect(pdf.Rect(xs[0], y, xs[-1], y + title_h * 72))
         text(xs[0], xs[-1] - xs[0], y, title_h * 72, so.schedule.name, title_font, ALIGN.get(sc.title_style.halign if sc.title_style else 1, "centre"))
         y += title_h * 72
@@ -256,7 +256,7 @@ def draw_schedule(page, so):
     # fonts, sizes, bold and alignment from the file (Schedule.*_style); heights as measured
     head = [(*cell_font(c, st["head"][:2]), ALIGN.get(c.halign, "centre")) for c in sc.header_styles] or [(*st["head"][:2], "centre")] * ncol
     body = [(*cell_font(c, st["body"][:2]), ALIGN.get(c.halign, "left")) for c in sc.body_styles] or [(*st["body"][:2], "left")] * ncol
-    if st["title"] and so.schedule.name and not so.schedule.name.startswith("<"):
+    if st["title"] and sc.show_title and so.schedule.name and not so.schedule.name.startswith("<"):
         size, font = cell_font(sc.title_style, st["title"][:2])
         h = st["title"][2]
         if sc.title_height:  # at least its stored height (feet), else the measured one

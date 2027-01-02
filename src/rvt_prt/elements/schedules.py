@@ -76,7 +76,8 @@ class Schedule:
     show_headers: bool = True  # m_showHeaders
     show_outline: bool = True  # m_showOutline: else its outline is drawn as its grid
     title: str | None = None  # a revision schedule's printed title (m_altScheduleTitle, where m_showTitle)
-    spacer: bool = False  # m_showInitialSpacer: an empty row between its header and its rows
+    spacer: bool = False  # m_showInitialSpacer ("Blank row before data"): an empty row between its header and its rows
+    show_title: bool = True  # m_showTitle
 
 
 @dataclass
@@ -254,6 +255,7 @@ def _definitions(rf, path):
         sched.outline_style = _builtin_id(schema.get("m_outlineGridCategoryId"))
         if cat == REVISIONS and schema.get("m_showTitle"):
             sched.title = schema.get("m_altScheduleTitle") or None
+        sched.show_title = schema.get("m_showTitle", True) is not False
         sched.spacer = bool(schema.get("m_showInitialSpacer"))
         for styles, tid in (([sched.title_style], t_id), (sched.header_styles, h_id), (sched.body_styles, b_id)):
             for style in styles:
@@ -430,17 +432,20 @@ def on_sheets(rf, path, sheets, elevations=None):
             field = lambda r, k: numbers.get(r, revs[r][0]) if k == 0 else revs[r][k]
             so.rows = [[field(r, REVISION_FIELDS[p]) if p in REVISION_FIELDS else "" for p in params] for r in ids]
         elif cat == SHEETS:
-            so.rows = [[s.number if p == SHEET_NUMBER else s.name if p == SHEET_NAME else "" for p in params]
-                       for s in sorted(listed, key=lambda s: s.number)]
-            if any("Group" in h for h in so.schedule.hidden):
-                # open: Revit prints a blank first row here (Snowdon's Sheet Index, its hidden
-                # "Sheet Group" sort field); no flag found for it (the sort fields' m_groupingFlags are 0)
-                so.rows.insert(0, [""] * len(params))
+            so.rows = [cells for _kind, cells in table_rows(so.schedule, [_sheet_item(s) for s in listed])]
         else:
             rows = family_items(path, cat)
             if rows:
                 so.table = table_rows(so.schedule, rows)
     return out
+
+
+def _sheet_item(sheet):
+    """A sheet as a sheet list's element (table_rows): its number, name and own parameters."""
+    item = {pid: (str(v), v if isinstance(v, (int, float)) else str(v), None) for pid, v in sheet.custom.items() if v is not None}
+    item[SHEET_NUMBER] = (sheet.number, sheet.number, None)
+    item[SHEET_NAME] = (sheet.name, sheet.name, None)
+    return item
 
 
 @dataclass
@@ -642,7 +647,8 @@ def _sort_key(value):
 def table_rows(sched, elements):
     """[(kind, cells)] with kind "row", "blank", "header", "footer" or "total", as Revit prints
     them: the filters applied, sorted by the sort fields, grouped by the first when it has a
-    header or footer."""
+    header or footer. An empty row comes first where the schedule asks for one (spacer: all three
+    of Snowdon's, with and without groups), and one between groups where its sort field does."""
     by_id = {f.field_id: f for f in sched.fields}
     visible = [f for f in sched.fields if not f.hidden]
     for fid, ftype, value in sched.filters:
@@ -652,10 +658,11 @@ def table_rows(sched, elements):
     keys = [(by_id[s.field_id].param, s.descending) for s in sched.sort if s.field_id in by_id]
     for param, desc in reversed(keys):
         elements = sorted(elements, key=lambda e: _sort_key(e.get(param, ("", ""))[1]), reverse=desc)
+    from ..model import units
+
     def cell(e, f):
         text, _key, number = (*e.get(f.param, ("", "", None)), None, None)[:3]
         if not text and number is not None and f.number_format:
-            from ..model import units
             return units.format_number(number, f.number_format)
         return text
     cells = lambda e: [cell(e, f) for f in visible]
@@ -669,7 +676,7 @@ def table_rows(sched, elements):
         row[0] = first
         return row
 
-    out = []
+    out = [("blank", [""] * len(visible))] if sched.spacer else []
     g = sched.sort[0] if sched.sort else None
     if g is not None and g.flags & 0x16 and g.field_id in by_id:
         param = by_id[g.field_id].param
@@ -680,8 +687,8 @@ def table_rows(sched, elements):
                 groups[-1][1].append(e)
             else:
                 groups.append((v, [e]))
-        for v, group in groups:
-            if g.flags & 0x10:
+        for k, (v, group) in enumerate(groups):
+            if k and g.flags & 0x10:
                 out.append(("blank", [""] * len(visible)))
             if g.flags & 0x02:  # a header: the group's value, from the first column
                 out.append(("header", [v] + [""] * (len(visible) - 1)))
@@ -692,7 +699,7 @@ def table_rows(sched, elements):
                     title = f"{title}: {len(group)}" if title else str(len(group))
                 out.append(("footer", totals(group, title)))
     else:
-        out = [("row", cells(e)) for e in elements]
+        out += [("row", cells(e)) for e in elements]
     shown, title, count, _tot = sched.grand_total
     if shown:
         text = "Grand total" if title else ""
