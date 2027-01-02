@@ -9,7 +9,7 @@ from rvt_prt.render.text import draw_text_block, put_text, tb_font
 
 @pytest.mark.parametrize("nominal_pt, printed", [(6.75, 9.5), (9, 12.5), (13.5, 19), (18, 25), (27, 38), (45, 63)])
 def test_a_label_prints_at_its_text_types_size_as_revit_prints_it(nominal_pt, printed):
-    assert titleblock.printed_size(nominal_pt / 864) == printed  # Snowdon's and test02's title blocks
+    assert titleblock.printed_size(nominal_pt / 864, family="Trebuchet MS") == printed  # Snowdon's and test02's title blocks
 
 
 def test_a_label_reading_up_the_sheet_prints_larger():
@@ -21,6 +21,7 @@ def test_a_labels_size_is_its_fonts_capitals():
     size = lambda mm, family=None: titleblock.printed_size(mm / 304.8, family=family)
     assert size(5) == size(5, "Arial") == 20.0
     assert [size(mm, "Verdana") for mm in (1.8, 3.0, 5, 7)] == [7.0, 11.5, 19.5, 27.5]  # an MEP model's title blocks
+    assert [size(mm, "Arial Narrow") for mm in (2.5, 3, 5, 7)] == [10.0, 12.0, 20.0, 27.5]  # another's
 
 
 def test_a_line_of_one_style_has_no_runs_and_a_mixed_one_has_each():

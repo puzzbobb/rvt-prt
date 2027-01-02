@@ -28,8 +28,9 @@ CAP_HEIGHT = 0.716  # Arial's cap height per em: Revit's text size is the cap he
 # ... and of fonts whose own differs, by what Revit made of their types' sizes (the RTF's \fs, in half
 # points): Verdana's types of 1.8, 2.5, 3.5, 5, 7 and 30 mm are 14, 20, 27, 39, 55 and 234 (an MEP
 # model's 2,700 notes, and its Revit prints), all six only at 0.7253 to 0.7268; Georgia's of 3/32" is 20,
-# not Arial's 19 (Snowdon Architectural)
-CAP_HEIGHTS = {"georgia": 0.692, "verdana": 0.726}
+# not Arial's 19 (Snowdon Architectural); Trebuchet MS's of 27 points is 38, at 0.7152 or less
+# (Snowdon's title block)
+CAP_HEIGHTS = {"georgia": 0.692, "verdana": 0.726, "trebuchet ms": 0.715}
 MODULES = ("annotations", "objgraph", "registry", "titleblock", "schedules", "savedgraphics", "pens", "families", "roomtags", "filters",
            "units", "dimensions")
 

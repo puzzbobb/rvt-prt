@@ -317,11 +317,12 @@ def _text_item(o, height=None):
 
 
 # A label's printed size, in points, over its text type's size (Font.m_size): Revit's size is not
-# the font's, which prints 1.4 times as large, to the half point. Snowdon's and test02's title
-# blocks, Trebuchet MS, text type -> Revit's PDF: 6.75 -> 9.5, 9 -> 12.5, 13.5 -> 19, 18 -> 25,
-# 27 -> 38, 45 -> 63. A label that does not run left to right prints larger: the two there are,
+# the font's but its capitals', which prints 1 / CAP_HEIGHT times as large, to the half point.
+# Snowdon's and test02's title blocks, Trebuchet MS, text type -> Revit's PDF: 6.75 -> 9.5,
+# 9 -> 12.5, 13.5 -> 19, 18 -> 25, 27 -> 38, 45 -> 63; an MEP model's Arial Narrow sheet numbers
+# 19.84 -> 27.5 (38 sheets), where a factor of 1.4 gave 28. A label that does not run left to right prints larger: the two there are,
 # both Date/Time Stamps reading up the sheet, 6.75 -> 10 and 9 -> 13.5.
-LABEL_EM, LABEL_EM_TURNED = 1.4, 1.5
+LABEL_TURNED = 1.5 / 1.4  # ... by this much
 
 
 def printed_size(size_ft, turned=False, family=None):
@@ -329,7 +330,7 @@ def printed_size(size_ft, turned=False, family=None):
     its font's capitals, as a note's (annotations.CAP_HEIGHTS; an MEP model's 5 mm Verdana titles
     print at 19.5 points, not Arial's 20)."""
     from .annotations import CAP_HEIGHT, CAP_HEIGHTS
-    em = (LABEL_EM_TURNED if turned else LABEL_EM) * CAP_HEIGHT / CAP_HEIGHTS.get((family or "").lower(), CAP_HEIGHT)
+    em = (LABEL_TURNED if turned else 1.0) / CAP_HEIGHTS.get((family or "").lower(), CAP_HEIGHT)
     return round(size_ft * 12 * 72 * em * 2) / 2
 
 
