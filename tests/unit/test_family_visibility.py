@@ -119,6 +119,7 @@ def test_a_formula_needing_an_unknown_value_keeps_the_stored_one(monkeypatch):
 
 
 def test_visible_curves_keep_their_line_style(monkeypatch):
+    monkeypatch.setattr(families, "_sized", lambda recs, d, values: None)
     monkeypatch.setattr(families, "instance_transforms", lambda path: {})
     doc = NS(fills=[], curves=[families.Curve(1, [(0, 0, 0), (1, 0, 0)], style=55), families.Curve(2, [(0, 0, 0), (0, 1, 0)])],
              members=set())
@@ -128,6 +129,7 @@ def test_visible_curves_keep_their_line_style(monkeypatch):
 
 
 def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
+    monkeypatch.setattr(families, "_sized", lambda recs, d, values: None)
     # a breaker symbol nesting a masking region family whose reference lines are never shown
     import numpy as np
     shift = np.array([[1, 0, 0, 5.0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
@@ -147,6 +149,7 @@ def test_a_nested_familys_hidden_lines_stay_hidden(monkeypatch):
 
 
 def test_a_nested_line_based_family_is_not_drawn_at_its_saved_length(monkeypatch):
+    monkeypatch.setattr(families, "_sized", lambda recs, d, values: None)
     # a schematic pipe run nesting a line family placed along it (10), and a plain symbol (11):
     # the line's 9 ft saved length is not its host's, so only the symbol is drawn from its document
     import numpy as np
@@ -363,3 +366,37 @@ def test_a_label_of_a_text_parameter_left_empty_prints_nothing():
     label = lambda param: families.FamilyText((0, 0, 0), (0, 1, 0), (1, 0, 0), [("N/C", False, False, 0, 0, None)], 9, "Arial", 0, None, param=param)
     assert families._labelled(recs, label(90), {"Mark": 0}).lines[0][0] == ""
     assert families._labelled(recs, label(91), {"Count": 0}).lines[0][0] == "N/C"
+
+
+def _box_family():
+    """A panel symbol 10 wide and 5 high, sized by two labelled dimensions, its width held about the
+    origin by equal ones."""
+    def dimension(along, ends, params, flags):
+        points = [(e, 0.0, 0.0) if along == 0 else (0.0, e, 0.0) for e in ends]
+        return ("LinearDimString", [
+            ("LinearDimString", {"m_refPnts": points, "m_flags": flags, "m_ArrSegInfo": [{"m_paramId": ID(p)} for p in params]}),
+            ("GLine", {"m_dirVec": (1.0, 0.0, 0.0) if along == 0 else (0.0, 1.0, 0.0)})])
+    name = lambda text: ("ParamElemFamily", [("ParamElemFamily", {}), ("ParamDefValue", {"m_name": text, "m_caption": text})])
+    recs = Recs({1: dimension(0, (5.0, -5.0), (20,), 12), 2: dimension(0, (-5.0, -2.5, 0.0, 2.5, 5.0), (-1,) * 4, 0x8C),
+                 3: dimension(1, (0.0, 5.0), (21,), 12), 20: name("Width"), 21: name("Height")})
+    recs.sizes = {}
+    return recs, NS(family_id=7, members={1, 2, 3})
+
+
+def test_a_nested_symbol_takes_the_size_its_host_asks_for(monkeypatch):
+    recs, d = _box_family()
+    monkeypatch.setattr(families, "_caption", lambda recs, i: {20: "Width", 21: "Height"}.get(i))
+    sized = families._sized(recs, d, {"Width": 12.0, "Height": 6.0})
+    assert np.allclose([sized(p) for p in ((-5.0, 5.0, 0.0), (2.5, 0.0, 0.0), (1.0, 1.0, 0.0))],
+                       [(-6.0, 6.0, 0.0), (3.0, 0.0, 0.0), (1.0, 1.0, 0.0)])
+    assert families._sized(recs, d, {"Width": 10.0, "Height": 5.0}) is None  # as its document has it
+    assert families._sized(recs, d, {}) is None
+
+
+def test_sizes_that_cannot_all_be_met_move_nothing(monkeypatch):
+    recs, d = _box_family()
+    recs.records[4] = ("LinearDimString", [(n, dict(f)) for n, f in recs.records[1][1]])
+    recs.records[4][1][0][1]["m_ArrSegInfo"] = [{"m_paramId": ID(21)}]  # the width again, labelled Height
+    d.members = {1, 2, 3, 4}
+    monkeypatch.setattr(families, "_caption", lambda recs, i: {20: "Width", 21: "Height"}.get(i))
+    assert families._sized(recs, d, {"Width": 12.0, "Height": 6.0}) is None

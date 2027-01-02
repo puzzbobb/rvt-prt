@@ -206,6 +206,9 @@ All notable changes are listed here. The format follows
 - Detail lines whose style is named only on the line itself print in it: an MEP model's busbars are thick and
   orange, not thin and black (five LV schematics' recall from about 99.5% to 99.9%).
 - Notes break a line after a hyphen where a letter follows, as Revit does ("E-00-680-" / "xx-010").
+- A symbol nested in another is drawn at the size its host asks for, not its family's default: its labelled
+  and equal dimensions are solved (an MEP model's distribution boards, 12 x 6 mm where 10 x 5 was drawn;
+  that sheet's recall from 99.59% to 99.99%).
 
 ### Changed
 

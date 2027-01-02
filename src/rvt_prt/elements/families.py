@@ -96,6 +96,7 @@ class Records(dict):
         self._classes = {}
         self._of = {}  # {(classes, id(ids)): (ids, result)}: of() once per document and classes
         self.params = {}  # {element id: its own FamilyParams values} (_params)
+        self.sizes = {}  # {family id: what its dimensions hold} (_dimensions)
 
     def cls(self, eid):
         c = self._classes.get(eid, False)
@@ -1322,6 +1323,85 @@ def _line_based(recs, i):
     return g is not None and any(o.name == "CurveBasedFamInstCurveDriver" for o in g.objects)
 
 
+EQUAL = 0x80  # LinearDimString.m_flags: its segments are held equal (EQ)
+
+
+def _dimensions(recs, d):
+    """What holds a family document's sizes, by axis (0 x, 1 y): [(the coordinates its dimension
+    measures between, [the parameter labelling each segment, or None], held equal)], of the
+    LinearDimStrings along that axis that have a label (m_ArrSegInfo m_paramId) or are held equal.
+    Kept in `recs`."""
+    held = recs.sizes.get(d.family_id)
+    if held is not None:
+        return held
+    out = ([], [])
+    for i in recs.of(("LinearDimString",), d.members):
+        g = recs.graph(i)
+        line = next((o for o in g.objects if o.name == "GLine"), None) if g is not None else None
+        if line is None:
+            continue
+        f, along = g.objects[0].fields, line.fields["m_dirVec"]
+        axis = next((a for a in (0, 1) if abs(along[a]) > 1 - 1e-6), None)
+        names = [_caption(recs, k) if (k := objgraph.ref(seg.get("m_paramId"))) is not None else None for seg in f.get("m_ArrSegInfo") or []]
+        equal = bool(f.get("m_flags", 0) & EQUAL)
+        if axis is not None and (equal or any(names)):
+            out[axis].append(([_at(q[axis]) for q in f.get("m_refPnts") or []], names, equal))
+    recs.sizes[d.family_id] = out
+    return out
+
+
+def _at(v):
+    """A coordinate as the dimensions' ends and the lines on them share it."""
+    return round(float(v), 6) + 0.0
+
+
+def _sized(recs, d, values):
+    """A family's points at the sizes its instance's `values` ask for, as a function of a point: its
+    labelled dimensions take their parameters' lengths, those held equal stay equal, the origin
+    stays, and what they measure moves as little as that allows (least squares); a point on none
+    of them keeps its place. None where nothing moves, or they cannot all be met.
+
+    Checked on the type variants whose curves Revit saved, against the lines it regenerated: of
+    those this moves, 58 of 80 are right in one MEP model and 1,642 of 2,883 in another, and all had
+    been wrong; no line that was right moves."""
+    import numpy as np
+    moves = []
+    for dims in _dimensions(recs, d):
+        nodes = sorted({0.0}.union(*(ends for ends, _names, _equal in dims)))
+        col = {n: k for k, n in enumerate(nodes)}
+        rows, want = [[(0.0, 1.0)]], [0.0]
+        for ends, names, equal in dims:
+            for a, b, name in zip(ends, ends[1:], names):
+                v = values.get(name) if name is not None else None
+                if isinstance(v, (int, float)) and v > 0 and a != b:
+                    rows.append([(max(a, b), 1.0), (min(a, b), -1.0)])
+                    want.append(float(v))
+            if equal:
+                for a, b, c in zip(ends, ends[1:], ends[2:]):
+                    rows.append([(a, 1.0), (b, -2.0), (c, 1.0)])
+                    want.append(0.0)
+        m = np.zeros((len(rows), len(nodes)))
+        for k, row in enumerate(rows):
+            for n, c in row:
+                m[k, col[n]] += c
+        at = np.array(nodes)
+        short = np.array(want) - m @ at
+        if np.abs(short).max() < 1e-6:
+            moves.append({})
+            continue
+        to = at + np.linalg.lstsq(m, short, rcond=None)[0]
+        if np.abs(m @ to - want).max() > 1e-5:
+            return None
+        moves.append(dict(zip(nodes, to.tolist())))
+    if not any(moves):
+        return None
+    mx, my = moves
+    return lambda p: (mx.get(_at(p[0]), p[0]), my.get(_at(p[1]), p[1]), *p[2:])
+
+
+STRAIGHT_RING = 12  # a region's ring of more points has an arc in it, whose points no dimension measures
+
+
 def _along(rings, sample, own):
     """The `rings` of a line-based family's region as long as an instance: its document has them on
     its `sample` line, and the instance's regenerated curves `own` give its own length, both along
@@ -1348,22 +1428,26 @@ def _visible_curves(path, docs, recs, fam, vis, values, vis_of=None, depth=0, ow
     the length it was saved at (an MEP model's drainage schematic: 725 such lines, each 37 mm pipe
     run drawn 3.94 ft long across its sheet). Its host's own regenerated curves draw it; a type
     variant's graphics hold no nested symbols (none of 2,352 nested instances in two MEP models'
-    annotation families), so the other nested families are drawn from their documents still."""
+    annotation families), so the other nested families are drawn from their documents still, at the
+    sizes their values ask for (_sized)."""
     d = docs[fam]
     out = []
+    sized = _sized(recs, d, values) if own is None or d.fills and not along else None
     for rid, rings, colour in d.fills:  # under the family's own lines
         if _shown(vis, values, rid):
             if along:
                 rings = _along(rings, [c.points for c in d.curves], own)
                 if not rings:
                     continue
+            elif sized is not None and all(len(ring) <= STRAIGHT_RING for ring in rings):
+                rings = [[sized(p) for p in ring] for ring in rings]
             pts = Styled(rings[0])
             pts.fill, pts.rings = colour, rings
             out.append(pts)
     out += list(own) if own is not None else []
     for c in d.curves if own is None else ():
         if _shown(vis, values, c.element_id):
-            pts = Styled(c.points)
+            pts = Styled([sized(p) for p in c.points] if sized is not None and len(c.points) == 2 else c.points)
             pts.style = getattr(c, "style", None)
             out.append(pts)
     if depth > 4:
