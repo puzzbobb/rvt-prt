@@ -7,7 +7,7 @@ from ..elements.schedules import REVISIONS
 from ..model import pens
 from . import state
 from .primitives import PT
-from .text import LINE_PITCH, NOTE_PITCH, put_text, text_len, true_len
+from .text import line_metrics, put_text, text_len, true_len
 
 
 # Schedule styles measured on Revit's print (TableCellStyle is not decoded): sizes in pt, rows in
@@ -24,7 +24,9 @@ ROW_PER_PT_BY_FAMILY = {"arial": 1.38, "arial narrow": 1.375}  # Arial Narrow: 1
 # ... and by its type's own size (CellStyle.size_px, 1/96 in), which Revit's rows follow and not
 # the size printed, rounded to the half point: Trebuchet MS of 18, 12 and 9 px in rows of 27.64,
 # 18.425 (Snowdon's revision table, twenty a sheet) and 13.84 pt (test02's)
-ROW_PER_PX_BY_FAMILY = {"trebuchet ms": 1.5355}
+# Arial Narrow of 9.45 and 11.34 px 13.755 and 16.505 pt (a 39-sheet MEP model's schedules, where 13.75 put
+# the last of 130 rows 0.5 pt high), Arial of 12 px 17.25 (Snowdon's)
+ROW_PER_PX_BY_FAMILY = {"trebuchet ms": 1.5355, "arial narrow": 1.4557, "arial": 1.4375}
 
 
 def row_pt(size, font, style=None):
@@ -67,10 +69,44 @@ def cell_font(style, fallback):
     return style.size_pt, (style.font, style.bold, False)
 
 
-# text's inset from a cell's side: 0.75 mm, 2.126 pt, in Revit's PDFs of a 39-sheet MEP model's
-# cable schedules (3,645 left-aligned cells of 10 pt Arial Narrow, every one), where 0.04 in had
-# set them 0.75 pt right
-PAD_IN = 0.75 / 25.4
+# text's inset from a cell's side, x its text type's size: 2.70, 2.13 and 1.69 pt of 9, 7.09 and 5.67 pt types
+# in Revit's prints of three models (1,640 left aligned cells)
+INSET = 0.3
+
+
+def inset(size, style=None):
+    """A cell's inset in points, for its CellStyle, else for text printed at `size`."""
+    return INSET * (style.size_px * 0.75 if style is not None else size * 24 / 25 * 0.75)
+
+
+def baseline(font, size, high, style=None):
+    """A cell's baseline below its row's top: half an inset and its font's ascent down a row of its own
+    height (row_pt), and that row centred in one `high` points high. To 0.01 pt of Revit's prints: 9 pt Arial
+    at 12.60 and Trebuchet MS at 13.73, 13.5 pt at 20.59, 7.09 pt Arial Narrow at 10.63 and 8.5 pt at 12.53
+    (9,800 cells), and at 18.97 and 21.77 in title rows 30 high."""
+    from ..model import gdi
+    laid = gdi.line_height((font[0], False, False), size)
+    if laid is None:
+        return high / 2 + 0.35 * size
+    return (high - row_pt(size, font, style)) / 2 + inset(size, style) / 2 + laid[0]
+
+
+def more_lines(styles):
+    """(what each line after its first adds to a row's height, those lines' pitch) in points, of cells of these
+    [((size, font), CellStyle)]. A row is its insets and its lines, so a line adds the rest of a one-line row: a
+    heading of two lines of 13.23 px Arial Narrow is 35.54 high, its lines 16.5 apart as its font lays them."""
+    from ..model import gdi
+    (size, font), style = max(styles, key=lambda c: c[0][0])
+    own = gdi.line_height((font[0], False, False), size)
+    return row_pt(size, font, style) - inset(size, style), sum(own) if own else size * LINE_PER_PT
+
+
+def spread(style):
+    """The size Revit centres and right-aligns a cell's text at over the one it prints at, which is rounded
+    up to the half point: Trebuchet MS of 18 px, printed at 19 pt, is centred as 18.75 (48 headings)."""
+    return style.size_px * 25 / 24 / style.size_pt if style is not None else 1.0
+
+
 # a wrapped heading's lines are this many times its text's size apart (Arial Narrow 14 pt, 16.5
 # pt): closer than rows; its row is one line's row and the rest at this pitch
 LINE_PER_PT = 16.5 / 14
@@ -91,18 +127,23 @@ def wrap(text, font, size, width):
 def draw_table(page, so):
     sc = so.schedule
     _s, _f, title_h = TABLE_STYLE["title"]
+    if sc.title_height:  # its stored height (feet), the least it is
+        title_h = sc.title_height * 12
     _s, _f, row_h = TABLE_STYLE["row"]
     title_font = cell_font(sc.title_style, TABLE_STYLE["title"][:2])
     ncol = len(sc.columns)
     head = [(cell_font(c, TABLE_STYLE["row"][:2]), ALIGN.get(c.halign, "centre")) for c in sc.header_styles] or [(TABLE_STYLE["row"][:2], "centre")] * ncol
     bodyst = [(cell_font(c, TABLE_STYLE["row"][:2]), ALIGN.get(c.halign, "left")) for c in sc.body_styles] or [(TABLE_STYLE["row"][:2], "left")] * ncol
+    hstyle = sc.header_styles or [None] * ncol  # each column's CellStyle, the last for any past it
+    bstyle = sc.body_styles or [None] * ncol
+    hstyle, bstyle = ([*x, *[x[-1]] * (ncol - len(x))] if x else [] for x in (hstyle, bstyle))
     # with decoded text types a row is its text's size times the font's ratio (row_per_pt), a
     # heading's row as many of its lines as the longest wraps to; else the measured heights
-    line_in = lambda sf: sf[0] * row_per_pt(sf[1]) / 72
+    line_in = lambda sf, style=None: row_pt(*sf, style) / 72
     if sc.body_styles:
-        row_h = max(line_in(sf) for sf, _a in bodyst)
+        row_h = max(line_in(sf, c) for (sf, _a), c in zip(bodyst, bstyle))
     if sc.title_style:
-        title_h = max(title_h, line_in(title_font))
+        title_h = max(title_h, line_in(title_font, sc.title_style))
     H = page.rect.height
     x0, y = so.origin[0] * PT, H - so.origin[1] * PT
     xs = [x0]
@@ -110,12 +151,12 @@ def draw_table(page, so):
         xs.append(xs[-1] + w * PT)
     shape = page.new_shape()
 
-    def text(cx, cw, top, h, t, sf, align):
+    def text(cx, cw, top, h, t, sf, align, style=None):
         if t:
             size, font = sf
-            w = text_len(t, font, size)
-            tx = {"centre": cx + (cw - w) / 2, "left": cx + PAD_IN * 72, "right": cx + cw - PAD_IN * 72 - w}[align]
-            put_text(page, (tx, top + h / 2 + 0.35 * size), t, fontname=font, fontsize=size)
+            w, pad = text_len(t, font, size) * spread(style), inset(size, style)
+            tx = {"centre": cx + (cw - w) / 2, "left": cx + pad, "right": cx + cw - pad - w}[align]
+            put_text(page, (tx, top + baseline(font, size, h, style)), t, fontname=font, fontsize=size)
 
     def cells(top, h):
         for a, b in zip(xs, xs[1:]):
@@ -123,37 +164,37 @@ def draw_table(page, so):
 
     if so.schedule.name and sc.show_title:
         shape.draw_rect(pdf.Rect(xs[0], y, xs[-1], y + title_h * 72))
-        text(xs[0], xs[-1] - xs[0], y, title_h * 72, so.schedule.name, title_font, ALIGN.get(sc.title_style.halign if sc.title_style else 1, "centre"))
+        text(xs[0], xs[-1] - xs[0], y, title_h * 72, so.schedule.name, title_font, ALIGN.get(sc.title_style.halign if sc.title_style else 1, "centre"), sc.title_style)
         y += title_h * 72
     h = row_h * 72
-    heads = [wrap(name, sf[1], sf[0], b - a - 2 * PAD_IN * 72) if sc.header_styles else [name]
-             for (name, _w), a, b, (sf, _al) in zip(so.schedule.columns, xs, xs[1:], head)]
+    heads = [wrap(name, sf[1], sf[0], b - a - 2 * inset(sf[0], c)) if sc.header_styles else [name]
+             for (name, _w), a, b, (sf, _al), c in zip(so.schedule.columns, xs, xs[1:], head, hstyle)]
     # headings sit at the row's foot, a one-line heading level with a two-line one's last line
-    each = max(line_in(sf) for sf, _a in head) * 72 if sc.header_styles else h
-    pitch = max(sf[0] for sf, _a in head) * LINE_PER_PT if sc.header_styles else h
-    head_h = max(h, each + pitch * (max(len(t) for t in heads) - 1)) if heads else h
+    each = max(line_in(sf, c) for (sf, _a), c in zip(head, hstyle)) * 72 if sc.header_styles else h
+    grow, pitch = more_lines([(sf, c) for (sf, _a), c in zip(head, hstyle)]) if sc.header_styles else (h, h)
+    head_h = max(h, each + grow * (max(len(t) for t in heads) - 1)) if heads else h
     cells(y, head_h)
-    for t, a, b, (sf, al) in zip(heads, xs, xs[1:], head):
+    for t, a, b, (sf, al), c in zip(heads, xs, xs[1:], head, hstyle):
         for k, ln in enumerate(t):
-            text(a, b - a, y + head_h - each - pitch * (len(t) - 1 - k), each, ln, sf, al)
+            text(a, b - a, y + head_h - each - pitch * (len(t) - 1 - k), each, ln, sf, al, c)
     y += head_h
+    grow, pitch = more_lines([(sf, c) for (sf, _a), c in zip(bodyst, bstyle)])
     for kind, row in so.table:
         style = [bodyst[i] if i < len(bodyst) else bodyst[-1] for i in range(len(row))]
         if kind != "row":
             # footers and totals start in the first column and run on, as Revit prints them
-            for t, a, b, (sf, _al) in zip(row, xs, xs[1:], style):
-                text(a, b - a, y, h, t, sf, "left")
+            for t, a, b, (sf, _al), c in zip(row, xs, xs[1:], style, bstyle):
+                text(a, b - a, y, h, t, sf, "left", c)
             y += h
             continue
         # a cell's text too long for its column wraps, and its row grows to hold it
-        texts = [wrap(t, sf[1], sf[0], b - a - 2 * PAD_IN * 72) if t and sc.body_styles and text_len(t, sf[1], sf[0]) > b - a - 2 * PAD_IN * 72 else [t]
-                 for t, a, b, (sf, _al) in zip(row, xs, xs[1:], style)]
-        pitch = max(sf[0] for sf, _a in style) * LINE_PER_PT
-        rh = h + pitch * (max((len(t) for t in texts), default=1) - 1)
+        texts = [wrap(t, sf[1], sf[0], b - a - 2 * inset(sf[0], c)) if t and sc.body_styles and text_len(t, sf[1], sf[0]) > b - a - 2 * inset(sf[0], c) else [t]
+                 for t, a, b, (sf, _al), c in zip(row, xs, xs[1:], style, bstyle)]
+        rh = h + grow * (max((len(t) for t in texts), default=1) - 1)
         cells(y, rh)
-        for t, a, b, (sf, al) in zip(texts, xs, xs[1:], style):
+        for t, a, b, (sf, al), c in zip(texts, xs, xs[1:], style, bstyle):
             for k, ln in enumerate(t):
-                text(a, b - a, y + pitch * k, h, ln, sf, al)
+                text(a, b - a, y + pitch * k, h, ln, sf, al, c)
         y += rh
     # the cells' border line style (-2000042) gives the grid's pen; M002's measured 0.24 pt else
     shape.finish(color=(0, 0, 0), width=_style_width(sc.grid_style or BORDER_STYLE) or 0.24)
@@ -180,6 +221,7 @@ def draw_rising(page, so):
     column wraps and its row grows to hold it. A line may run from its inset to the column's far
     side: in an MEP model's prints "JK /IH" is whole 1.6 points over the inset there (2.1 wide),
     and "EC /CK" breaks, 4.2 over."""
+    from ..model import gdi
     from .annotate import _placer
     sc = so.schedule
     x0, y = so.origin[0] * PT, page.rect.height - so.origin[1] * PT
@@ -187,11 +229,10 @@ def draw_rising(page, so):
     for _n, w in sc.columns:
         xs.append(xs[-1] + w * PT)
     shape = page.new_shape()
-    pad = PAD_IN * 72
-
     def put(text, style, a, b, baseline):
         size, font = cell_font(style, None)
-        w = true_len(text, font, size) * style.width_factor
+        pad = inset(size, style)
+        w = true_len(text, font, size) * style.width_factor * spread(style)
         x = {"centre": (a + b - w) / 2, "left": a + pad, "right": b - pad - w}[ALIGN.get(style.halign, "left")]
         _placer(page, pdf.Point(x, baseline), 0.0, style.width_factor, size, (0, 0, 0))(x, baseline, text, font)
 
@@ -200,15 +241,16 @@ def draw_rising(page, so):
         lines, high = [], 0.0
         for text, style, a, b in zip(cells, styles, xs, xs[1:]):
             size, font = cell_font(style, None)
-            pitch = NOTE_PITCH.get(font[0].lower(), LINE_PITCH) * size
-            got = wrap(text, font, size, (b - a - pad) / style.width_factor)  # to the column's far side
-            lines.append((got, pitch, size))
+            pitch, ascent = line_metrics(font[0], size)
+            got = wrap(text, font, size, (b - a - inset(size, style)) / style.width_factor)  # to the column's far side
+            first = inset(size, style) / 2 + ascent if gdi.line_height((font[0], False, False), size) else CELL_BASE * size
+            lines.append((got, pitch, first))
             high = max(high, len(got) * pitch + CELL_EXTRA)
         top = foot - high
-        for (got, pitch, size), style, a, b in zip(lines, styles, xs, xs[1:]):
+        for (got, pitch, first), style, a, b in zip(lines, styles, xs, xs[1:]):
             for k, text in enumerate(got):
                 if text:
-                    put(text, style, a, b, top + CELL_BASE * size + k * pitch)
+                    put(text, style, a, b, top + first + k * pitch)
         for a, b in zip(xs, xs[1:]):
             shape.draw_rect(pdf.Rect(a, top, b, foot))
         return top
@@ -246,22 +288,22 @@ def draw_schedule(page, so):
     y = top
     shape = page.new_shape()
 
-    def text_in(cell_x, cell_w, row_top, row_h, text, size, font, align):
-        w = text_len(text, font, size)
-        tx = {"centre": cell_x + (cell_w - w) / 2, "left": cell_x + 0.037 * 72, "right": cell_x + cell_w - 0.037 * 72 - w}[align]
-        put_text(page, (tx, row_top + row_h / 2 + 0.35 * size), text, fontname=font, fontsize=size)
+    def text_in(cell_x, cell_w, row_top, row_h, text, size, font, align, style=None):
+        w, pad = text_len(text, font, size) * spread(style), inset(size, style)
+        tx = {"centre": cell_x + (cell_w - w) / 2, "left": cell_x + pad, "right": cell_x + cell_w - pad - w}[align]
+        put_text(page, (tx, row_top + baseline(font, size, row_h, style)), text, fontname=font, fontsize=size)
 
     sc = so.schedule
     ncol = len(widths)
     # fonts, sizes, bold and alignment from the file (Schedule.*_style); heights as measured
-    head = [(*cell_font(c, st["head"][:2]), ALIGN.get(c.halign, "centre")) for c in sc.header_styles] or [(*st["head"][:2], "centre")] * ncol
-    body = [(*cell_font(c, st["body"][:2]), ALIGN.get(c.halign, "left")) for c in sc.body_styles] or [(*st["body"][:2], "left")] * ncol
+    head = [(*cell_font(c, st["head"][:2]), ALIGN.get(c.halign, "centre"), c) for c in sc.header_styles] or [(*st["head"][:2], "centre", None)] * ncol
+    body = [(*cell_font(c, st["body"][:2]), ALIGN.get(c.halign, "left"), c) for c in sc.body_styles] or [(*st["body"][:2], "left", None)] * ncol
     if st["title"] and sc.show_title and so.schedule.name and not so.schedule.name.startswith("<"):
         size, font = cell_font(sc.title_style, st["title"][:2])
         h = st["title"][2]
         if sc.title_height:  # at least its stored height (feet), else the measured one
             h = max(sc.title_height * 12, ROW_PER_PT * size / 72)
-        text_in(x0, x1 - x0, y, h * 72, so.schedule.name, size, font, ALIGN.get(sc.title_style.halign, "centre") if sc.title_style else "centre")
+        text_in(x0, x1 - x0, y, h * 72, so.schedule.name, size, font, ALIGN.get(sc.title_style.halign, "centre") if sc.title_style else "centre", sc.title_style)
         y += h * 72
     # a row is as high as its text's size makes it (row_pt); the measured heights where no style is
     # decoded
@@ -283,15 +325,15 @@ def draw_schedule(page, so):
     down = sc.top_down
     head_top = y
     if hh:
-        for (name, _), cx, cw, (size, font, al) in zip(so.schedule.columns, xs, widths, head):
-            text_in(cx, cw, head_top, hh, name, size, font, al)
+        for (name, _), cx, cw, (size, font, al, c) in zip(so.schedule.columns, xs, widths, head):
+            text_in(cx, cw, head_top, hh, name, size, font, al, c)
     first = y + hh if down else y
     step = bh if down else -bh
     for k, row in enumerate(rows):
         row_top = first + k * step if down else first + (k + 1) * step
-        for text, cx, cw, (size, font, al) in zip(row, xs, widths, body):
+        for text, cx, cw, (size, font, al, c) in zip(row, xs, widths, body):
             if text:
-                text_in(cx, cw, row_top, bh, text, size, font, al)
+                text_in(cx, cw, row_top, bh, text, size, font, al, c)
     edges = [first + k * step for k in range(len(rows) + 1)]
     if hh:
         edges.append(head_top + hh if not down else head_top)

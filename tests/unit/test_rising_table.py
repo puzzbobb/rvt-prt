@@ -28,7 +28,7 @@ def test_its_title_header_gap_and_rows_stand_where_revit_prints_them(monkeypatch
     assert edges == pytest.approx([0, 30.0, 50.49, 61.58, 82.07], abs=0.03)
     assert text["Revision Schedule"][1] == pytest.approx(11.63, abs=0.1)
     assert text["Rev"][1] == pytest.approx(41.57, abs=0.1) and text["Chk"][1] == pytest.approx(31.82, abs=0.1)
-    assert text["P01"] == (pytest.approx(102.13, abs=0.1), pytest.approx(73.16, abs=0.1))
+    assert text["P01"] == (pytest.approx(101.69, abs=0.1), pytest.approx(73.16, abs=0.1))
     assert text["/CK"][1] == pytest.approx(63.41, abs=0.1)  # too long for its column: the row grows
 
 

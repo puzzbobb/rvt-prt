@@ -240,6 +240,10 @@ All notable changes are listed here. The format follows
 - A grid is cut 72.56 pt past its view's crop, as in Revit's prints of two models, and no longer at its type's end
   segment length, which only a scope box's grid runs past its extents. An MEP model's bubbles were 1.7 pt too near;
   of its text, lines within half a point of Revit's go from 95.0% to 98.4%.
+- Schedules' text stands where Revit's does: inset 0.3 of its type's size (it was 0.75 mm at any size), down its row
+  by half that and its font's ascent, and centred by its size before rounding. A title row is its stored height, and
+  rows go by their type's own size. Of Snowdon Towers HVAC's text, lines within half a point of Revit's go from 75.6%
+  to 97.7%; of a 39-sheet MEP model's, lines within a quarter point from 92.9% to 98.8%.
 
 ### Changed
 
