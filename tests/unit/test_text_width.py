@@ -104,3 +104,24 @@ def test_how_far_a_title_blocks_line_may_run_over_its_box(family, over, lines):
     font = text.tb_font(False, False, family)
     text.draw_text_block(page, (0.1, 0.3), (text.true_len("Sheet Number", font, 10.0) - over) / 864, 0x240, [("Sheet Number", False, False)], 10.0, family)
     assert len({round(w[1]) for w in page.get_text("words")}) == lines
+
+
+def test_a_title_blocks_text_is_whole_in_a_box_one_line_high():
+    from rvt_prt.render import text
+    font = text.tb_font(False, False, "Arial Narrow")
+    wide = (text.true_len("Sheet Number", font, 10.0) - 0.54) / 864
+
+    def lines(box_height, label=False):
+        page = pdf.new_document().new_page(width=400, height=400)
+        text.draw_text_block(page, (0.1, 0.3), wide, 0x240, [("Sheet Number", False, False)], 10.0, "Arial Narrow",
+                             nominal=7.09, box_height=box_height, label=label)
+        return len({round(w[1]) for w in page.get_text("words")})
+    assert (lines(11.81), lines(23.62), lines(11.81, label=True)) == (1, 2, 2)
+
+
+def test_a_box_a_line_higher_than_its_many_lines_has_one_broken():
+    from rvt_prt.render import text
+    page = pdf.new_document().new_page(width=600, height=600)
+    words = [(f"line{k}", False, False) for k in range(11)] + [("one that breaks", False, False)]
+    text.draw_text_block(page, (0.1, 0.6), 50 / 864, 0x240, words, 10.0, "Arial Narrow", nominal=7.09, box_height=13 * 11.81)
+    assert len({round(w[1]) for w in page.get_text("words")}) == 13

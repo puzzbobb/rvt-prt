@@ -132,7 +132,7 @@ NOTE_PITCH = {"arial": 1.137, "arial narrow": 1.181, "trebuchet ms": 1.265, "ver
 
 
 # points a title block's line may run over its box: in two MEP models' Revit prints Arial Narrow's 0.38 over
-# are whole and those 0.52 over wrap ("Sheet Number"), Verdana's 0.57 over is whole ("Scale (@ A0):")
+# are whole, Verdana's 0.57 over is whole ("Scale (@ A0):")
 TB_SLACK = {"verdana": 0.6}
 TB_PITCH = 1.267  # Snowdon title block: 12.5 pt Trebuchet lines 0.22 in apart
 # ... x the text type's own size (Font.m_size), where known: the printed size is rounded to the
@@ -219,6 +219,10 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
     slack = TB_SLACK.get(family.lower(), 0.5)
+    # a text's box no higher than its lines unbroken: Revit broke none of them (a 39-sheet MEP
+    # model's "Sheet Number", 0.54 over its box's width and one line high, is whole on all 38 sheets)
+    # (the font's measured pitch, not the rule's: over its cover's 13 lines the two are a line apart)
+    whole = bool(box_height) and not label and box_height < (len(lines) + 0.5) * NOTE_PITCH.get(family.lower(), LINE_PITCH) * size
     wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text, underlined)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
@@ -235,11 +239,11 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
         elif "\t" in text:
             text = text.replace("\t", " ")
             runs = [(t.replace("\t", " "), b, i) for t, b, i in runs] if runs else None
-        if runs and text and width > 0:  # words of mixed style, wrapped across their runs
+        if runs and text and width > 0 and not whole:  # words of mixed style, wrapped across their runs
             for k, part in enumerate(wrap_runs([(t, tb_font(b, i, family)) for t, b, i in runs if t], width + slack, size, wf, lead)):
                 wrapped.append(("".join(t for t, _f in part), bold, italic, part, pre if k == 0 else [], lead if k == 0 else 0.0, under))
             continue
-        parts = wrap(text, width + slack, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 else [text]
+        parts = wrap(text, width + slack, size, tb_font(bold, italic, family), wf, lead) if text and width > 0 and not whole else [text]
         for k, part in enumerate(parts):
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
                             pre if k == 0 else [], lead if k == 0 else 0.0, under))
