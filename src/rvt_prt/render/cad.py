@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from .. import pdf
-from ..model import fonts, pens, strokefont
+from ..model import fonts, gdi, pens, strokefont
 from . import layers, state
 from .linework import LINK_PROJ_PT, _draw_lines, _Segs, halftone
 from .primitives import PT, owner
@@ -130,6 +130,11 @@ def _fills(page, v, fills):
     return n
 
 
+# a text's stored width is not its letters' advances but within 2% of them (4,699 Arial texts of an MEP model);
+# the drawing's own width factors lie far from 1 (0.83), and a text without one Revit prints unsqueezed
+NO_SQUEEZE = 0.03
+
+
 def _text(page, v, t, at, base, colour):
     """A text's lines, each as wide as Revit's where the font is not at hand (m_width), hung from
     its point by its alignment. The crop cuts it as it cuts lines, and a letter wholly outside is
@@ -144,13 +149,16 @@ def _text(page, v, t, at, base, colour):
         return 0
     inside = x0 + reach <= at[0] <= x1 - reach and y0 + reach <= at[1] <= y1 - reach
     font = fonts.font_object(t.font)
-    size = t.height * k / (font.ascender - font.descender)
+    em = gdi.em_of_height(t.font, t.descent / t.height)
+    size = round(t.height * k * em * 2) / 2 if em else t.height * k / (font.ascender - font.descender)
     # the baseline, down a line: Simplex's stored descent (4 / 22) is not where Revit sets it
     down = t.height * font.ascender / (font.ascender - font.descender) if t.font[0].lower() in strokefont.NAMES else t.height - t.descent
     widest = max(text_len(s, t.font, size) for s in t.lines)
     squeeze = t.width * k / widest if widest > 0 and t.width > 0 else 1.0
-    pitch = (t.total * k - t.height * k) / (len(t.lines) - 1) if len(t.lines) > 1 else 0.0
-    tall = t.height * k + pitch * (len(t.lines) - 1)
+    if em and abs(squeeze - 1) < NO_SQUEEZE:
+        squeeze = 1.0
+    pitch = t.total * k / len(t.lines)  # a line and the font's external leading under it (Arial's 3 pixels of 103)
+    tall = t.total * k
     top = {0: 0.0, 8: -tall}.get(t.align & 24, -tall / 2)  # down the text from its point
     x, y = (v.offset[0] + v.scale * at[0]) * PT, page.rect.height - (v.offset[1] + v.scale * at[1]) * PT
     c, s = base[0], -base[1]  # on the page, y down

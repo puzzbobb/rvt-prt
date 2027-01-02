@@ -75,3 +75,13 @@ def test_arials_lines_are_as_high_as_autodesks_sample_models_store_them(size, hu
     # TextNote m_height of one-line notes in the 2019 to 2023 samples and Snowdon Towers
     gdi.line_height.cache_clear()
     assert sum(gdi.line_height(("Arial", False, False), size)) * 2540 / 72 == pytest.approx(hundredths_mm, abs=1)
+
+
+@pytest.mark.skipif(fonts._find("Arial", False, False)[1] != "Arial", reason="needs Arial")
+def test_an_imported_texts_size_comes_of_its_lines_descent():
+    gdi.em_of_height.cache_clear()
+    arial = ("Arial", False, False)
+    assert gdi.em_of_height(arial, 19 / 100) == pytest.approx(0.89)  # 81 and 19 pixels of Arial at 89
+    assert gdi.em_of_height(arial, 19 / 101) == pytest.approx(91 / 101)
+    assert gdi.em_of_height(arial, 0.25) is None  # no size of Arial's
+    assert gdi.em_of_height(("No Such Font", False, False), 0.19) is None

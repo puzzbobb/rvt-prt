@@ -87,6 +87,24 @@ def line_height(font, size_pt):
     return up * 72 / DPI, down * 72 / DPI
 
 
+@functools.cache
+def em_of_height(font, descent):
+    """A font's size over its line's height (ascent and descent), of a line whose descent is `descent`
+    of that height: the whole-pixel size whose rounded ascent and descent are in that ratio. None
+    where none is, or the font's own file is not here. Imported drawings' texts keep such lines:
+    Arial's 19 of 101 pixels is the font at 91. Its 19 of 100 is the font at 89 or 90: the smaller is
+    taken, at which an MEP model's commonest texts have capitals of 1.5 and 5 mm to the hundredth."""
+    tables, own = _file_tables(font)
+    if tables is None or not own:
+        return None
+    em, up, down, _heights, _widths = tables
+    for px in range(8, 400):
+        high, low = round(up * px / em), round(down * px / em)
+        if abs(low / (high + low) - descent) < 1e-5:
+            return px / (high + low)
+    return None
+
+
 LAID_SLACK = 0.03  # points a line may run over its box: the box is kept in whole hundredths of a millimetre
 
 
@@ -113,7 +131,7 @@ def _advance(font, px, ch):
 
 def forget():
     """Drop what was read of fonts, as fonts.warn_substituted does between prints."""
-    for fn in (line_height, exact, _advance):
+    for fn in (line_height, em_of_height, exact, _advance):
         getattr(fn, "cache_clear", lambda: None)()
 
 

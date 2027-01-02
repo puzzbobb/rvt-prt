@@ -8,6 +8,7 @@ import pytest
 from rvt_prt import pdf
 from rvt_prt.elements import savedgraphics
 from rvt_prt.geometry import imports
+from rvt_prt.model import fonts, gdi
 from rvt_prt.render import cad, state
 from rvt_prt.render.primitives import PT
 
@@ -122,3 +123,20 @@ def test_a_fill_is_clipped_to_the_crop_and_keeps_its_hole():
     grey = pdf.rasterise(page, 36, gray=True)
     centre = np.asarray(grey)[grey.shape[0] // 2 - 34, 216]
     assert centre > 250  # the hole
+
+
+@pytest.mark.skipif(fonts._find("Arial", False, False)[1] != "Arial", reason="needs Arial")
+@pytest.mark.parametrize("width, wide", [(0.985, 1.0), (0.83, 0.83)])
+def test_a_text_hangs_by_its_lines_and_their_leading(width, wide):
+    # as an MEP model's survey levels: lines of 100 pixels, 19 of them descent, and 3 of leading, of 89 pixel Arial
+    gdi.em_of_height.cache_clear()
+    font, high = ("Arial", False, False), 100 / 89 * 20 / 864
+    natural = fonts.text_length("Level", font, 20.0) / 864
+    t = imports.Text(("Level", "Level"), (0.0, 0.0), (1.0, 0.0), 8, high, 0.19 * high, natural * width, 2.06 * high, font, STYLE)
+    doc = pdf.new_document()
+    page = doc.new_page(width=900, height=900)
+    cad._text(page, _view(scale=1.0), t, np.array([0.5, 0.5]), np.array([1.0, 0.0]), (0, 0, 0))
+    spans = [s for b in pdf.open_document(pdf.finished_bytes(doc, []))[0].get_text("dict")["blocks"] for ln in b["lines"] for s in ln["spans"]]
+    first, last = sorted(s["origin"][1] for s in spans)
+    assert last - first == pytest.approx(1.03 * high * 864, abs=0.02)
+    assert spans[0]["size"] == pytest.approx(20.0 * wide ** 0.5, abs=0.05)  # the reader's size: of a squeezed letter, its mean

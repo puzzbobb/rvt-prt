@@ -229,6 +229,9 @@ All notable changes are listed here. The format follows
   font is installed, in place of spacings measured on prints. Against Revit's PDFs, a 39-sheet MEP model's text
   lines within half a point go from 96.8% to 99.0% (its 20 pt title block texts were 1.1 pt low, now 0.2 high).
   The ink score does not change: it allows 2.9 pt.
+- Text in imported drawings is sized and placed by its font's pixel metrics, which its stored height, descent and
+  leading are: it was up to 0.6 pt low and 1% narrow. Against Revit's PDFs, 2,800 Arial lines of an MEP model are
+  now within about 0.05 pt, and of all its text the lines within half a point go from 90.2% to 94.8%.
 
 ### Changed
 
