@@ -192,6 +192,32 @@ def alignment(flags):
     return ("left", "centre", "right", None)[flags & 3]
 
 
+def fragment_lines(fragments):
+    """rtf_lines' lines of a text stored before Revit 2017, which has no RTF but its runs
+    (m_arrTextFragments: m_text, its style in m_dwEffects, RichEdit's CFE_BOLD 1, CFE_ITALIC 2 and
+    CFE_UNDERLINE 4; a line ends in a carriage return). Checked on Autodesk's 2015 and 2016 samples: the
+    337 texts their 2017 copies hold as RTF read the same."""
+    out, runs = [], []
+
+    def end():
+        text = "".join(t for t, *_s in runs)
+        words = [s for t, *s in runs if t.strip()]
+        bold, italic, _under = words[0] if words else (False, False, False)
+        mixed = len({(b, i) for b, i, _u in words}) > 1
+        out.append((text, bold, italic, 0, 0, [(t, b, i) for t, b, i, _u in runs if t] if mixed else None,
+                    bool(words) and all(u for _b, _i, u in words)))
+        runs.clear()
+    for f in fragments:
+        effects = f.get("m_dwEffects") or 0
+        style = bool(effects & 1), bool(effects & 2), bool(effects & 4)
+        for k, part in enumerate(re.split("\r\n|[\r\n\v]", f.get("m_text") or "")):
+            if k:
+                end()
+            runs.append((part, *style))
+    end()
+    return out
+
+
 def rtf_lines(rtf):
     """[(text, bold, italic, indent twips, first-line indent twips, runs, underlined)] per RTF paragraph (`\\par`), with the size
     (half-points) of the first `\\fs`. Only \\b, \\i, \\caps (and their 0 forms), \\li and \\pard
@@ -462,11 +488,15 @@ def read_symbol(sid, g, styles=None, types=None):
                 rtf = bytes(g.objects[j].fields.get("m_arrRtfStream", [])).decode("cp1252", "replace")
                 item.lines, item.size_pt = rtf_lines(rtf)
                 item.family = rtf_family(rtf)
+            elif f.get("m_arrTextFragments"):
+                item.lines = fragment_lines(f["m_arrTextFragments"])
             kind = (types or {}).get(objgraph.ref(f.get("m_attrId")))
             if kind is not None:
                 item.nominal_pt = kind[1] * 864
                 item.width_factor = kind[4]
                 item.tab = kind[5]
+                if j is None:  # before Revit 2017: no RTF to name its font and size
+                    item.family, item.size_pt = kind[0] or item.family, printed_size(kind[1], family=kind[0])
             texts.append(item)
         elif o.name == "TagNoteData":
             item = _text_item(o)
@@ -545,6 +575,7 @@ def _sheet_views(path):
 def _title_blocks(rf, path):
     """{symbol id: TitleBlock} of the symbols placed as title blocks."""
     from ..model import pens
+    from ..core import objgraph
     graphs = _symbol_graphs(path)
     styles = pens.style_pens(str(path))
     out = {}
@@ -552,8 +583,23 @@ def _title_blocks(rf, path):
         if sid in graphs and sid not in out:
             tb = read_symbol(sid, graphs[sid], styles, text_types(path))
             tb.images = images(rf, path, sid)
+            _fill_texts(path, tb, objgraph.ref(graphs[sid].objects[0].fields.get("m_familyId")))
             out[sid] = tb
     return out
+
+
+def _fill_texts(path, tb, family_id):
+    """Gives a title block's texts their lines where its symbol holds none: Revit 2017's keep only
+    their places (every other release's hold the words too), and its family's document the notes there
+    (all 46 of three 2017 samples, one at each place)."""
+    if all(t.lines for t in tb.texts) or family_id is None:
+        return
+    from . import families
+    notes = [n for n in families.family_texts(path, family_id) if n.param is None]
+    for t in tb.texts:
+        at = [n for n in notes if max(abs(a - b) for a, b in zip(n.origin[:2], t.origin[:2])) < families.SAME_LABEL_FT]
+        if not t.lines and len(at) == 1:
+            t.lines = at[0].lines
 
 
 title_blocks = _disk("title_blocks", _title_blocks)

@@ -161,10 +161,12 @@ def _text_notes(rf, path):
     for eid, g in objgraph.elements(path, ("TextNote",)):
         f = g.objects[0].fields
         j = g.target(0, f.get("m_oSavedRtfData"))
-        if j is None or not f.get("m_orig"):
+        runs = f.get("m_arrTextFragments")
+        if (j is None and not runs) or not f.get("m_orig"):
             continue
-        rtf = bytes(g.objects[j].fields.get("m_arrRtfStream", [])).decode("cp1252", "replace")
-        text, size = rtf_to_text(rtf)
+        rtf = bytes(g.objects[j].fields.get("m_arrRtfStream", [])).decode("cp1252", "replace") if j is not None else ""
+        kept = _tb.fragment_lines(runs) if j is None else None  # before Revit 2017
+        text, size = rtf_to_text(rtf) if kept is None else ("\n".join(line[0].strip() for line in kept), 9.0)
         align = _tb.alignment(f.get("m_flags", 0))
         # Revit sizes a note by its type (the RTF's \fs can be stale: M101's "Electrical
         # Transformer Pad" says 25 pt, its type 10352 is 3/32" and prints 9.5 pt); the type's size
@@ -174,8 +176,8 @@ def _text_notes(rf, path):
             size = points(typed[1], typed[0])
         note = TextNote(eid, objgraph.ref(f.get("m_ownerDBViewId")), tuple(f["m_orig"]), text.rstrip("\x00").strip(), size,
                         f.get("m_lineWidth"), align, f.get("m_flags", 0x2240) & 0xFFFF)
-        note.family = _tb.rtf_family(rtf)
-        note.lines, _ = _tb.rtf_lines(rtf)
+        note.family = _tb.rtf_family(rtf) if kept is None or not typed else typed[0] or "Arial"
+        note.lines = _tb.rtf_lines(rtf)[0] if kept is None else kept
         stop = re.search(r"\\deftab(\d+)", rtf)
         if stop and int(stop[1]):
             note.tab = int(stop[1])

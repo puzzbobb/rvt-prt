@@ -545,10 +545,14 @@ def _family_texts(path, family_id, standalone):
             continue
         f = g.objects[0].fields
         rtf = next((bytes(o.fields["m_arrRtfStream"]) for o in g.objects if o.name == "RtfData"), b"")
-        if b"{\\rtf" not in rtf:
+        if b"{\\rtf" in rtf:
+            rtf = rtf[rtf.index(b"{\\rtf"):].decode("cp1252", "replace")
+            (lines, size), family = titleblock.rtf_lines(rtf), titleblock.rtf_family(rtf)
+        elif f.get("m_arrTextFragments"):  # before Revit 2017
+            lines = titleblock.fragment_lines(f["m_arrTextFragments"])
+            family, size = _type_font(recs, objgraph.ref(f.get("m_attrId")))
+        else:
             continue
-        rtf = rtf[rtf.index(b"{\\rtf"):].decode("cp1252", "replace")
-        lines, size = titleblock.rtf_lines(rtf)
         boxed = bool(recs.fields(objgraph.ref(f.get("m_attrId"))).get("m_textBoxVisibility"))
         align = titleblock.alignment(f["m_flags"])
         parts = [titleblock.LabelPart(d["m_paramId"]["m_id"]["m_id64"], d.get("m_prefix") or "", d.get("m_suffix") or "",
@@ -556,10 +560,20 @@ def _family_texts(path, family_id, standalone):
                  for d in f.get("m_paramDataFormattingArr", []) if isinstance(d, dict) and "m_paramId" in d]
         param = parts[0].param if parts else None
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
-                              titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
+                              family, f["m_flags"] & 0xFFFF, align, boxed, param, i,
                               _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId"))),
                               _wrap_width(f), parts if len(parts) > 1 else []))
     return out
+
+
+def _type_font(recs, type_id):
+    """(font name, printed size in points) of a family document's text or label type, by its FontElem."""
+    from . import titleblock
+    attr = recs.fields(type_id).get("m_lineAndTextAttr") or {} if type_id is not None else {}
+    g = recs.graph(objgraph.ref(attr.get("m_fontId"))) if attr.get("m_fontId") else None
+    font = next((o.fields for o in g.objects if o.name == "Font"), {}) if g is not None else {}
+    name = font.get("m_name") or "Arial"
+    return name, titleblock.printed_size(font["m_size"], family=name) if font.get("m_size") else 9.5
 
 
 def _wrap_width(f):

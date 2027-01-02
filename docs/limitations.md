@@ -12,7 +12,7 @@ The list comes from the development record and is in user terms. It is not exhau
 | Files | Support |
 |---|---|
 | Revit 2019 to 2027 projects (`.rvt`) | Supported. Every such file of the test corpus prints |
-| Revit 2014 to 2018 | Read by the same code, but **no file of these releases is in the test corpus**, so they are unverified |
+| Revit 2014 to 2018 | Read by the same code. Text is checked on Autodesk's 2015 to 2018 samples, whose notes, labels and title blocks read as in their later copies; the rest of their drawings is unverified |
 | Revit 2012 and 2013 | Two corpus files print. System elements (walls, floors) have no geometry there, so only family instances and annotations are drawn |
 | Revit 2011 and older | Not supported. The command stops with a message naming the release |
 | Families (`.rfa`), templates (`.rte`) | Not printed. They have no sheets |

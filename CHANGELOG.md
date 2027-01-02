@@ -222,6 +222,9 @@ All notable changes are listed here. The format follows
   file's own line heights and widths, not by constants measured on a few prints: of 266 notes in Autodesk's and
   other models, 229 now have the height Revit stores, where 1 had. A 39-sheet MEP model's recall goes from
   99.956% to 99.966%.
+- Revit 2015 and 2016 files print their notes, labels and title block texts, which they store without RTF, and
+  2017 files their title blocks' fixed texts: none of these were read. A sample project's sheets now print the
+  same words from its 2016, 2017 and 2018 copies.
 
 ### Changed
 

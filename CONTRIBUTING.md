@@ -129,6 +129,7 @@ Accuracy is measured against Revit's own exports of the same file, never by eye 
 |---|---|---|
 | Test oracles | `pytest -m oracle` | After any change to a decoder or the renderer. Seconds |
 | One sheet, by element | `rvt-prt compare REVIT_EXPORT OUR_PRINT` | While working on something |
+| Stored layout | `RVT_PRT_SAMPLES=DIR pytest -m oracle tests/test_stored_layout.py` | After a change to how text is laid out, on models it was not measured on: Revit stores each note's height, so no print is needed |
 | Whole set, ink | `python -m rvt_prt.metrics.metrics out/sheets.pdf oracle/snowdon_hvac 50 2 ink` | Before sending a change that alters what is printed |
 | Family symbols | `python -m rvt_prt.metrics.blockbench MODEL REVIT_DXF_DIR` | The same |
 
