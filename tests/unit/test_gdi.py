@@ -97,3 +97,11 @@ def test_a_line_is_centred_by_its_laid_out_width(monkeypatch):
     assert text.set_len([("ab", font), ("c", bold)], 10.0, 1.0, 5.0) == pytest.approx(31 * pixel)  # one line, one more pixel
     monkeypatch.setattr(gdi, "exact", lambda f: f == font)
     assert text.set_len([("ab", font), ("c", bold)], 10.0, 1.0, 5.0) == 5.0  # not measured as Revit did: as printed
+
+
+def test_a_text_all_of_one_style_is_laid_out_in_it():
+    from rvt_prt.render.text import one_style
+    bold, plain = ("A", True, False), ("B", False, False)
+    assert one_style([bold, ("", False, False), bold]) == (True, False)  # a blank line has no say
+    assert one_style([bold, plain]) == one_style([]) == one_style(None) == (False, False)
+    assert one_style([("A b", True, False, 0, 0, [("A ", True, False), ("b", False, False)])]) == (False, False)

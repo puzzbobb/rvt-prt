@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, dash_spans, draw_leader, in_crop, owner, stroke_segments, to_sheet
-from .text import LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, set_len, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, one_style, put_text, set_len, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 TITLE_BLOCKS = -2000280
@@ -234,7 +234,7 @@ def draw_grids(page, viewports, grids):
             font = (gt.font, gt.bold, gt.italic)
             size = annotations.points(gt.size_ft, gt.font)
             w = set_len([(g.name, font)], size, gt.width_factor, text_len(g.name, font, size) * gt.width_factor)
-            high, ascent = line_metrics(gt.font, size) if gdi.line_height(font, size) else ((TB_ASCENT + TB_DESCENT) * size, TB_ASCENT * size)
+            high, ascent = line_metrics(gt.font, size, font[1:]) if gdi.line_height(font, size) else ((TB_ASCENT + TB_DESCENT) * size, TB_ASCENT * size)
             x = centre.x + gt.label_at[0] * PT - (w / 2 if gt.label_flags & 0x80 else w if gt.label_flags & 0x100 else 0.0)
             y = centre.y - gt.label_at[1] * PT + ascent - (high / 2 if gt.label_flags & 0x400 else high if gt.label_flags & 0x800 else 0.0)
             _placer(page, pdf.Point(x, y), 0.0, gt.width_factor, size, ink)(x, y, g.name, font)
@@ -370,7 +370,7 @@ def draw_notes(page, v, notes):
             for k, part in enumerate(wrap(text, room - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under, lead if k == 0 else 0.0))
         h_anchor, v_anchor = t.anchor()
-        pitch, ascent = line_metrics(t.family, size)
+        pitch, ascent = line_metrics(t.family, size, one_style(t.lines))
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
         height = (len(lines) + empty) * pitch
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
@@ -584,7 +584,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
                 swap = {"left": "right", "right": "left"}
                 h_anchor, align = swap.get(h_anchor, h_anchor), swap.get(align, align)
         size = t.size_pt
-        pitch, ascent = line_metrics(t.family, size)
+        pitch, ascent = line_metrics(t.family, size, one_style(t.lines))
         src = [ln for ln in t.lines]
         while src and not src[-1][0].strip():
             src = src[:-1]
@@ -664,7 +664,7 @@ def draw_family_texts(page, head, angle, symbol, values):
         h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
         vv = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
         ox, oy = t.origin[0] * PT, t.origin[1] * PT  # local, y up
-        pitch, ascent = line_metrics(getattr(t, "family", family), size)
+        pitch, ascent = line_metrics(getattr(t, "family", family), size, one_style(lines))
         height = len(lines) * pitch
         top = {"top": oy, "middle": oy + height / 2, "bottom": oy + height}[vv]
         base = top - ascent
@@ -711,7 +711,7 @@ def _text_box(t, lines):
     """(x0, y0, x1, y1) of a level family text's `lines` about the family's origin, points, y down (_draw_family)."""
     font = (t.family, False, False)
     w = max(text_len(line, font, t.size_pt) * fonts.widening(line, font) for line in lines) * t.width_factor
-    h = len(lines) * line_metrics(t.family, t.size_pt)[0]
+    h = len(lines) * line_metrics(t.family, t.size_pt, one_style(t.lines))[0]
     anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
     x = t.origin[0] * PT + {"left": 0, "centre": -w / 2, "right": -w}[t.align or anchor]
     y = -t.origin[1] * PT + (-h / 2 if t.flags & 0x400 else -h if t.flags & 0x800 else 0)

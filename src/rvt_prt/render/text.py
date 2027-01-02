@@ -69,11 +69,19 @@ WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 HYPHEN_BREAK = re.compile(r"(?<=\w-)(?=[^\W\d_])")
 
 
-def line_metrics(family, size):
+def one_style(lines):
+    """The (bold, italic) all of a text's lines share, else regular. Arial's bold has lines of its own height
+    (153 pixels at 25 pt, the regular's 149: as Autodesk's sample notes are stored)."""
+    styles = {(bool(line[1]), bool(line[2])) for line in lines or () if line[0].strip()}
+    mixed = len(styles) != 1 or any(len(line) > 5 and line[5] for line in lines or ())
+    return (False, False) if mixed else next(iter(styles))
+
+
+def line_metrics(family, size, style=(False, False)):
     """(line pitch, first baseline below the line's top) in points of a note's text: its font's own on
     Revit's layout grid (gdi.line_height), else, its file not here, as measured on prints."""
     from ..model import gdi
-    own = gdi.line_height((family, False, False), size)
+    own = gdi.line_height((family, *style), size)
     if own is not None:
         return sum(own), own[0]
     return NOTE_PITCH.get(family.lower(), LINE_PITCH) * size, NOTE_ASCENT.get(family.lower(), ASCENT) * size
@@ -266,14 +274,14 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
     from ..model import gdi
-    laid = gdi.line_height((family, False, False), size)  # its own font's on Revit's grid
+    laid = gdi.line_height((family, *one_style(lines)), size)  # its own font's on Revit's grid
     slack = gdi.LAID_SLACK if gdi.exact((family, False, False)) else TB_SLACK.get(family.lower(), 0.5)
     if laid is not None:
         pitch = sum(laid)
     # a text's box no higher than its lines unbroken: Revit broke none of them (a 39-sheet MEP
     # model's "Sheet Number", 0.54 over its box's width and one line high, is whole on all 38 sheets)
     # (the font's measured pitch, not the rule's: over its cover's 13 lines the two are a line apart)
-    whole = bool(box_height) and not label and box_height < (len(lines) + 0.5) * line_metrics(family, size)[0]
+    whole = bool(box_height) and not label and box_height < (len(lines) + 0.5) * line_metrics(family, size, one_style(lines))[0]
     wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text, underlined)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None

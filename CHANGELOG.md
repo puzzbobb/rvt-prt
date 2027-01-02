@@ -244,6 +244,8 @@ All notable changes are listed here. The format follows
   by half that and its font's ascent, and centred by its size before rounding. A title row is its stored height, and
   rows go by their type's own size. Of Snowdon Towers HVAC's text, lines within half a point of Revit's go from 75.6%
   to 97.7%; of a 39-sheet MEP model's, lines within a quarter point from 92.9% to 98.8%.
+- A text all in bold or italic is laid out by that font's own line height: Arial's bold is taller than its regular.
+  Snowdon Towers HVAC's 229 bold room names were 0.19 pt low.
 
 ### Changed
 
