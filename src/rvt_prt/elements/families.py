@@ -51,6 +51,7 @@ class FamilyText:
     width_factor: float = 1.0  # its type's Width Factor (titleblock.TEXT_WIDTH_SCALE): its text squeezed to it
     width_ft: float | None = None  # its box's, which its lines wrap at
     parts: list = field(default_factory=list)  # a label's [titleblock.LabelPart], where it shows more than one parameter
+    readable: bool = False  # its family's "Keep text readable" (Family m_keepTextReadable): never upside down or reading down
 
 
 @dataclass
@@ -538,6 +539,7 @@ def _family_texts(path, family_id, standalone):
     if d is None:
         return []
     recs = records(path)
+    readable = bool(recs.fields(family_id).get("m_keepTextReadable"))
     out = []
     for i in recs.of(("TagNote", "TextNote"), d.members):
         g = recs.graph(i)
@@ -562,7 +564,7 @@ def _family_texts(path, family_id, standalone):
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
                               family, f["m_flags"] & 0xFFFF, align, boxed, param, i,
                               _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId"))),
-                              _wrap_width(f), parts if len(parts) > 1 else []))
+                              _wrap_width(f), parts if len(parts) > 1 else [], readable))
     return out
 
 
@@ -952,13 +954,14 @@ def _device_symbols(path):
     graphics do not hold it. Only what an instance's own family nests: of 1,621 such devices in an
     MEP model none nests one deeper."""
     path = str(path)
+    import numpy as np
     from ..model import pens
     docs, recs, tr, owned = documents(path, standalone=True), records(path), instance_transforms(path), view_owned(path)
     # lines By Category are in the project's Generic Annotations style (an emergency light's: 0.71 pt)
     default = next((s for s, (c, kind) in pens.style_categories(path).items() if c == GENERIC_ANNOTATIONS and kind == pens.PROJECTION), None)
     vis_of: dict = {}
     nests: dict = {}  # {family: [its nested annotation instances]}
-    symbols, known, out = [], {}, {}
+    symbols, known, out, labels = [], {}, {}, {}
     seen = functools.partial(_visibility_of, recs, docs, vis_of)
     for iid, m in tr.items():
         if iid not in recs.project or iid in owned:
@@ -971,10 +974,13 @@ def _device_symbols(path):
                 recs.fields(instance_family(recs, i)).get("m_categoryId")) == GENERIC_ANNOTATIONS]
         if not nests[fam]:
             continue
-        values = evaluated(recs, docs[fam], instance_values(recs, iid))
+        values, lost = evaluated(recs, docs[fam], instance_values(recs, iid)), []
         for i in nests[fam]:
             sub, own = nested_values(recs, i, values)
-            if sub not in docs or not _shown(seen(fam), values, i):
+            if not _shown(seen(fam), values, i):
+                continue
+            if sub not in docs:
+                lost.append(i)
                 continue
             own = evaluated(recs, docs[sub], own)
             key = sub, repr(sorted(own.items()))
@@ -986,7 +992,54 @@ def _device_symbols(path):
                 symbols.append((curves, _visible_texts(path, docs, recs, sub, own, seen)))
             if any(symbols[known[key]]):
                 out.setdefault(iid, []).append((m @ tr[i], recs.fields(i)["m_famElemVisibility"]["m_flags"], known[key]))
+        if lost:  # nested families whose documents are not read: the words the instance's type has of them
+            sid = _variant(recs, iid)
+            if sid not in labels:
+                labels[sid] = type_labels(recs, sid)
+            for i in lost:
+                for k, (text, at) in enumerate(labels[sid]):
+                    if np.hypot(*(np.subtract(at, tr[i][:3, 3])[:2])) < SAME_LABEL_FT:
+                        key = sid, k
+                        if key not in known:
+                            known[key] = len(symbols)
+                            symbols.append(([], [text]))
+                        place = np.eye(4)
+                        place[:3, 3] = at
+                        out.setdefault(iid, []).append((m @ place, recs.fields(i)["m_famElemVisibility"]["m_flags"], known[key]))
     return symbols, out
+
+
+SAME_LABEL_FT = 0.1  # a type's label and the nested instance it is of: Snowdon's refrigerator's are 0 apart
+HIMETRIC = 1 / 30480  # feet
+
+
+def type_labels(recs, sid):
+    """[(FamilyText, where it stands in the type's coordinates, feet)] of the annotations a family type
+    (a FamilySymbol) nests, as Revit last made them: m_pretaggingGNodes, each a tree with a GRichText,
+    and m_pretaggingTranslations, a place for each. The text is about that place in paper feet
+    (m_modelOrigin, its box's upper left), the box m_layoutWidthHimetric by m_layoutHeightHimetric."""
+    from . import titleblock
+    g = recs.graph(sid) if recs.cls(sid) == "FamilySymbol" else None
+    f = g.objects[0].fields if g is not None else {}
+    out = []
+    for node, at in zip(f.get("m_pretaggingGNodes") or (), f.get("m_pretaggingTranslations") or ()):
+        stack, done = [g.target(0, node)], set()
+        while stack:
+            i = stack.pop()
+            if i is None or i in done:
+                continue
+            done.add(i)
+            t = g.objects[i].fields
+            if g.objects[i].name == "GRichText" and t.get("m_arrRtfRawData"):
+                rtf = bytes(t["m_arrRtfRawData"]).rstrip(b"\0").decode("cp1252", "replace")
+                (lines, size), name = titleblock.rtf_lines(rtf), titleblock.rtf_family(rtf)
+                x, y = (t[k]["m_xyz"] for k in ("m_modelXUnitVec", "m_modelYUnitVec"))
+                a, b = t["m_layoutWidthHimetric"] * HIMETRIC / 2, -t["m_layoutHeightHimetric"] * HIMETRIC / 2
+                middle = tuple(o + a * p + b * q for o, p, q in zip(t["m_modelOrigin"]["m_xyz"], x, y))
+                out.append((FamilyText(middle, tuple(y), tuple(x), lines, size, name, 0x480, "centre",
+                                       width_factor=t.get("m_widthScale") or 1.0, readable=bool(t.get("m_keepReadable"))), tuple(at)))
+            stack += [g.target(i, p) for p in t.get("m_subNodes") or ()]
+    return out
 
 
 def _elevation_marks(path):

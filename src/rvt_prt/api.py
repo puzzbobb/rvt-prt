@@ -57,6 +57,7 @@ def _model_caches(source, host_path):
     # while one waits). As _load_model reads them
     linkgeom.meshed(source)
     savedgraphics.load(str(source.path))
+    families.device_symbols(str(source.path))
     # the system elements' saved solids (in decoded) last, in as many processes as cores are idle by
     # then: read right after rvt-rs's meshes, they held back a cold print of Snowdon HVAC more
     linkgeom.decoded(source)
@@ -527,6 +528,7 @@ class RevitModel:
             import numpy as np
             fam.link = getattr(l, "type_id", None)
             fam.saved = savedgraphics.load(str(l.path))
+            families.device_symbols(str(l.path))  # here, not in each sheet's process (linework.draw_devices)
             fam.saved.read_selections()  # what earlier prints worked out, shared by the sheet processes
             from .model import pens  # built here, before the render workers fork (their disk caches)
             pens.style_pens(str(l.path)), pens.style_colours(str(l.path)), pens.style_dashes(str(l.path))
@@ -681,7 +683,6 @@ class RevitModel:
 
         with timer.stage("annotation families"):
             sheet_annotations = families.sheet_annotations(self.path)
-            families.device_symbols(str(self.path))  # here, not in each sheet's process (linework.draw_devices)
             filtered = {v for per_view in (hidden_filters, filter_looks) for v, found in per_view.items() if found}
             symbol_values = filters.symbol_values(self.rf, self.path, [(i, category) for owner, _m, _c, _t, category, i in sheet_annotations
                                                                        if owner in filtered])

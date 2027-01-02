@@ -279,26 +279,38 @@ def in_colours(v):
 DETAIL_BITS = {1: 0x2000, 2: 0x4000, 3: 0x8000}
 
 
+# whose nested symbols a floor plan shows above its cut: what it draws there (linkgeom.ABOVE_CUT), and
+# lighting devices and electrical fixtures, whose own lines it does not (an MEP model's presence
+# detectors, on the ceiling). Not plumbing fixtures': the floor drains over Snowdon's M100
+SYMBOLS_ABOVE_CUT = frozenset({-2000014, -2000040, -2000100, -2000151, -2001000, -2001040, -2001060, -2001120,
+                               -2001140, -2008000, -2008010, -2008013, -2008087, -2008126, -2008130})
+
+
 def draw_devices(page, v, link_items):
-    """The annotation symbols nested in the model's families (families.device_symbols) in a plan,
-    over its lines: each where its instance stands and turned with it, at the size on paper its
-    family has, in the detail levels it shows at; those of the instances the view shows, whose
-    height reaches its range, above the cut too (an MEP model's presence detectors, on the ceiling)."""
+    """The annotation symbols nested in the model's and its links' families (families.device_symbols) in
+    a plan, over its lines: each where its instance stands and turned with it, at the size on paper its
+    family has, in the detail levels it shows at; those of the instances the view shows, whose height
+    reaches its range, some above the cut too (SYMBOLS_ABOVE_CUT). A ceiling plan has those of what
+    rises past its cut from under its top: Snowdon's M202 a refrigerator's "REF.", and not the "DW" of
+    the lower dishwasher beside it, nor those of the storey above."""
+    if not (link_items and v.crop and v.view_basis and v.view_origin and v.view_range) or abs(v.view_basis[2][2]) < 0.999:
+        return 0
+    return sum(_draw_devices(page, v, items, symbols) for items, _patterns, symbols, _stairs in link_items
+               if items and getattr(symbols, "link", None) not in v.hidden_links)
+
+
+def _draw_devices(page, v, items, symbols):
     from ..elements import families
     from ..geometry import linkgeom
     from ..model import filters
     from .annotate import _draw_family
     from .primitives import to_sheet
-    if not (link_items and link_items[0] and v.crop and v.view_basis and v.view_origin and v.view_range) or v.reflected or abs(v.view_basis[2][2]) < 0.999:
-        return 0
-    items, _patterns, symbols, _stairs = link_items[0]
     source = getattr(getattr(symbols, "saved", None), "path", None)
-    if getattr(symbols, "link", None) is not None or source is None:
-        return 0
-    drawn, placed = families.device_symbols(str(source))
+    drawn, placed = families.device_symbols(str(source)) if source is not None else ([], {})
     if not placed:
         return 0
-    bottom, _col, cut, depth, top = v.view_range
+    bottom, _col, cut, depth, view_top = v.view_range
+    top = max(depth, view_top) if v.reflected else None
     hidden, off = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
     pale, looks, bit = Pale(v, symbols), state.FILTER_LOOKS.get(v.view_id, ()), DETAIL_BITS.get(v.detail_level, 0xE000)
     (bx, by, _bz), n = np.asarray(v.view_basis, float), 0
@@ -306,7 +318,10 @@ def draw_devices(page, v, link_items):
     for it in in_view(in_crop([i for i in items if i.tag in placed], v), v):
         if it.category in hidden or any(f.matches(it.category, it.classification, it.values) for f in off):
             continue
-        if not linkgeom.beyond_any(it.verts[:, 2].min(), it.verts[:, 2].max(), cut, min(bottom, depth), None, top, True):
+        zlo, zhi = it.verts[:, 2].min(), it.verts[:, 2].max()
+        if v.reflected and (zhi < cut - 1e-6 or view_top is not None and zlo >= view_top - linkgeom.BEYOND_TOL):
+            continue  # short of the cut, or the storey above's, which stands on the view's top
+        if not linkgeom.beyond_any(zlo, zhi, cut, min(bottom, depth), top, view_top, it.category in SYMBOLS_ABOVE_CUT):
             continue
         look = filters.look(looks, it.category, it.classification, it.values)
         for m, flags, k in placed[it.tag]:

@@ -589,6 +589,12 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
                 ang += 180
                 swap = {"left": "right", "right": "left"}
                 h_anchor, align = swap.get(h_anchor, h_anchor), swap.get(align, align)
+        if t.readable and not -89.9 < (ang + 180) % 360 - 180 < 90.1:
+            # turned about its box, to read along the sheet or up it: Snowdon's "REF." of a refrigerator
+            # facing down a plan
+            ang += 180
+            swap = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+            h_anchor, v_anchor, align = swap.get(h_anchor, h_anchor), swap.get(v_anchor, v_anchor), swap.get(align, align)
         size = t.size_pt
         pitch, ascent = line_metrics(t.family, size, one_style(t.lines))
         src = [ln for ln in t.lines]

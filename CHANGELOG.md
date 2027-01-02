@@ -252,6 +252,10 @@ All notable changes are listed here. The format follows
   text, 267 are now that wide to the pixel, from 172, and a title block's paragraph breaks as Revit's on its sheets.
 - A note's tab stops are whole pixels of Revit's layout grid. With the above, the same model's prints go from 99.65%
   recall and 99.68% precision to 99.82% and 99.85%.
+- The annotation symbols nested in a linked model's families are drawn, as the model's own are: Snowdon Towers' "FD",
+  "REF.", "DW" and "Washer Dryer", each where Revit prints it on all 17 sheets. Ceiling plans have those of what rises
+  past their cut, a floor plan no longer a plumbing fixture's from above its cut, and a family that keeps its text
+  readable has it turned to read along the sheet or up it.
 
 ### Changed
 
