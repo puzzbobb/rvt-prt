@@ -32,7 +32,7 @@ def test_a_bold_substitute_is_widened_to_the_bolds_widths(without_verdana):
     assert fonts.widening("EN", ("Verdana", True, False)) == pytest.approx((0.683 + 0.847) / 2 / 0.5)
 
 
-def test_notes_and_title_blocks_wrap_at_the_width_of_the_font_asked_for(without_verdana):
+def test_notes_and_title_blocks_wrap_at_the_width_of_the_font_asked_for(without_verdana, not_installed):
     from rvt_prt.render import text
     wide = ("Verdana", False, False)  # "AAA AAA" is 7 x 0.5 drawn in its place, 6 x 0.684 + 0.352 in Verdana
     assert text.wrap("AAA AAA", 40.0, 10.0, ("Arial", False, False)) == ["AAA AAA"]
@@ -97,6 +97,7 @@ def test_a_symbols_note_wraps_at_its_box(monkeypatch):
     assert [t for t, *_r in _symbol_words(monkeypatch, 1, 1, width_ft=200 / 864)] == ["CORE ROOM"]
 
 
+@pytest.mark.usefixtures("not_installed")
 @pytest.mark.parametrize("family, over, lines", [("Verdana", 0.57, 1), ("Verdana", 0.8, 2), ("Arial Narrow", 0.38, 1), ("Arial Narrow", 0.54, 2)])
 def test_how_far_a_title_blocks_line_may_run_over_its_box(family, over, lines):
     from rvt_prt.render import text
@@ -106,6 +107,7 @@ def test_how_far_a_title_blocks_line_may_run_over_its_box(family, over, lines):
     assert len({round(w[1]) for w in page.get_text("words")}) == lines
 
 
+@pytest.mark.usefixtures("not_installed")
 def test_a_title_blocks_text_is_whole_in_a_box_one_line_high():
     from rvt_prt.render import text
     font = text.tb_font(False, False, "Arial Narrow")

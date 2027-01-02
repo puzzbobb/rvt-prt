@@ -44,6 +44,7 @@ def test_a_number_wider_than_its_hanging_indent_pushes_its_text(monkeypatch):
     assert wide[1][1] == pytest.approx(true_len("100. ", font, 10), abs=0.01)
 
 
+@pytest.mark.usefixtures("not_installed")
 @pytest.mark.parametrize("family, over, printed", [
     ("Arial Narrow", 0.5, 1), ("Arial Narrow", 0.6, 2), ("Arial", 1.3, 1), ("Arial", 1.5, 2)])
 def test_a_line_runs_over_its_box_as_far_as_its_font_allows(monkeypatch, family, over, printed):
@@ -56,6 +57,7 @@ def test_spaces_at_a_lines_end_hang_past_the_box(monkeypatch):
     assert len(_print(monkeypatch, "LUMINAIRES TO SERVE  ", [("LUMINAIRES TO SERVE  ", False, False, 0)], width)) == 1
 
 
+@pytest.mark.usefixtures("not_installed")
 def test_a_bold_number_does_not_lend_its_text_its_allowance(monkeypatch):
     font = ("Arial Narrow", False, False)
     line = ("1.\tELECTRICAL ROOM", True, False, 300, -300, [("1.\t", True, False), ("ELECTRICAL ROOM", False, False)])
@@ -63,6 +65,7 @@ def test_a_bold_number_does_not_lend_its_text_its_allowance(monkeypatch):
     assert len(got) == 3  # the number and two lines
 
 
+@pytest.mark.usefixtures("not_installed")
 def test_a_verdana_note_stands_at_revits_height(monkeypatch):
     (_t, _x, y), = _print(monkeypatch, "NOTES", [("NOTES", False, False, 0)], 200, "Verdana", 27.5)
     assert y == pytest.approx(0.997 * 27.5)
@@ -72,6 +75,7 @@ def test_a_notes_flags_align_it():
     assert [alignment(flags) for flags in (0x2440, 0x2481, 0x2302)] == ["left", "centre", "right"]
 
 
+@pytest.mark.usefixtures("not_installed")
 def test_a_note_hung_by_its_middle_counts_its_empty_last_line(monkeypatch):
     # "Legend component" and an empty line, centred in its row: Revit prints it half a line higher
     line, empty = ("KEY", False, False, 0), ("", False, False, 0)

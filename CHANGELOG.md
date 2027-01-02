@@ -218,6 +218,10 @@ All notable changes are listed here. The format follows
   cables print as the heavy red bars Revit's do.
 - A family's label wraps at its box, whose width was never read, and at its spaces alone; one set to
   "Wrap between parameters only" keeps each value whole.
+- Notes and labels in an installed font are laid out as Revit does it, on whole pixels at 384 dpi with the font
+  file's own line heights and widths, not by constants measured on a few prints: of 266 notes in Autodesk's and
+  other models, 229 now have the height Revit stores, where 1 had. A 39-sheet MEP model's recall goes from
+  99.956% to 99.966%.
 
 ### Changed
 

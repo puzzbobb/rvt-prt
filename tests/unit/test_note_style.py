@@ -63,6 +63,7 @@ def test_a_text_types_border_and_background(monkeypatch):
     assert annotations._text_boxes("m.rvt") == {1: (True, (pytest.approx(2), 0.3)), 2: (False, None)}
 
 
+@pytest.mark.usefixtures("not_installed")
 @pytest.mark.parametrize("base, across", [((1, 0, 0), True), ((0, 1, 0), False)])
 def test_a_notes_border_stands_off_its_box_and_its_line_hides_what_is_under(base, across):
     page = pdf.new_document().new_page(width=300, height=300)

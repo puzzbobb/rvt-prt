@@ -224,6 +224,7 @@ again.
 | `model/systems.py` | MEP system classification and override colours |
 | `model/levels.py` | Levels and their elevations |
 | `model/spaces.py` | Rooms and MEP spaces, room boundaries |
+| `model/gdi.py` | Text measured as Revit lays it out: whole pixels at 384 dpi, heights and widths from the font's own tables |
 | `model/fonts.py` | The fonts each text names, the files found for them, substitutes and fallbacks |
 | `elements/annotations.py` | Text notes (RTF formatting, text types), tags, detail curves |
 | `elements/dimensions.py` | Linear, radial and angular dimensions: which are printed, their types, values and witness lines |

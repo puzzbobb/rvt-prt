@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, dash_spans, draw_leader, in_crop, owner, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, NOTE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import ASCENT, LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 TITLE_BLOCKS = -2000280
@@ -232,11 +232,6 @@ def draw_grids(page, viewports, grids):
     return n
 
 
-# a note's first baseline below its top, x its size, by font: Arial's ascent (ASCENT, M101's notes);
-# Trebuchet MS's notes sat 0.07 x their size high at it (M000: 1.8 pt at 25 pt, 0.6 at 9.5); Verdana's
-# 0.092 (0.104 low at 1.101 by 10, 13.5 and 27.5 pt alike, 1,096 lines of an MEP model's prints); Arial Narrow's 0.062
-# (0.62 pt at 10 pt, 4,305 lines of a 39-sheet MEP model's notes; 1.8 pt at 39.5, 0.2 at 7)
-NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 0.997}
 NOTE_SLACK = 1.4  # points a line may run over its note's box and print whole, at any size, where its font isn't in
 # NOTE_SLACKS: Revit prints whole lines up to 1.3 pt over (two of 25 pt on Snowdon's M000; five bold Verdana
 # ones of 10 pt in an MEP model, 0.9 to 1.2) and wraps those 2.4 over at 10 pt and 3.1 at 117
@@ -253,7 +248,11 @@ BREAK_SLACKS = {  # {(font, bold): x its size}, where measured
 
 def _slack(font, size):
     """(points a whole line, points a line of a broken paragraph) may run over the box, in `font`
-    (family, bold, italic)."""
+    (family, bold, italic): none where it is measured as Revit measured it (gdi.exact), else as
+    the prints show of a font not installed."""
+    from ..model import gdi
+    if gdi.exact(font):
+        return gdi.LAID_SLACK, gdi.LAID_SLACK
     key = (font[0].lower(), bool(font[1]))
     whole = NOTE_SLACKS.get(key, NOTE_SLACK)
     return whole, min(BREAK_SLACKS.get(key, BREAK_SLACK) * size, whole)
@@ -350,22 +349,22 @@ def draw_notes(page, v, notes):
                     whole_slack, slack = (min(x) for x in zip(*(_slack(f, size) for _rt, f in pieces), strict=True))
                 spaces = len(pieces[-1][0]) - len(pieces[-1][0].rstrip(" ")) if pieces else 0  # at a line's end they hang past the box
                 over = true_len(" " * spaces, pieces[-1][1], size) if spaces else 0.0
-                fits = lead + (sum(true_len(rt, f, size) for rt, f in pieces) - over) * wf <= room - ind + whole_slack
-                factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
+                fits = lead + (sum(laid_len(rt, f, size) for rt, f in pieces) - over) * wf <= room - ind + whole_slack
+                factor = wf * (1.0 if fits or whole_slack == slack else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
                 for k, part in enumerate(wrap_runs(pieces, room - ind + (whole_slack if fits else slack), size, factor, lead)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
                                   (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under, lead if k == 0 else 0.0))
                 continue
-            fits = lead + true_len(text.rstrip(" "), font, size) * wf <= room - ind + whole_slack  # a box fitted to its text
-            factor = wf * (1.0 if fits else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
+            fits = lead + laid_len(text.rstrip(" "), font, size) * wf <= room - ind + whole_slack  # a box fitted to its text
+            factor = wf * (1.0 if fits or whole_slack == slack else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
             for k, part in enumerate(wrap(text, room - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under, lead if k == 0 else 0.0))
         h_anchor, v_anchor = t.anchor()
-        pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
+        pitch, ascent = line_metrics(t.family, size)
         left = x * PT - {"left": 0, "centre": width / 2, "right": width}[h_anchor]
         height = (len(lines) + empty) * pitch
         top = H - y * PT - {"top": 0, "middle": height / 2, "bottom": height}[v_anchor]
-        baseline = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size
+        baseline = top + ascent
         ends = []  # each printed line's left and right, page points
         origin = pdf.Point(x * PT, H - y * PT)
         if t.border:
@@ -574,7 +573,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
                 swap = {"left": "right", "right": "left"}
                 h_anchor, align = swap.get(h_anchor, h_anchor), swap.get(align, align)
         size = t.size_pt
-        pitch = NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * size
+        pitch, ascent = line_metrics(t.family, size)
         src = [ln for ln in t.lines]
         while src and not src[-1][0].strip():
             src = src[:-1]
@@ -585,7 +584,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             for ln in src:
                 font = (t.family, ln[1], ln[2])
                 over, slack = _slack(font, size)
-                fits = true_len(ln[0].rstrip(" "), font, size) * t.width_factor <= box + over
+                fits = laid_len(ln[0].rstrip(" "), font, size) * t.width_factor <= box + over
                 # a label breaks at spaces alone: an elevation mark's code of four hyphens stays whole in a
                 # box a third its width, on 18 sheets (the one such label seen; notes do break there)
                 broken += [(part, *ln[1:]) for part in ([ln[0]] if fits else wrap(ln[0], box + slack, size, font, t.width_factor, hyphens=t.param is None))]
@@ -613,7 +612,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             if t.width_ft and t.param is None:  # a text's word wider than its box starts at the box's left (a meter's "M",
                 # its box 0.3 mm); a label's stays about its anchor (an elevation mark's code)
                 lx = max(lx, {"left": 0, "centre": -box / 2, "right": -box}[align or h_anchor])
-            ly = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size + k * pitch  # local, y down
+            ly = top + ascent + k * pitch  # local, y down
             pt = turn(lx, ly)
             colour = shade(getattr(t, "colour", None) or (0, 0, 0))
             put_text(page, pt, text, fontsize=size, fontname=font, color=colour,
@@ -699,7 +698,7 @@ def _text_box(t, lines):
     """(x0, y0, x1, y1) of a level family text's `lines` about the family's origin, points, y down (_draw_family)."""
     font = (t.family, False, False)
     w = max(text_len(line, font, t.size_pt) * fonts.widening(line, font) for line in lines) * t.width_factor
-    h = len(lines) * NOTE_PITCH.get(t.family.lower(), LINE_PITCH) * t.size_pt
+    h = len(lines) * line_metrics(t.family, t.size_pt)[0]
     anchor = "centre" if t.flags & 0x80 else "right" if t.flags & 0x100 else "left"
     x = t.origin[0] * PT + {"left": 0, "centre": -w / 2, "right": -w}[t.align or anchor]
     y = -t.origin[1] * PT + (-h / 2 if t.flags & 0x400 else -h if t.flags & 0x800 else 0)

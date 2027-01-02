@@ -69,6 +69,23 @@ WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 HYPHEN_BREAK = re.compile(r"(?<=\w-)(?=[^\W\d_])")
 
 
+def line_metrics(family, size):
+    """(line pitch, first baseline below the line's top) in points of a note's text: its font's own on
+    Revit's layout grid (gdi.line_height), else, its file not here, as measured on prints."""
+    from ..model import gdi
+    own = gdi.line_height((family, False, False), size)
+    if own is not None:
+        return sum(own), own[0]
+    return NOTE_PITCH.get(family.lower(), LINE_PITCH) * size, NOTE_ASCENT.get(family.lower(), ASCENT) * size
+
+
+def laid_len(text, font, size):
+    """A line's width as Revit measures it to break it (gdi.width): the printed text's is true_len, as is
+    this of a font whose file is not here (rounding Verdana's widths as measured lost 0.5% of an MEP model)."""
+    from ..model import gdi
+    return gdi.width(text, font, size) if gdi.exact(font) else true_len(text, font, size)
+
+
 def _pieces(text, hyphens=True):
     """[(what joins it to the piece before, a space or nothing, piece)]: a text cut where its lines may
     break, at its spaces alone without `hyphens`."""
@@ -88,7 +105,7 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0, hyphens=True):
             trial = word if line is None else line + join + word
             # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
             # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)
-            if line and word and true_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
+            if line and word and laid_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
                 lines.append(line)
                 line = word
             else:
@@ -111,7 +128,7 @@ def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
 
     def length(ws):
         runs = _joined(ws)
-        return sum(true_len(t, f, size) for t, f in runs)
+        return sum(laid_len(t, f, size) for t, f in runs)
 
     for word in words:
         trial = line + [word]
@@ -142,6 +159,11 @@ def _joined(words):
 # line pitch / size, measured on the print: Verdana 12.2 pt for 10 pt notes (235 lines of a 156 MB MEP
 # model's level 03 plan); Arial Narrow 1.181 to 1.182 (2,026 pairs of lines in a 39-sheet MEP model's
 # prints, its schematics' legends)
+# a note's first baseline below its top, x its size, by font: Arial's ascent (ASCENT, M101's notes);
+# Trebuchet MS's notes sat 0.07 x their size high at it (M000: 1.8 pt at 25 pt, 0.6 at 9.5); Verdana's
+# 0.092 (0.104 low at 1.101 by 10, 13.5 and 27.5 pt alike, 1,096 lines of an MEP model's prints); Arial Narrow's 0.062
+# (0.62 pt at 10 pt, 4,305 lines of a 39-sheet MEP model's notes; 1.8 pt at 39.5, 0.2 at 7)
+NOTE_ASCENT = {"arial narrow": 0.96, "trebuchet ms": 0.975, "verdana": 0.997}
 NOTE_PITCH = {"arial": 1.137, "arial narrow": 1.181, "trebuchet ms": 1.265, "verdana": 1.219}
 
 

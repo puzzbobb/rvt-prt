@@ -27,6 +27,7 @@ def _lines(text, size, over):
     return [" ".join(line.split()) for line in page.get_text().splitlines() if line.strip()]
 
 
+@pytest.mark.usefixtures("not_installed")
 @pytest.mark.parametrize("size", [10.0, 60.0])
 def test_a_line_a_little_over_its_box_stays_whole_at_any_size(size):
     assert _lines("OUT OF SCOPE", size, 1.2) == ["OUT OF SCOPE"]

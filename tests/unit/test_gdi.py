@@ -1,0 +1,77 @@
+"""Text measured on Revit's layout grid (model.gdi)."""
+import struct
+
+import pytest
+
+from rvt_prt.model import fonts, gdi
+from rvt_prt.render import text
+
+FONT = ("Plain", False, False)
+
+
+def _font_file(tables):
+    head = struct.pack(">IHHHH", 0x00010000, len(tables), 0, 0, 0)
+    at, directory, body = 12 + 16 * len(tables), b"", b""
+    for tag, data in tables.items():
+        directory += struct.pack(">4sIII", tag, 0, at + len(body), len(data))
+        body += data
+    return head + directory + body
+
+
+def _metrics(em=1000, ascent=900, descent=200):
+    return {b"head": b"\0" * 18 + struct.pack(">H", em) + b"\0" * 34, b"OS/2": b"\0" * 74 + struct.pack(">HH", ascent, descent)}
+
+
+@pytest.fixture
+def plain(monkeypatch):
+    """A font of 1,000 units to the em whose "i" is 0.25 wide and every other character 0.51."""
+    monkeypatch.setattr(gdi, "_file_tables", lambda font: ((1000, 900, 200, {43: (39, 10)}, {}), True))
+    monkeypatch.setattr(fonts, "text_length", lambda t, font, size: sum(0.25 if c == "i" else 0.51 for c in t) * size)
+    monkeypatch.setattr(gdi, "exact", lambda font: True)
+    for fn in (gdi.line_height, gdi._advance):
+        fn.cache_clear()
+    yield
+    for fn in (gdi.line_height, gdi._advance):
+        fn.cache_clear()
+
+
+def test_a_printed_size_is_a_whole_number_of_pixels():
+    assert [gdi.pixels(pt) for pt in (6, 8, 9.5, 10, 12.5, 25)] == [32, 43, 51, 53, 67, 133]
+
+
+def test_a_line_is_as_high_as_its_fonts_table_says_at_its_size(plain):
+    assert sum(gdi.line_height(FONT, 8.0)) == pytest.approx(49 * 72 / 384)  # the table's 39 + 10 at 43 pixels
+    assert sum(gdi.line_height(FONT, 10.0)) == pytest.approx((48 + 11) * 72 / 384)  # none at 53: 47.7 and 10.6, rounded
+
+
+def test_a_line_is_its_characters_whole_pixels_and_one(plain):
+    assert gdi.width("aia", FONT, 10.0) == pytest.approx((27 + 13 + 27 + 1) * 72 / 384)
+    assert gdi.width("", FONT, 10.0) == 0.0
+
+
+def test_a_line_breaks_where_its_whole_pixels_pass_the_box(plain):
+    # 1.02 em, 10.2 pt at 10 pt as printed; 55 pixels, 10.31 pt as laid out
+    assert text.wrap("a a", gdi.width("a a", FONT, 10.0) + gdi.LAID_SLACK, 10.0, FONT) == ["a a"]
+    assert text.wrap("a a", gdi.width("a a", FONT, 10.0) - 0.05, 10.0, FONT) == ["a", "a"]
+
+
+def test_a_font_files_tables_are_read(tmp_path):
+    vdmx = struct.pack(">HHH", 0, 1, 2) + bytes((1, 2, 1, 1)) + bytes((1, 1, 1, 1)) + struct.pack(">HH", 18, 28)
+    vdmx += struct.pack(">HBB", 1, 43, 43) + struct.pack(">Hhh", 43, 99, -99) + struct.pack(">HBB", 1, 43, 43) + struct.pack(">Hhh", 43, 39, -10)
+    hdmx = struct.pack(">HhI", 0, 1, 8) + bytes((43, 30, 5, 22, 30, 11, 0, 0))
+    path = tmp_path / "plain.ttf"
+    path.write_bytes(_font_file({**_metrics(), b"VDMX": vdmx, b"hdmx": hdmx}))
+    em, ascent, descent, heights, widths = gdi._tables(str(path))
+    assert (em, ascent, descent, heights) == (1000, 900, 200, {43: (39, 10)})  # the square pixels' group
+    assert list(widths[43][:4]) == [5, 22, 30, 11]
+    (tmp_path / "other.otf").write_bytes(b"OTTO" + b"\0" * 40)
+    assert gdi._tables(str(tmp_path / "other.otf")) is None
+
+
+@pytest.mark.skipif(fonts._find("Arial", False, False)[1] != "Arial", reason="needs Arial")
+@pytest.mark.parametrize("size, hundredths_mm", [(6, 238), (8, 324), (9.5, 384), (10, 397), (12, 476), (12.5, 496), (14, 549), (15, 589),
+                                                 (16, 635), (19, 748), (20, 787), (25, 986)])
+def test_arials_lines_are_as_high_as_autodesks_sample_models_store_them(size, hundredths_mm):
+    # TextNote m_height of one-line notes in the 2019 to 2023 samples and Snowdon Towers
+    gdi.line_height.cache_clear()
+    assert sum(gdi.line_height(("Arial", False, False), size)) * 2540 / 72 == pytest.approx(hundredths_mm, abs=1)

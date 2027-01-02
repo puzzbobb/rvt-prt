@@ -173,6 +173,8 @@ def warn_substituted():
     font_object.cache_clear()
     _advances.cache_clear()
     widening.cache_clear()
+    from . import gdi
+    gdi.forget()
 
 
 @functools.cache
