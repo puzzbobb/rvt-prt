@@ -211,6 +211,9 @@ All notable changes are listed here. The format follows
   that sheet's recall from 99.59% to 99.99%).
 - A detail line drawn after an annotation symbol lies over its mask, as Revit prints it; symbols were always
   drawn over lines.
+- Verdana, where it is not installed, is drawn in DejaVu Sans if that is (`fonts-dejavu-core`), whose shapes are
+  near its own, before Arial (a 60-sheet MEP model's recall from 99.51% to 99.63%, its precision from 99.45%
+  to 99.61%).
 
 ### Changed
 

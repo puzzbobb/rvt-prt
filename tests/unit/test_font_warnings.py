@@ -39,3 +39,13 @@ def test_check_lists_each_family_found_or_what_stands_for_it(monkeypatch):
     assert fonts.SUBSTITUTED == {}  # a check is not warned of
     monkeypatch.setattr(fonts, "registry", lambda: {})
     assert fonts.check(["Arial"]) == [("Arial", None, "the built-in Helvetica")]
+
+
+def test_verdana_is_drawn_in_dejavu_sans_before_arial(monkeypatch):
+    have = {("arial", False, False): "/f/arial.ttf", ("arial", True, False): "/f/arialbd.ttf",
+            ("dejavu sans book", False, False): "/f/DejaVuSans.ttf", ("dejavu sans", True, False): "/f/DejaVuSans-Bold.ttf"}
+    monkeypatch.setattr(fonts, "registry", lambda: have)
+    assert fonts._find("Verdana", False, False)[0] == "/f/DejaVuSans.ttf"  # its regular face is named Book
+    assert fonts._find("Verdana", True, False)[0] == "/f/DejaVuSans-Bold.ttf"
+    have[("verdana", False, False)] = "/f/verdana.ttf"
+    assert fonts._find("Verdana", False, False) == ("/f/verdana.ttf", "Verdana")

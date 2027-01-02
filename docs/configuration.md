@@ -58,6 +58,7 @@ keeps an index (`fonts.json` in the cache folder), so later prints start quickly
    | Arial Narrow | Liberation Sans Narrow |
    | Times New Roman | Liberation Serif, Tinos |
    | Courier New | Liberation Mono, Cousine |
+   | Verdana | DejaVu Sans, Bitstream Vera Sans (set to Verdana's widths) |
 
 3. else Arial or its substitutes;
 4. else PyMuPDF's built-in Helvetica, which needs nothing installed.
@@ -78,7 +79,7 @@ built-in CJK font. Such text therefore always prints.
 **Recommended on Linux:**
 
 ```bash
-sudo apt install fonts-liberation fonts-noto-cjk
+sudo apt install fonts-liberation fonts-dejavu-core fonts-noto-cjk
 ```
 
 Most Revit text is Arial. Arial itself comes with Windows, or on Debian from

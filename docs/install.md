@@ -60,7 +60,8 @@ Arial. On Debian and its relatives, either of these gives a good result:
 
 ```bash
 sudo apt install fonts-liberation          # Liberation Sans: free, the same widths as Arial
-sudo apt install ttf-mscorefonts-installer # Arial itself (Debian's contrib section)
+sudo apt install fonts-dejavu-core         # DejaVu Sans: free, drawn for Verdana, near its shapes
+sudo apt install ttf-mscorefonts-installer # Arial and Verdana themselves (Debian's contrib section)
 sudo apt install fonts-noto-cjk            # Japanese, Chinese and Korean text
 ```
 
