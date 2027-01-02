@@ -192,6 +192,7 @@ All notable changes are listed here. The format follows
   type's had been printed instead, and a 0 left blank for Revit's `0 A`. Only the columns set to
   calculate totals are summed. One of an MEP model's cable schedules goes from 97.5% to 99.9%
   precision.
+- Schedules sort by the numbers in their texts, as Revit does: M2 before M10.
 
 ### Changed
 

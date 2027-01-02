@@ -14,6 +14,7 @@ Decoded:
 """
 import functools
 import math
+import re
 from dataclasses import dataclass, field
 
 from ..core import objgraph
@@ -629,6 +630,15 @@ def _items(rf, path, sched, elevations):
     return out
 
 
+def _sort_key(value):
+    """A value's place in a sorted schedule: numbers (a value some elements lack) before texts, and
+    the digits in a text by their number: an MEP model's cables M1 to M16 print M1, M2, ... M10 in
+    Revit, not M1, M10, M11."""
+    if isinstance(value, str):
+        return 1, [(0, int(t), "") if t.isdecimal() else (1, 0, t) for t in re.findall(r"\d+|\D+", value)]
+    return (0 if isinstance(value, (int, float)) else 2), value
+
+
 def table_rows(sched, elements):
     """[(kind, cells)] with kind "row", "blank", "header", "footer" or "total", as Revit prints
     them: the filters applied, sorted by the sort fields, grouped by the first when it has a
@@ -641,12 +651,7 @@ def table_rows(sched, elements):
             elements = [e for e in elements if test(e.get(f.param, ("",))[0], value)]
     keys = [(by_id[s.field_id].param, s.descending) for s in sched.sort if s.field_id in by_id]
     for param, desc in reversed(keys):
-        key = lambda e: e.get(param, ("", ""))[1]
-        try:
-            elements = sorted(elements, key=key, reverse=desc)
-        except TypeError:  # numbers among texts (a value some elements lack): numbers first
-            typed = lambda e: (0, key(e), "") if isinstance(key(e), (int, float)) else (1, 0, str(key(e)))
-            elements = sorted(elements, key=typed, reverse=desc)
+        elements = sorted(elements, key=lambda e: _sort_key(e.get(param, ("", ""))[1]), reverse=desc)
     def cell(e, f):
         text, _key, number = (*e.get(f.param, ("", "", None)), None, None)[:3]
         if not text and number is not None and f.number_format:

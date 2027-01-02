@@ -74,3 +74,9 @@ def test_a_symbols_own_empty_value_stands_over_its_types(monkeypatch):
     monkeypatch.setattr(families, "instance_family", lambda recs, iid: 9)
     [row] = schedules._family_items("x", -5)
     assert (row[REF][0], row[AMPS][2], row[GROUP][0]) == ("", 0.0, "G")
+
+
+def test_rows_sort_by_the_numbers_in_their_text():
+    items = [{GROUP: ("A", "A", None), REF: (r, r, None)} for r in ("M10", "M2", "M1", "M9", "", "K3")]
+    items.append({GROUP: ("A", "A", None)})
+    assert [r[0] for _k, r in table_rows(schedule(0), items)] == ["", "", "K3", "M1", "M2", "M9", "M10"]
