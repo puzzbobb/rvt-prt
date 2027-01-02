@@ -209,6 +209,8 @@ All notable changes are listed here. The format follows
 - A symbol nested in another is drawn at the size its host asks for, not its family's default: its labelled
   and equal dimensions are solved (an MEP model's distribution boards, 12 x 6 mm where 10 x 5 was drawn;
   that sheet's recall from 99.59% to 99.99%).
+- A detail line drawn after an annotation symbol lies over its mask, as Revit prints it; symbols were always
+  drawn over lines.
 
 ### Changed
 

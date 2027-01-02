@@ -328,9 +328,10 @@ def _draw_orders(path):
 def detail_rank(order, element_id, kind=0):
     """The key a view's detail element of `kind` (0 a filled region, 1 a detail line, 2 a detail or
     annotation family instance) is drawn in order by (draw_order): those the view's list holds
-    first, in its order; the rest after them, regions under lines under families, each by id. By
+    first, in its order; the rest after them, regions under lines and families, each by id. By
     id alone, a legend's filled region made after the symbol inside it covered it, where Revit's
-    print draws it behind (a 39-sheet MEP model's legend of schematic symbols); families over
-    lines lets a breaker symbol's mask cut the cable it sits on, as Revit's schematics show."""
+    print draws it behind (a 39-sheet MEP model's legend of schematic symbols). Lines and families
+    go by id together: a breaker symbol's mask cuts the cable drawn before it, and a fire alarm
+    panel's does not hide the loop drawn over it after, in the same model's schematics."""
     at = order.get(element_id) if element_id is not None else None
-    return (0, *at) if at is not None else (1, kind, element_id if element_id is not None else 0)
+    return (0, *at) if at is not None else (1, min(kind, 1), element_id if element_id is not None else 0)
