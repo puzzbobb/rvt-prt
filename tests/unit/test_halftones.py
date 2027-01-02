@@ -86,7 +86,7 @@ def test_a_grid_its_bubble_and_its_name_take_the_halftone(monkeypatch, halftones
     put = []
     monkeypatch.setattr(annotate, "put_text", lambda page, at, text, **kw: put.append(kw["color"]))
     grid = grids.Grid(1, "A", (0.0, 5.0), (10.0, 5.0), 3)
-    kind = SimpleNamespace(end_length=0.0, head_half=(0.02, 0.02), head_curves=None, size_ft=0.01, dashes=None, font="Arial", pen=1, head_pen=2)
+    kind = grids.GridType(0.0, None, head_half=(0.02, 0.02), size_ft=0.01, pen=1, head_pen=2)
     monkeypatch.setattr(state, "GRID_TYPES", {3: kind})
     v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(0, 0, 10, 10), scale=0.02,
                         offset=(0.1, 0.1), hidden_elements=frozenset(), halftones=halftones)

@@ -225,11 +225,13 @@ def draw_grids(page, viewports, grids):
         if gt.size_ft:
             from ..elements import annotations
             from ..model import gdi
-            font = (gt.font, False, False)
+            font = (gt.font, gt.bold, gt.italic)
             size = annotations.points(gt.size_ft, gt.font)
-            w = text_len(g.name, font, size)
+            w = text_len(g.name, font, size) * gt.width_factor
             high, ascent = line_metrics(gt.font, size) if gdi.line_height(font, size) else ((TB_ASCENT + TB_DESCENT) * size, TB_ASCENT * size)
-            put_text(page, (centre.x - w / 2, centre.y + ascent - high / 2), g.name, fontsize=size, fontname=font, color=ink)
+            x = centre.x + gt.label_at[0] * PT - (w / 2 if gt.label_flags & 0x80 else w if gt.label_flags & 0x100 else 0.0)
+            y = centre.y - gt.label_at[1] * PT + ascent - (high / 2 if gt.label_flags & 0x400 else high if gt.label_flags & 0x800 else 0.0)
+            _placer(page, pdf.Point(x, y), 0.0, gt.width_factor, size, ink)(x, y, g.name, font)
         n += 1
     return n
 

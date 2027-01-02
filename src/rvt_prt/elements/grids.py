@@ -47,13 +47,19 @@ class Grid:
 class GridType:
     """GridAttributes: m_endSegmentsLength (paper feet: how far the line may run past a
     crop, and a scope box's grid past its extents, Snowdon's "M Grid" 1/12), m_familyTagId (the head symbol), and the head symbol's
-    extents (its bubble's half size, paper feet) and label text type (font, size feet); its line
+    extents (its bubble's half size, paper feet) and label (its text type's font, size in feet, style and
+    width factor, its place about the head's origin in paper feet, and its m_flags); its line
     pattern (dashes) and pen number decoded from m_categoryForCenterSegment -> GStyleElem."""
     end_length: float
     head_id: int | None
     head_half: tuple | None = None  # (half width, half height)
     font: str = "Arial"
     size_ft: float | None = None
+    bold: bool = False
+    italic: bool = False
+    width_factor: float = 1.0
+    label_at: tuple = (0.0, 0.0)
+    label_flags: int = 0x480  # centred both ways, as the heads seen are
     head_curves: list | None = None  # the head family's curves (paper feet about the symbol origin)
     dashes: tuple | None = None  # its line pattern (dash, gap, ... points), None when solid
     pen: int = 1  # the line's annotation pen
@@ -79,7 +85,7 @@ def _ends(plane):
     return p0, p1
 
 
-MODULES = ("grids", "objgraph", "registry", "pens", "savedgraphics", "views", "families", "schedules")
+MODULES = ("grids", "objgraph", "registry", "pens", "savedgraphics", "views", "families", "titleblock")
 
 
 def _disk(name, fn):
@@ -154,10 +160,10 @@ read = _disk("grids_read", _read)
 
 def _grid_types(rf, path):
     """{GridAttributes id: GridType}."""
-    from . import families, schedules
+    from . import families, titleblock
     from ..core import objgraph
     from ..model import pens
-    fonts = schedules.text_fonts(rf, path)
+    fonts = titleblock.text_types(path)
     projection = {cat: sid for sid, (cat, kind) in pens.style_categories(str(path)).items() if kind == pens.PROJECTION}
     dashes, style_pens = pens.style_dashes(str(path)), pens.style_pens(str(path))
     symbols = {eid: g for eid, g in objgraph.elements(path, ("FamilySymbol",))}
@@ -182,7 +188,8 @@ def _grid_types(rf, path):
             label = next((o.fields for o in symbols[head].objects if o.name == "TagNoteData"), None)
             typed = fonts.get(objgraph.ref(label.get("m_attrId"))) if label else None
             if typed:
-                t.font, t.size_ft = typed
+                t.font, t.size_ft, t.bold, t.italic, t.width_factor = typed[:5]
+                t.label_at, t.label_flags = tuple(label["m_orig"][:2]), label["m_flags"] & 0xFFFF
             fam = objgraph.ref(symbols[head].objects[0].fields.get("m_familyId"))
             docs = families.documents(path)
             if fam in docs:

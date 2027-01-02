@@ -232,6 +232,8 @@ All notable changes are listed here. The format follows
 - Text in imported drawings is sized and placed by its font's pixel metrics, which its stored height, descent and
   leading are: it was up to 0.6 pt low and 1% narrow. Against Revit's PDFs, 2,800 Arial lines of an MEP model are
   now within about 0.05 pt, and of all its text the lines within half a point go from 90.2% to 94.8%.
+- A grid's name is set as its head's label is: with its type's Width Factor, bold and italic, and at the label's own
+  place. An MEP model's 736 names of Width Factor 0.8 printed a quarter too wide.
 
 ### Changed
 

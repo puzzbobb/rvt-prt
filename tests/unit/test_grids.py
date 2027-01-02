@@ -70,3 +70,24 @@ def test_a_patterned_line_is_cut_by_the_masks_over_it_before_its_pattern_is_laid
     assert [x for p in pieces for x in p[:, 0]] == pytest.approx([0, 4, 6, 10]) and len(pieces) == 2
     [whole] = annotate._uncovered(np.array([(0.0, 5.0), (10.0, 5.0)]), masks)
     assert whole.tolist() == [[0, 5], [10, 5]]
+
+
+def test_a_grids_name_is_set_as_its_heads_label(monkeypatch):
+    # an MEP model's Verdana heads, of Width Factor 0.8, printed 2.5 pt to the side at their full width
+    monkeypatch.setattr(state, "PLAN_VIEWS", {9})
+    monkeypatch.setattr(state, "PEN_PATH", None)
+    v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), crop=(0, 0, 100, 100),
+                        scale=1 / 72 / 12, offset=(0, 0), hidden_elements=frozenset(), halftones=frozenset())
+
+    def name(**kw):
+        monkeypatch.setattr(state, "GRID_TYPES", {3: grids.GridType(0.0, None, head_half=(0.02, 0.02), size_ft=0.01, **kw)})
+        doc = pdf.new_document()
+        annotate.draw_grids(doc.new_page(width=100, height=100), [v], [grids.Grid(1, "AB", (40.0, 50.0), (80.0, 50.0), 3)])
+        [spans] = [ln["spans"] for b in pdf.open_document(pdf.finished_bytes(doc, []))[0].get_text("rawdict")["blocks"] for ln in b.get("lines", [])]
+        (ax, y), (bx, _y) = (c["origin"] for s in spans for c in s["chars"])
+        return ax, bx - ax, y
+    x, wide, y = name()
+    narrow_x, narrow, _y = name(width_factor=0.8)
+    assert narrow == pytest.approx(0.8 * wide, abs=0.05) and narrow_x > x  # still centred
+    moved_x, _wide, moved_y = name(label_at=(2 / 864, 3 / 864))
+    assert (moved_x - x, moved_y - y) == pytest.approx((2, -3), abs=0.01)
