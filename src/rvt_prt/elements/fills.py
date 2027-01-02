@@ -7,6 +7,8 @@ and its shadow), from the records' object graphs (channel 102).
 - Colour: the type's m_lineAndTextAttr.m_categoryId (a subcategory) -> its projection graphics
   style's GStyle.m_color ("Solid Gray" 192, 192, 192, as Revit prints it). A masking region
   fills white.
+- Line weight: that subcategory's projection pen, which its hatching is drawn in (pen 1, 0.354 pt
+  in a 39-sheet MEP model's prints, 0.24 in Snowdon's).
 - Pattern: the type's m_fillPatternElemId, a FillPatternElem: one with grids (patterns.py) hatches
   the region in its colour, sized on paper (FillPattern m_fpTarget 0, a drafting pattern) or
   with the view (1, a model pattern); one without (Solid fill) fills it.
@@ -30,6 +32,7 @@ class Region:
     grids: list | None = None  # its fill pattern's patterns.Grid, None for a solid fill
     model_pattern: bool = False  # the pattern's lengths are model lengths, scaled with the view
     opaque: bool = False  # its hatching hides what is under it (its type's Background)
+    pen: int | None = None  # its hatching's annotation pen (its type's Line Weight)
 
 
 @functools.cache
@@ -72,6 +75,7 @@ def _read(rf, path):
     from ..model import pens
     info = curve_info(rf, path)
     colours = pens.style_colours(str(path))
+    weights = pens.category_pens(str(path))
     projection = {cat: sid for sid, (cat, kind) in pens.style_categories(str(path)).items() if kind == pens.PROJECTION}
     from . import patterns
     types = {eid: g.objects[0].fields for eid, g in objgraph.elements(path, ("FilledRegionAttributes",))}
@@ -85,11 +89,12 @@ def _read(rf, path):
     for eid, g in objgraph.elements(path, ("FilledRegion",)):
         f = g.objects[0].fields
         sketch, type_id = objgraph.ref(f.get("m_sketchId")), objgraph.ref(f.get("m_attrId"))
-        colour, pattern = (1.0, 1.0, 1.0), None
+        colour, pattern, pen = (1.0, 1.0, 1.0), None, None
         if type_id is not None and not f.get("m_bMasking"):
             cat = objgraph.ref((types.get(type_id, {}).get("m_lineAndTextAttr") or {}).get("m_categoryId"))
             colour = colours.get(projection.get(cat), (0.0, 0.0, 0.0))
+            pen = weights.get(cat, {}).get(pens.PROJECTION)
             pattern = objgraph.ref(types.get(type_id, {}).get("m_fillPatternElemId"))
         out.append(Region(eid, objgraph.ref(f.get("m_ownerDBViewId")), colour, by_sketch.get(sketch, []),
-                          grids.get(pattern, (None, None))[1], model.get(pattern, False), types.get(type_id, {}).get("m_background") == 0))
+                          grids.get(pattern, (None, None))[1], model.get(pattern, False), types.get(type_id, {}).get("m_background") == 0, pen))
     return out

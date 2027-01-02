@@ -201,6 +201,8 @@ All notable changes are listed here. The format follows
 - A sheet list shows the sheets its filters choose, in its own sort order, not every sheet by number.
 - A schedule's "Blank row before data" and "Show Title" settings are followed.
 - Areas and volumes in schedules print in their unit (`2.30 m²` for `24.757`).
+- A filled region's hatching is drawn in its type's line weight, not at a fixed 0.24 points (an MEP
+  model's earthing details: recall from 99.07% to 99.93%).
 
 ### Changed
 

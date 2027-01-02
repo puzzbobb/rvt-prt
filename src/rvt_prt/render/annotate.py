@@ -916,7 +916,9 @@ def draw_regions(page, v, regions, curves):
             if dashes or dots:
                 x = np.array([(p[0], q[0]) for p, q in dashes] + [(p[0], p[0] + 0.1 / PT) for p in dots]) * PT
                 y = np.array([(p[1], q[1]) for p, q in dashes] + [(p[1], p[1]) for p in dots]) * PT
-                stroke_segments(page, x, y, r.colour, HATCH_PT)
+                pen = getattr(r, "pen", None)
+                width = pens.annotation_width_pt(state.PEN_PATH, pen) if state.PEN_PATH and pen else None
+                stroke_segments(page, x, y, r.colour, width or HATCH_PT)
                 n += 1
             continue
         n += _fill_polygons(page, polys, r.colour)

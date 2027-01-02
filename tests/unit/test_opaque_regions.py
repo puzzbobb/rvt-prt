@@ -35,3 +35,17 @@ def test_a_loop_inside_a_region_is_a_hole_and_one_inside_that_an_island():
     annotate._fill_polygons(page, [annotate._region_area([tuple((x * at, y * at) for x, y in s) for s in square(0.0, 1.0) + square(0.2, 0.8)])], (0.0, 0.0, 0.0))
     grey = np.asarray(pdf.rasterise(page, 72, gray=True))
     assert grey[50, 10] == 0 and grey[50, 50] == 255
+
+
+@pytest.mark.parametrize("pen, width", [(1, 0.354), (None, 0.24)])
+def test_a_regions_hatching_is_drawn_in_its_types_pen(monkeypatch, pen, width):
+    drawn = []
+    monkeypatch.setattr(annotate.state, "PEN_PATH", "x")
+    monkeypatch.setattr(annotate.pens, "annotation_width_pt", lambda path, k: {1: 0.354}[k])
+    monkeypatch.setattr(annotate, "stroke_segments", lambda page, x, y, colour, w: drawn.append(w))
+    corners = [(0, 0, 0), (0.2, 0, 0), (0.2, 0.2, 0), (0, 0.2, 0)]
+    curves = {k: SimpleNamespace(points=[corners[k], corners[(k + 1) % 4]]) for k in range(4)}
+    v = SimpleNamespace(view_id=9, view_basis=((1, 0, 0), (0, 1, 0), (0, 0, 1)), view_origin=(0, 0, 0), scale=1.0, offset=(0, 0))
+    page = pdf.new_document().new_page(width=200, height=200)
+    annotate.draw_regions(page, v, [Region(1, 9, (0.0, 0.0, 0.0), list(range(4)), [Grid(0.0, (0, 0), 0.0, 0.05, ())], pen=pen)], curves)
+    assert drawn == [width]
