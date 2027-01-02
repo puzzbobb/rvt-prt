@@ -7,6 +7,13 @@ from .primitives import PT, owner, to_sheet
 from .text import draw_text_block, scale_text
 
 
+def _sheet_scale(scale):
+    """A sheet's Scale as its title block prints it: a ratio after a space, " 1 : 100" (all seven
+    sheets of a 39-sheet MEP model whose views are at one scale)."""
+    text = scale_text(scale)
+    return f" {text}" if text.startswith("1 : ") else text
+
+
 def label_value(param, sheet, project):
     from ..elements import titleblock as T
     f = sheet.fields
@@ -18,7 +25,7 @@ def label_value(param, sheet, project):
         T.SHEET_CURRENT_REVISION: T.sheet_revision(path, revs) if path and revs else "",
         T.SHEET_DRAWN_BY: f.get("drawn_by"), T.SHEET_CHECKED_BY: f.get("checked_by"),
         T.PRINT_DATE_TIME: state.PRINT_TIME.strftime("%d/%m/%Y %H:%M:%S"),
-        T.SHEET_SCALE: (scale_text(1 / scales.pop()) if len(scales) == 1 else "As indicated") if scales else "",
+        T.SHEET_SCALE: (_sheet_scale(1 / scales.pop()) if len(scales) == 1 else "As indicated") if scales else "",
     }.get(param, getattr(sheet, "custom", {}).get(param) or project.get(param, ""))
 
 

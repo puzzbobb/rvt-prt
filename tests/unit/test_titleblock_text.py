@@ -24,6 +24,14 @@ def test_a_labels_size_is_its_fonts_capitals():
     assert [size(mm, "Arial Narrow") for mm in (2.5, 3, 5, 7)] == [10.0, 12.0, 20.0, 27.5]  # another's
 
 
+def test_a_sheets_scale_starts_with_a_space():
+    from rvt_prt.render import paper
+    from rvt_prt.render.text import wrap
+    assert paper._sheet_scale(1 / 100) == " 1 : 100"
+    assert paper._sheet_scale(1 / 96) == "1/8\" = 1'-0\""
+    assert wrap(" 1 : 100", 200, 20.0) == [" 1 : 100"]
+
+
 def test_a_line_of_one_style_has_no_runs_and_a_mixed_one_has_each():
     lines, size = titleblock.rtf_lines(r"{\rtf1\pard\fs25\i All italic:\i0\par Planning\i :\i0\par\b  Bold\b0  words \b too\b0\par}")
     assert size == 12.5

@@ -68,9 +68,9 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
     `lead`: points the first line starts in by (after a list item's tab); the rest start at 0."""
     lines = []
     for para in text.split("\n"):
-        line = ""
+        line = None  # not "": a line keeps the spaces it starts with (a title block's " 1 : 100")
         for word in para.split(" "):
-            trial = f"{line} {word}" if line else word
+            trial = word if line is None else f"{line} {word}"
             # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
             # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)
             if line and word and true_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
@@ -78,7 +78,7 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
                 line = word
             else:
                 line = trial
-        lines.append(line)
+        lines.append(line or "")
     return lines
 
 

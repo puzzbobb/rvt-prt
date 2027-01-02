@@ -197,6 +197,7 @@ All notable changes are listed here. The format follows
   an MEP model's sheets with Revit's prints).
 - Title block labels have Revit's size where a rounded factor put them half a point over (a 7 mm
   Arial Narrow sheet number is 27.5 points, not 28).
+- A title block's metric scale prints after a space, as Revit's does.
 
 ### Changed
 
