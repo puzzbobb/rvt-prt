@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, dash_spans, draw_leader, in_crop, owner, stroke_segments, to_sheet
-from .text import LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, set_len, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 TITLE_BLOCKS = -2000280
@@ -227,7 +227,7 @@ def draw_grids(page, viewports, grids):
             from ..model import gdi
             font = (gt.font, gt.bold, gt.italic)
             size = annotations.points(gt.size_ft, gt.font)
-            w = text_len(g.name, font, size) * gt.width_factor
+            w = set_len([(g.name, font)], size, gt.width_factor, text_len(g.name, font, size) * gt.width_factor)
             high, ascent = line_metrics(gt.font, size) if gdi.line_height(font, size) else ((TB_ASCENT + TB_DESCENT) * size, TB_ASCENT * size)
             x = centre.x + gt.label_at[0] * PT - (w / 2 if gt.label_flags & 0x80 else w if gt.label_flags & 0x100 else 0.0)
             y = centre.y - gt.label_at[1] * PT + ascent - (high / 2 if gt.label_flags & 0x400 else high if gt.label_flags & 0x800 else 0.0)
@@ -380,7 +380,8 @@ def draw_notes(page, v, notes):
             if line:
                 pieces = part or [(line, font)]
                 w = sum(true_len(rt, f, size) for rt, f in pieces) * wf
-                lx = left + ind + {"left": lead, "centre": max(0.0, (width - ind - w) / 2), "right": max(0.0, width - ind - w)}[t.align or h_anchor]
+                laid = set_len(pieces, size, wf, w)
+                lx = left + ind + {"left": lead, "centre": max(0.0, (width - ind - laid) / 2), "right": max(0.0, width - ind - laid)}[t.align or h_anchor]
                 ends.append((lx, lx + w))
                 if t.opaque:
                     _turned_box(page, origin, angle, (lx, top, lx + w, top + pitch), color=None, fill=(1, 1, 1), width=0)
@@ -612,7 +613,8 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             font = (t.family, bold, italic)
             wide = t.width_factor * fonts.widening(text, font)
             w = text_len(text, font, size) * wide
-            lx = {"left": 0, "centre": -w / 2, "right": -w}[align or h_anchor]
+            laid = set_len([(text, font)], size, t.width_factor, w)
+            lx = {"left": 0, "centre": -laid / 2, "right": -laid}[align or h_anchor]
             if t.width_ft and t.param is None:  # a text's word wider than its box starts at the box's left (a meter's "M",
                 # its box 0.3 mm); a label's stays about its anchor (an elevation mark's code)
                 lx = max(lx, {"left": 0, "centre": -box / 2, "right": -box}[align or h_anchor])
@@ -663,6 +665,7 @@ def draw_family_texts(page, head, angle, symbol, values):
         for text, bold, italic, *_ in lines:
             font = tb_font(bold, italic, getattr(t, "family", family))
             w = text_len(text, font, size)
+            w = set_len([(text, font)], size, 1.0, w)
             lx = {"left": ox, "centre": ox - w / 2, "right": ox - w}[h]
             put_text(page, to_page(lx, base), text, fontname=font, fontsize=size, rotate=angle)
             base -= pitch

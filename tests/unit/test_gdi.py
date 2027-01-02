@@ -85,3 +85,15 @@ def test_an_imported_texts_size_comes_of_its_lines_descent():
     assert gdi.em_of_height(arial, 19 / 101) == pytest.approx(91 / 101)
     assert gdi.em_of_height(arial, 0.25) is None  # no size of Arial's
     assert gdi.em_of_height(("No Such Font", False, False), 0.19) is None
+
+
+def test_a_line_is_centred_by_its_laid_out_width(monkeypatch):
+    from rvt_prt.render import text
+    font, bold = ("Arial", False, False), ("Arial", True, False)
+    monkeypatch.setattr(gdi, "exact", lambda f: True)
+    monkeypatch.setattr(gdi, "_advance", lambda f, px, ch: 10)
+    pixel = 72 / gdi.DPI
+    assert text.set_len([("abc", font)], 10.0, 0.8, 5.0) == pytest.approx(31 * pixel * 0.8)
+    assert text.set_len([("ab", font), ("c", bold)], 10.0, 1.0, 5.0) == pytest.approx(31 * pixel)  # one line, one more pixel
+    monkeypatch.setattr(gdi, "exact", lambda f: f == font)
+    assert text.set_len([("ab", font), ("c", bold)], 10.0, 1.0, 5.0) == 5.0  # not measured as Revit did: as printed

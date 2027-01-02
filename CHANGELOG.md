@@ -234,6 +234,9 @@ All notable changes are listed here. The format follows
   now within about 0.05 pt, and of all its text the lines within half a point go from 90.2% to 94.8%.
 - A grid's name is set as its head's label is: with its type's Width Factor, bold and italic, and at the label's own
   place. An MEP model's 736 names of Width Factor 0.8 printed a quarter too wide.
+- Centred and right-aligned notes, labels and title block texts are centred by the width Revit lays them out at, not
+  their printed letters'. With Verdana installed, a 226-sheet MEP model's lines within 0.1 pt of Revit's go from 68% to
+  84%. Schedules' cells stay centred by their letters: Revit's are, as two models' prints show.
 
 ### Changed
 

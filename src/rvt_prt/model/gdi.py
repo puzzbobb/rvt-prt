@@ -12,6 +12,9 @@ some sizes (Arial's 8 pt line is 318 of them, not 324):
   table's where it has the size), and a pixel;
 - a text type's Width Factor squeezes the line so laid out.
 
+Verdana played no part in finding this: with its own file (2.43), an MEP model's 3,086 Verdana notes are as high
+as the rule has them in all but 14, and of as many lines in all but 7.
+
 So a line's height is not a constant of its font: Arial's is 1.125 of its size at 10 pt, 1.148 at 8
 and 1.113 at 14."""
 import functools

@@ -86,6 +86,17 @@ def laid_len(text, font, size):
     return gdi.width(text, font, size) if gdi.exact(font) else true_len(text, font, size)
 
 
+def set_len(pieces, size, width_factor, printed):
+    """The width Revit centres or right-aligns a line of [(text, font)] by: as it laid it out, which the
+    printed letters, `printed` points wide, run a little over or short of. So a centred label of an MEP
+    model's Verdana starts 0.13, 0.18 or -0.21 points off its letters' centre, as half the difference is."""
+    from ..model import gdi
+    if not all(gdi.exact(f) for _t, f in pieces):
+        return printed
+    pixel = 72 / gdi.DPI  # each run's width counts the line's one more pixel
+    return (sum(laid_len(t, f, size) for t, f in pieces if t) - pixel * (sum(1 for t, _f in pieces if t) - 1)) * width_factor
+
+
 def _pieces(text, hyphens=True):
     """[(what joins it to the piece before, a space or nothing, piece)]: a text cut where its lines may
     break, at its spaces alone without `hyphens`."""
@@ -329,7 +340,8 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
         if text:
             pieces = runs or [(text, font)]
             w = sum(true_len(t, f, size) for t, f in pieces) * wf
-            lx = {"left": left + lead, "centre": x - w / 2, "right": x - w}[h]
+            laid_w = set_len(pieces, size, wf, w)
+            lx = {"left": left + lead, "centre": x - laid_w / 2, "right": x - laid_w}[h]
             if under:
                 draw_underline(page, lambda along, down, lx=lx, y0=base_y: at_page(lx + along, y0 + down), w, size, bold)
             for t, f in pieces:
