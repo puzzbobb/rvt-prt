@@ -203,6 +203,8 @@ All notable changes are listed here. The format follows
 - Areas and volumes in schedules print in their unit (`2.30 m²` for `24.757`).
 - A filled region's hatching is drawn in its type's line weight, not at a fixed 0.24 points (an MEP
   model's earthing details: recall from 99.07% to 99.93%).
+- Detail lines whose style is named only on the line itself print in it: an MEP model's busbars are thick and
+  orange, not thin and black (five LV schematics' recall from about 99.5% to 99.9%).
 
 ### Changed
 

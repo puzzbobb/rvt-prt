@@ -14,7 +14,7 @@ and its shadow), from the records' object graphs (channel 102).
   with the view (1, a model pattern); one without (Solid fill) fills it.
 - Background: the type's m_background, 0 opaque (a hatched region hides what is under it), 1
   transparent (an MEP model's "out of scope" hatching over a CAD floor plan, of the first kind).
-- A curve's line style is its curve's m_GInfo.m_categoryId (a GStyleElem); -2000064 is
+- A curve's line style is its curve's m_GInfo.m_categoryId (a GStyleElem; annotations.curve_style); -2000064 is
   OST_InvisibleLines, which Revit does not print (the shadows' boundaries).
 """
 import functools
@@ -39,12 +39,12 @@ class Region:
 def curve_info(rf, path):
     """{CurveElem id: (style id, sketch id)}."""
     from ..core import objgraph
-    from .annotations import curve_object
+    from .annotations import curve_object, curve_style
     out = {}
     for eid, g in objgraph.elements(path, ("CurveElem",)):
         curve = curve_object(g)
         sketch = next((o for o in g.objects if o.name == "SketchMembership"), None)
-        style = objgraph.ref(curve.fields["m_GInfo"]["m_categoryId"]) if curve else None
+        style = curve_style(g, curve) if curve else None
         out[eid] = (style, objgraph.ref(sketch.fields.get("m_groupId")) if sketch else None)
     return out
 

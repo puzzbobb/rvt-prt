@@ -1,7 +1,7 @@
 """Unit tests for which curve object a CurveElem's record stands for."""
 from types import SimpleNamespace as NS
 
-from rvt_prt.elements.annotations import curve_object
+from rvt_prt.elements.annotations import curve_object, curve_style
 
 CENTRE = NS(name="GLine", fields={"m_endParams": [0.0, 0.0]})
 ARC = NS(name="GArc", fields={"m_endParams": [0.0, 1.5]})
@@ -33,3 +33,11 @@ def test_a_detail_spline_is_its_spline_not_the_line_between_its_ends():
     spline = NS(name="GNurbSpline", fields={})
     driver, drawn = NS(name="CurveElemDriver", fields={"m_pCrv": "p"}), NS(name="MultilineData", fields={"m_oCrv": "q"})
     assert curve_object(Graph([driver, drawn, LINE, spline], {(0, "p"): 2, (1, "q"): 3})) is spline
+
+
+def test_a_curve_without_a_style_takes_its_elements():
+    ref = lambda i: {"m_id": {"m_id64": i}}
+    curve = lambda style: NS(name="GLine", fields={"m_GInfo": {"m_categoryId": ref(style)}})
+    graph = Graph([NS(name="CurveElem", fields={"m_categoryId": ref(70)})])
+    assert (curve_style(graph, curve(-1)), curve_style(graph, curve(50))) == (70, 50)
+    assert curve_style(Graph([NS(name="CurveElem", fields={"m_categoryId": ref(-1)})]), curve(-1)) is None

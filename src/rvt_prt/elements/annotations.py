@@ -494,10 +494,20 @@ def curve_object(g):
     return (real or curves or [None])[0]
 
 
+def curve_style(g, curve):
+    """The line style (a GStyleElem) of a CurveElem graph's `curve`: what its m_GInfo names, else what
+    the element does (m_categoryId). Where both are set they are one, on all 35,759 curves of three
+    models; 657 others name it on the element alone (an MEP model's orange busbars, which had
+    printed as thin black lines)."""
+    from ..core import objgraph
+    style = objgraph.ref((curve.fields.get("m_GInfo") or {}).get("m_categoryId"))
+    return objgraph.ref(g.objects[0].fields.get("m_categoryId")) if style is None else style
+
+
 def _detail_curves(rf, path):
     """CurveElem records (detail and model lines): m_ownerDBViewId and the curve its
-    m_pCurveDriver holds (curve_object, in the record's graph), and the line style
-    its m_GInfo names."""
+    m_pCurveDriver holds (curve_object, in the record's graph), and its line
+    style (curve_style)."""
     from ..core import objgraph
     from . import savedgraphics
     out = []
@@ -509,7 +519,7 @@ def _detail_curves(rf, path):
         if pts is None:
             continue
         owner = objgraph.ref(g.objects[0].fields.get("m_ownerDBViewId"))
-        style = objgraph.ref((curve.fields.get("m_GInfo") or {}).get("m_categoryId"))
+        style = curve_style(g, curve)
         out.append(DetailCurve(eid, owner if owner is not None else 2**64 - 1, [tuple(float(x) for x in q) for q in pts],
                                style))
     return out
