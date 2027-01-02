@@ -25,7 +25,7 @@ def _metrics(em=1000, ascent=900, descent=200):
 @pytest.fixture
 def plain(monkeypatch):
     """A font of 1,000 units to the em whose "i" is 0.25 wide and every other character 0.51."""
-    monkeypatch.setattr(gdi, "_file_tables", lambda font: ((1000, 900, 200, {43: (39, 10)}, {}), True))
+    monkeypatch.setattr(gdi, "_file_tables", lambda font: ((1000, 900, 200, {43: (39, 10)}, {}, b""), True))
     monkeypatch.setattr(fonts, "text_length", lambda t, font, size: sum(0.25 if c == "i" else 0.51 for c in t) * size)
     monkeypatch.setattr(gdi, "exact", lambda font: True)
     for fn in (gdi.line_height, gdi._advance):
@@ -60,10 +60,10 @@ def test_a_font_files_tables_are_read(tmp_path):
     vdmx += struct.pack(">HBB", 1, 43, 43) + struct.pack(">Hhh", 43, 99, -99) + struct.pack(">HBB", 1, 43, 43) + struct.pack(">Hhh", 43, 39, -10)
     hdmx = struct.pack(">HhI", 0, 1, 8) + bytes((43, 30, 5, 22, 30, 11, 0, 0))
     path = tmp_path / "plain.ttf"
-    path.write_bytes(_font_file({**_metrics(), b"VDMX": vdmx, b"hdmx": hdmx}))
-    em, ascent, descent, heights, widths = gdi._tables(str(path))
+    path.write_bytes(_font_file({**_metrics(), b"VDMX": vdmx, b"hdmx": hdmx, b"LTSH": struct.pack(">HHBB", 0, 2, 1, 60)}))
+    em, ascent, descent, heights, widths, linear = gdi._tables(str(path))
     assert (em, ascent, descent, heights) == (1000, 900, 200, {43: (39, 10)})  # the square pixels' group
-    assert list(widths[43][:4]) == [5, 22, 30, 11]
+    assert list(widths[43][:4]) == [5, 22, 30, 11] and list(linear) == [1, 60]
     (tmp_path / "other.otf").write_bytes(b"OTTO" + b"\0" * 40)
     assert gdi._tables(str(tmp_path / "other.otf")) is None
 
@@ -105,3 +105,33 @@ def test_a_text_all_of_one_style_is_laid_out_in_it():
     assert one_style([bold, ("", False, False), bold]) == (True, False)  # a blank line has no say
     assert one_style([bold, plain]) == one_style([]) == one_style(None) == (False, False)
     assert one_style([("A b", True, False, 0, 0, [("A ", True, False), ("b", False, False)])]) == (False, False)
+
+
+class _Glyphs:
+    def has_glyph(self, code):
+        return 1 if chr(code) == "i" else 2
+
+
+def test_a_character_under_its_threshold_is_as_wide_as_its_instructions_leave_it(plain, monkeypatch):
+    # LTSH: "i" scales from 60 pixels up, the rest at any size
+    monkeypatch.setattr(gdi, "_file_tables", lambda font: ((1000, 900, 200, {}, {}, bytes((1, 60, 1))), True))
+    monkeypatch.setattr(fonts, "font_object", lambda font: _Glyphs())
+    monkeypatch.setattr(gdi, "_hinted", lambda font, px, glyph: 14.0)
+    assert gdi.width("aia", FONT, 10.0) == pytest.approx((27 + 14 + 27 + 1) * 72 / 384)  # 53 pixels: 13 by rounding
+    assert gdi.width("aia", FONT, 12.0) == pytest.approx((33 + 16 + 33 + 1) * 72 / 384)  # 64: it scales
+    gdi._advance.cache_clear()
+    monkeypatch.setattr(gdi, "_hinted", lambda font, px, glyph: None)  # the extension not here
+    assert gdi.width("aia", FONT, 10.0) == pytest.approx((27 + 13 + 27 + 1) * 72 / 384)
+
+
+@pytest.mark.skipif(fonts._find("Verdana", False, False)[1] != "Verdana", reason="needs Verdana")
+@pytest.mark.parametrize("size, wider", [(8, "T"), (10, "I"), (13.5, "Iil")])
+def test_verdanas_letters_are_as_wide_as_an_mep_models_notes_store_them(size, wider):
+    font, px = ("Verdana", False, False), gdi.pixels(size)
+    for c in "AEIMTailmt":
+        assert gdi._advance(font, px, c) == round(fonts.text_length(c, font, 1.0) * px) + (c in wider)
+
+
+def test_tab_stops_are_whole_pixels():
+    assert gdi.tab_pt(369) == pytest.approx(98 * 72 / 384)  # 98.4 pixels, an MEP model's legends'
+    assert gdi.tab_pt(720) == pytest.approx(36.0)

@@ -309,6 +309,7 @@ def draw_notes(page, v, notes):
         return 0
     H = page.rect.height
     n = 0
+    from ..model import gdi
     for t in notes:
         if t.owner_view != owner(v) or t.element_id in v.hidden_elements:
             continue
@@ -346,10 +347,15 @@ def draw_notes(page, v, notes):
             # tab stop: "-", tab, text on a line broken inside a list's item, that starts at the
             # item's indent and whose next lines go back to it (an MEP model's mechanical notes)
             lead = 0.0  # the text's start past the indent
+            spare = 0.0  # what its first line may take more, in points
             if prefix is not None:  # empty where the line begins with its tab (a notes' sub-list)
                 end = ind + first / 20.0 * wf + true_len(prefix, font, size) * wf
                 if first >= 0:
-                    lead = tab_stop(end, t.tab / 20.0 * wf) - ind
+                    lead = tab_stop(end, gdi.tab_pt(t.tab) * wf) - ind
+                    # the pixel a line is wider than its letters is not counted after a stop: so of the one such
+                    # item near its box (an MEP model's legend, 1,604 pixels in 1,604.3, whole), and against none
+                    # of the 74 lists whose stored heights say how many lines Revit gave them
+                    spare = 72 / gdi.DPI * wf if gdi.exact(font) else 0.0
                 else:  # a number too wide for its indent ("10."): the text a space after it
                     lead = max(0.0, end + true_len(" ", font, size) * wf - ind)
             whole_slack, slack = _slack(font, size)
@@ -359,15 +365,15 @@ def draw_notes(page, v, notes):
                     whole_slack, slack = (min(x) for x in zip(*(_slack(f, size) for _rt, f in pieces), strict=True))
                 spaces = len(pieces[-1][0]) - len(pieces[-1][0].rstrip(" ")) if pieces else 0  # at a line's end they hang past the box
                 over = true_len(" " * spaces, pieces[-1][1], size) if spaces else 0.0
-                fits = lead + (sum(laid_len(rt, f, size) for rt, f in pieces) - over) * wf <= room - ind + whole_slack
+                fits = lead - spare + (sum(laid_len(rt, f, size) for rt, f in pieces) - over) * wf <= room - ind + whole_slack
                 factor = wf * (1.0 if fits or whole_slack == slack else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-                for k, part in enumerate(wrap_runs(pieces, room - ind + (whole_slack if fits else slack), size, factor, lead)):
+                for k, part in enumerate(wrap_runs(pieces, room - ind + (whole_slack if fits else slack), size, factor, lead - spare)):
                     lines.append(("".join(rt for rt, _f in part), font, ind,
                                   (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, part, under, lead if k == 0 else 0.0))
                 continue
-            fits = lead + laid_len(text.rstrip(" "), font, size) * wf <= room - ind + whole_slack  # a box fitted to its text
+            fits = lead - spare + laid_len(text.rstrip(" "), font, size) * wf <= room - ind + whole_slack  # a box fitted to its text
             factor = wf * (1.0 if fits or whole_slack == slack else WRAP_WIDTH_FACTOR.get(t.family.lower(), 1.0))
-            for k, part in enumerate(wrap(text, room - ind + (whole_slack if fits else slack), size, font, factor, lead) if text else [""]):
+            for k, part in enumerate(wrap(text, room - ind + (whole_slack if fits else slack), size, font, factor, lead - spare) if text else [""]):
                 lines.append((part, font, ind, (prefix, ind + first / 20.0 * wf) if k == 0 and prefix else None, None, under, lead if k == 0 else 0.0))
         h_anchor, v_anchor = t.anchor()
         pitch, ascent = line_metrics(t.family, size, one_style(t.lines))

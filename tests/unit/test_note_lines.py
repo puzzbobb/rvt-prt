@@ -33,7 +33,7 @@ def test_a_tab_past_the_indent_goes_to_the_next_stop_and_later_lines_to_the_inde
     text = "-\tON CONNECTION TO ALL EQUIPMENT"
     got = _print(monkeypatch, text, [(text, False, False, 400, 0)], 150, tab=400)
     assert got[0][:2] == ("-", pytest.approx(20))
-    assert got[1][1] == pytest.approx(40) and got[2][1] == pytest.approx(20)
+    assert got[1][1] == pytest.approx(39.75) and got[2][1] == pytest.approx(20)  # stops of 106 whole pixels, not 106.7
 
 
 def test_a_number_wider_than_its_hanging_indent_pushes_its_text(monkeypatch):
@@ -91,7 +91,7 @@ def test_a_word_wider_than_its_box_starts_at_its_left(monkeypatch):
 
 def test_a_line_that_begins_with_a_tab_starts_at_the_first_stop(monkeypatch):
     got = _print(monkeypatch, "\t- PUMPS", [("\t- PUMPS", False, False, 0, 0)], 300, tab=283)
-    assert [(t, pytest.approx(x)) for t, x, _y in got if t] == [("- PUMPS", 283 / 20)]
+    assert [(t, pytest.approx(x)) for t, x, _y in got if t] == [("- PUMPS", 75 * 72 / 384)]  # 75.5 pixels
 
 
 def test_a_line_breaks_after_a_hyphen_only_before_a_letter():

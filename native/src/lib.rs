@@ -12,6 +12,7 @@ use rvt::walker::WalkerLimits;
 mod behind;
 mod cover;
 mod hatch;
+mod hinted;
 mod strokes;
 mod brep;
 mod ifc_names;
@@ -199,6 +200,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cover::covered_spans, m)?)?;
     m.add_function(wrap_pyfunction!(strokes::stroke_text, m)?)?;
     m.add_function(wrap_pyfunction!(hatch::hatch_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(hinted::hinted_advances, m)?)?;
     m.add_function(wrap_pyfunction!(tri::triangulate, m)?)?;
     m.add(
         "GEOMETRY_RELEASES",
