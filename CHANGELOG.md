@@ -205,6 +205,7 @@ All notable changes are listed here. The format follows
   model's earthing details: recall from 99.07% to 99.93%).
 - Detail lines whose style is named only on the line itself print in it: an MEP model's busbars are thick and
   orange, not thin and black (five LV schematics' recall from about 99.5% to 99.9%).
+- Notes break a line after a hyphen where a letter follows, as Revit does ("E-00-680-" / "xx-010").
 
 ### Changed
 

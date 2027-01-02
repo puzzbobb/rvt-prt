@@ -88,3 +88,15 @@ def test_a_word_wider_than_its_box_starts_at_its_left(monkeypatch):
 def test_a_line_that_begins_with_a_tab_starts_at_the_first_stop(monkeypatch):
     got = _print(monkeypatch, "\t- PUMPS", [("\t- PUMPS", False, False, 0, 0)], 300, tab=283)
     assert [(t, pytest.approx(x)) for t, x, _y in got if t] == [("- PUMPS", 283 / 20)]
+
+
+def test_a_line_breaks_after_a_hyphen_only_before_a_letter():
+    from rvt_prt.render import text
+    font = ("Arial Narrow", False, False)
+    wide = lambda t: text.true_len(t, font, 10.0) + 0.1
+    assert text.wrap("refer to E-00-680-xx-010", wide("refer to E-00-680-"), 10.0, font) == ["refer to E-00-680-", "xx-010"]
+    assert text.wrap("refer to E-00-680-010", wide("refer to E-00-680-"), 10.0, font) == ["refer to", "E-00-680-010"]
+    assert text.wrap("on - off", wide("on - off"), 10.0, font) == ["on - off"]
+    pieces = [("refer to ", font), ("NON-COMBUSTIBLE", ("Arial Narrow", True, False))]
+    got = text.wrap_runs(pieces, wide("refer to ") + 30.0, 10.0)
+    assert ["".join(t for t, _f in ln) for ln in got] == ["refer to NON-", "COMBUSTIBLE"]

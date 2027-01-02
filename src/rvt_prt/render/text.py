@@ -1,6 +1,7 @@
 """Fonts and text: embedded fonts, text widths, word wrap, notes' line metrics, text blocks hung
 from a TextData anchor."""
 import math
+import re
 from fractions import Fraction
 
 
@@ -62,6 +63,18 @@ ASCENT = 0.905  # Arial ascent, x the text size
 WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 
 
+# where a line may break besides a space: after a hyphen within a word, before a letter. All 42 lines
+# Revit ends at one in two MEP models' prints go on with a letter ("E-00-680-" / "xx-010", "NON-" /
+# "COMBUSTIBLE"), none with a digit
+HYPHEN_BREAK = re.compile(r"(?<=\w-)(?=[^\W\d_])")
+
+
+def _pieces(text):
+    """[(what joins it to the piece before, a space or nothing, piece)]: a text cut where its lines may
+    break."""
+    return [(" " if k == 0 else "", piece) for word in text.split(" ") for k, piece in enumerate(HYPHEN_BREAK.split(word))]
+
+
 def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
     """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept,
     spaces at a line's end not measured.
@@ -69,8 +82,8 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
     lines = []
     for para in text.split("\n"):
         line = None  # not "": a line keeps the spaces it starts with (a title block's " 1 : 100")
-        for word in para.split(" "):
-            trial = word if line is None else f"{line} {word}"
+        for join, word in _pieces(para):
+            trial = word if line is None else line + join + word
             # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
             # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)
             if line and word and true_len(trial.rstrip(" "), font, size) * factor > width_pt - (lead if not lines else 0.0):
@@ -85,15 +98,13 @@ def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
 def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
     """wrap() of a line in runs of their own fonts ([(text, font)]): [[(text, font)]] per line,
     broken between words as wrap breaks them, each run keeping its font; `lead` as wrap's."""
-    words = []  # [[(text, font)]]: a word may span runs ("Origin" bold, "." regular)
+    words = []  # [(join, [(text, font)])]: a word may span runs ("Origin" bold, "." regular)
     for text, font in pieces:
-        for k, part in enumerate(text.split(" ")):
-            if k > 0:
-                words.append([])  # a space: the next word begins
-            if not words:
-                words.append([])
+        for k, (join, part) in enumerate(_pieces(text)):
+            if k > 0 or not words:  # a space or a hyphen: the next word begins
+                words.append((join, []))
             if part:
-                words[-1].append((part, font))
+                words[-1][1].append((part, font))
     lines, line = [], []
 
     def length(ws):
@@ -102,7 +113,7 @@ def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
 
     for word in words:
         trial = line + [word]
-        if line and word and length(trial) * factor > width_pt - (lead if not lines else 0.0):
+        if line and word[1] and length(trial) * factor > width_pt - (lead if not lines else 0.0):
             lines.append(_joined(line))
             line = [word]
         else:
@@ -112,11 +123,12 @@ def wrap_runs(pieces, width_pt, size, factor=1.0, lead=0.0):
 
 
 def _joined(words):
-    """Words ([[(text, font)]]) as one line's runs, a space between words, runs of one font merged."""
+    """Words ([(join, [(text, font)])]) as one line's runs, each after what joins it to the word before,
+    runs of one font merged."""
     out = []
-    for k, word in enumerate(words):
+    for k, (join, word) in enumerate(words):
         if k > 0 and out:  # the space between words, in the font of the run before it
-            out[-1] = (out[-1][0] + " ", out[-1][1])
+            out[-1] = (out[-1][0] + join, out[-1][1])
         for t, f in word:
             if out and out[-1][1] == f:
                 out[-1] = (out[-1][0] + t, f)
