@@ -188,6 +188,10 @@ All notable changes are listed here. The format follows
 - A symbol's label whose text parameter is left empty prints nothing, not its family's sample text ("N/C").
 - A filled region keeps its holes: an MEP model's earthing schematic had its white rooms grey (precision 98.7% to 99.8%).
 - A line pattern's dots are 1.5 points long, as Revit prints them, and lengthen the pattern (they hardly showed).
+- A schedule prints the values a symbol holds of its own even where they are empty or nought: its
+  type's had been printed instead, and a 0 left blank for Revit's `0 A`. Only the columns set to
+  calculate totals are summed. One of an MEP model's cable schedules goes from 97.5% to 99.9%
+  precision.
 
 ### Changed
 

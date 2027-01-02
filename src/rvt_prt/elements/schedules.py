@@ -27,6 +27,7 @@ class Field:
     hidden: bool = False
     field_id: int | None = None  # ScheduleFieldId, as sort fields and filters name it
     number_format: tuple | None = None  # (unit, symbol, accuracy) its numbers print in (units.format_number)
+    total: bool = False  # "Calculate totals" (m_displayType 1): summed in footers and the grand total
 
 
 @dataclass
@@ -196,7 +197,8 @@ def _definitions(rf, path):
                 fld_width = fo.fields.get("m_columnWidth", 0.0)
                 hidden = bool(fo.fields.get("m_hidden"))
                 param = _cat_id(fo.fields.get("m_paramElemId")) or 0
-                f_item = Field(fld_name, param, fld_width, hidden, f_id, _number_format(path, g, fo, param))
+                f_item = Field(fld_name, param, fld_width, hidden, f_id, _number_format(path, g, fo, param),
+                               fo.fields.get("m_displayType") == 1)
                 fields.append(f_item)
                 if hidden:
                     hidden_names.append(fld_name)
@@ -477,7 +479,10 @@ def family_items(path, category):
     """The schedule items of a category of family instances (a schedule of generic annotations,
     say): [{param: (text, sort key, number or None)}], each instance's family parameters, shared
     ones included, by parameter id (FamilyParams m_params: its type's, then its type variant's,
-    then its own; m_str for text), and its family and type names."""
+    then its own; m_str for text), and its family and type names. The last to hold a parameter
+    gives its value, an empty one too: 12 symbols of an MEP model's cable schedules hold no device,
+    cores or 0 A of their own where their variant names a breaker of 800 A, and Revit prints
+    them blank and "0 A"."""
     from ..core import diskcache
     return diskcache.cached(path, f"schedule_family_items_{-category}", ITEM_MODULES + ("families",),
                             lambda: _family_items(path, category))
@@ -509,9 +514,8 @@ def _family_items(path, category):
                     if pid is None:
                         continue
                     text = e.get("m_str") or ""
-                    number = e.get("m_value") if not text and e.get("m_value") else None
-                    if text or number is not None or pid not in row:
-                        row[pid] = (text, text if text else (number or 0.0), number)
+                    number = None if text else e.get("m_value") or 0.0
+                    row[pid] = (text, text or number, number)
         out.append(row)
     return out
 
@@ -655,7 +659,7 @@ def table_rows(sched, elements):
         row = [""] * len(visible)
         for i, f in enumerate(visible):
             nums = [e[f.param][2] for e in group if f.param in e and e[f.param][2] is not None]
-            if nums:
+            if nums and f.total:
                 row[i] = f"{round(sum(nums))} SF"
         row[0] = first
         return row

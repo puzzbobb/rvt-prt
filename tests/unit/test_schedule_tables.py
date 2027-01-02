@@ -43,3 +43,34 @@ def test_a_heading_wraps_at_spaces_to_its_column():
 def test_text_sizes_round_up_to_the_half_point():
     from rvt_prt.elements.schedules import CellStyle
     assert [CellStyle("Arial", px).size_pt for px in (12, 18, 9, 18.9, 9.45)] == [12.5, 19, 9.5, 20, 10]
+
+
+def test_a_zero_prints_with_its_unit():
+    items = [{GROUP: ("A", "A", None), REF: ("1", "1", None), AMPS: ("", 0.0, 0.0)}]
+    assert table_rows(schedule(0), items) == [("row", ["1", "0 kA"])]
+
+
+def test_only_a_field_that_calculates_totals_is_summed():
+    plain, summed = schedule(0x04), schedule(0x04)
+    summed.fields[2].total = True
+    assert [r for k, r in table_rows(plain, ITEMS) if k == "footer"] == [["", ""], ["", ""]]
+    assert [r for k, r in table_rows(summed, ITEMS) if k == "footer"] == [["", "36000 SF"], ["", "50000 SF"]]
+
+
+def test_a_symbols_own_empty_value_stands_over_its_types(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from rvt_prt.elements import families, schedules
+    ref = lambda i: {"m_id": {"m_id64": i}}
+    params = lambda *v: NS(name="FamilyParams", fields={"m_params": [
+        {"m_paramId": ref(p), "m_str": t, "m_value": n} for p, t, n in v]})
+    graphs = {1: NS(objects=[NS(name="FamilyInstance", fields={"m_masterSymbolId": ref(2)}),
+                             NS(name="InstanceInfo", fields={"m_symbolId": ref(3)}), params((REF, "", 0.0), (AMPS, "", 0.0))]),
+              2: NS(objects=[NS(name="SymbolInfo", fields={"m_name": "T"})]),
+              3: NS(objects=[params((REF, "MCCB", 0.0), (AMPS, "", 800.0), (GROUP, "G", 0.0))])}
+    recs = NS(project=None, of=lambda names, doc: [1], graph=graphs.get)
+    monkeypatch.setattr(families, "records", lambda path: recs)
+    monkeypatch.setattr(families, "documents", lambda path: {9: NS(category=-5, name="F")})
+    monkeypatch.setattr(families, "instance_family", lambda recs, iid: 9)
+    [row] = schedules._family_items("x", -5)
+    assert (row[REF][0], row[AMPS][2], row[GROUP][0]) == ("", 0.0, "G")
