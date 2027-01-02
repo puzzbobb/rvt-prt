@@ -125,3 +125,17 @@ def test_a_box_a_line_higher_than_its_many_lines_has_one_broken():
     words = [(f"line{k}", False, False) for k in range(11)] + [("one that breaks", False, False)]
     text.draw_text_block(page, (0.1, 0.6), 50 / 864, 0x240, words, 10.0, "Arial Narrow", nominal=7.09, box_height=13 * 11.81)
     assert len({round(w[1]) for w in page.get_text("words")}) == 13
+
+
+def test_a_label_wraps_at_its_box_unless_its_values_keep_their_spaces():
+    from rvt_prt.elements import families
+    assert families._wrap_width({"m_lineWidth": 0.1667}) == 0.1667
+    assert families._wrap_width({"m_lineWidth": 0.1667, "m_useNonBreakSpaces": True}) is None  # "Wrap between parameters only"
+    assert families._wrap_width({"m_lineWidth": 0.1667, "m_bNoWrapping": True}) is None
+    assert families._wrap_width({"m_lineWidth": 0.0}) is None
+
+
+def test_a_labels_value_does_not_break_at_its_hyphens():
+    from rvt_prt.render.text import wrap
+    assert wrap("AB-CD-EF GH", 12, 10.0) == ["AB-", "CD-", "EF", "GH"]
+    assert wrap("AB-CD-EF GH", 12, 10.0, hyphens=False) == ["AB-CD-EF", "GH"]

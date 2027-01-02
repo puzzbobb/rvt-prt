@@ -216,6 +216,8 @@ All notable changes are listed here. The format follows
   to 99.61%).
 - A view filter's solid fill paints a symbol's masks and regions, as it does a model's surfaces: a schematic's
   cables print as the heavy red bars Revit's do.
+- A family's label wraps at its box, whose width was never read, and at its spaces alone; one set to
+  "Wrap between parameters only" keeps each value whole.
 
 ### Changed
 

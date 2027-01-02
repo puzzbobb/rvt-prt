@@ -69,20 +69,22 @@ WRAP_WIDTH_FACTOR = {"trebuchet ms": 1.0085}
 HYPHEN_BREAK = re.compile(r"(?<=\w-)(?=[^\W\d_])")
 
 
-def _pieces(text):
+def _pieces(text, hyphens=True):
     """[(what joins it to the piece before, a space or nothing, piece)]: a text cut where its lines may
-    break."""
-    return [(" " if k == 0 else "", piece) for word in text.split(" ") for k, piece in enumerate(HYPHEN_BREAK.split(word))]
+    break, at its spaces alone without `hyphens`."""
+    return [(" " if k == 0 else "", piece) for word in text.split(" ")
+            for k, piece in enumerate(HYPHEN_BREAK.split(word) if hyphens else (word,))]
 
 
-def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0):
+def wrap(text, width_pt, size, font="helv", factor=1.0, lead=0.0, hyphens=True):
     """Greedy word wrap at `width_pt` (Helvetica, Arial's metrics, by default); explicit breaks kept,
     spaces at a line's end not measured.
-    `lead`: points the first line starts in by (after a list item's tab); the rest start at 0."""
+    `lead`: points the first line starts in by (after a list item's tab); the rest start at 0.
+    `hyphens`: whether a line may break after one (_pieces)."""
     lines = []
     for para in text.split("\n"):
         line = None  # not "": a line keeps the spaces it starts with (a title block's " 1 : 100")
-        for join, word in _pieces(para):
+        for join, word in _pieces(para, hyphens):
             trial = word if line is None else line + join + word
             # spaces at the end of a line hang past the box, as Revit's do (a schematic's note of two
             # lines, its first ending in a space 0.4 pt over its box, had printed a blank line between)

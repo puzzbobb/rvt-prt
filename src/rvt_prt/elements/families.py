@@ -558,8 +558,16 @@ def _family_texts(path, family_id, standalone):
         out.append(FamilyText(tuple(f["m_orig"]), tuple(f["m_upVec"]), tuple(f["m_baseVec"]), lines, size,
                               titleblock.rtf_family(rtf), f["m_flags"] & 0xFFFF, align, boxed, param, i,
                               _type_colour(path, recs, objgraph.ref(f.get("m_attrId"))), _width_factor(recs, objgraph.ref(f.get("m_attrId"))),
-                              f.get("m_width") or None, parts if len(parts) > 1 else []))
+                              _wrap_width(f), parts if len(parts) > 1 else []))
     return out
+
+
+def _wrap_width(f):
+    """The width a family's text or label (its fields `f`) wraps at, feet; None where its lines stay
+    whole: m_bNoWrapping, or m_useNonBreakSpaces, a label's "Wrap between parameters only", whose
+    values keep their spaces together (an MEP model's room tags run past their boxes; its schematic
+    rooms' labels, without it, wrap)."""
+    return None if f.get("m_bNoWrapping") or f.get("m_useNonBreakSpaces") else f.get("m_lineWidth") or None
 
 
 def _width_factor(recs, type_id):

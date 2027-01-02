@@ -586,7 +586,9 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
                 font = (t.family, ln[1], ln[2])
                 over, slack = _slack(font, size)
                 fits = true_len(ln[0].rstrip(" "), font, size) * t.width_factor <= box + over
-                broken += [(part, *ln[1:]) for part in ([ln[0]] if fits else wrap(ln[0], box + slack, size, font, t.width_factor))]
+                # a label breaks at spaces alone: an elevation mark's code of four hyphens stays whole in a
+                # box a third its width, on 18 sheets (the one such label seen; notes do break there)
+                broken += [(part, *ln[1:]) for part in ([ln[0]] if fits else wrap(ln[0], box + slack, size, font, t.width_factor, hyphens=t.param is None))]
             src = broken
         height = (len(src) + empty) * pitch
         top = {"top": 0, "middle": -height / 2, "bottom": -height}[v_anchor]
@@ -608,7 +610,8 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
             wide = t.width_factor * fonts.widening(text, font)
             w = text_len(text, font, size) * wide
             lx = {"left": 0, "centre": -w / 2, "right": -w}[align or h_anchor]
-            if t.width_ft:  # a word wider than its box starts at the box's left (a meter's "M", its box 0.3 mm)
+            if t.width_ft and t.param is None:  # a text's word wider than its box starts at the box's left (a meter's "M",
+                # its box 0.3 mm); a label's stays about its anchor (an elevation mark's code)
                 lx = max(lx, {"left": 0, "centre": -box / 2, "right": -box}[align or h_anchor])
             ly = top + NOTE_ASCENT.get(t.family.lower(), ASCENT) * size + k * pitch  # local, y down
             pt = turn(lx, ly)
