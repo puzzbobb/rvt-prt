@@ -521,7 +521,7 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
     curve in its line style's colour, annotation pen and pattern where it carries one
     (families.Styled), else black at 0.24 pt; its masks and solid regions filled under them; each
     text in its type's colour; all in halftone where `pale`; `look`: its lines'
-    colour, pen and pattern by a view's filters (filters.Look)."""
+    colour, pen and pattern, and its regions' solid fill, by a view's filters (filters.Look)."""
     from .linework import halftone
     H = page.rect.height
     n = 0
@@ -531,12 +531,14 @@ def _draw_family(page, place, curves, texts, pale=False, look=None):
     weights = pens.style_pens(path) if path else {}
     dashes = pens.style_dashes(path) if path else {}
     groups = {}
+    painted = look.fill if look else None  # a filter's solid surface pattern paints a mask too: a
+    # cable symbol's 1 mm gap either side prints as a red bar in an MEP model's schematic
     for pts in curves:  # its masks and solid regions, under its own lines and over what was drawn
         # before it, each region's rings even-odd, as raw operators: a Shape per family was 2.5 s
         # of a 39-sheet MEP model's 39 sheets
         if getattr(pts, "fill", None) is not None:
             rings = [[(x * PT, H - y * PT) for x, y in (place(p) for p in r)] for r in pts.rings]
-            pdf.stroke_raw(page, pdf.polyline_ops(page, rings, None, width=0, fill=pts.fill, close=True, even_odd=True))
+            pdf.stroke_raw(page, pdf.polyline_ops(page, rings, None, width=0, fill=painted or pts.fill, close=True, even_odd=True))
     for pts in curves:
         if getattr(pts, "fill", None) is not None:
             continue

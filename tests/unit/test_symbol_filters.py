@@ -58,3 +58,15 @@ def test_a_filters_pen_and_colour_stand_for_the_line_styles(monkeypatch):
     annotate._draw_family(page, lambda p: p, [families.Styled([(0, 0, 0), (1, 0, 0)])], [], look=filters.Look(line=(1.0, 0.8, 0.5), pen=5, pattern=3))
     (colour, width, dashes), = got
     assert colour == (1.0, 0.8, 0.5) and width == pytest.approx(2.0) and "4.0" in str(dashes)
+
+
+def test_a_filters_solid_fill_paints_a_symbols_mask(monkeypatch):
+    got = []
+    monkeypatch.setattr(pdf, "polyline_ops", lambda page, rings, colour, **k: got.append(k["fill"]) or "")
+    monkeypatch.setattr(pdf, "stroke_raw", lambda page, ops: None)
+    page = pdf.new_document().new_page(width=99, height=99)
+    mask = families.Styled([(0, 0, 0), (1, 0, 0), (1, 1, 0)])
+    mask.fill, mask.rings = (1.0, 1.0, 1.0), [list(mask)]
+    annotate._draw_family(page, lambda p: p[:2], [mask], [], look=filters.Look(fill=(1.0, 0.0, 0.0)))
+    annotate._draw_family(page, lambda p: p[:2], [mask], [], look=filters.Look(line=(1.0, 0.0, 0.0)))
+    assert got == [(1.0, 0.0, 0.0), (1.0, 1.0, 1.0)]

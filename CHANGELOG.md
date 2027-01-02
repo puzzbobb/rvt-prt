@@ -214,6 +214,8 @@ All notable changes are listed here. The format follows
 - Verdana, where it is not installed, is drawn in DejaVu Sans if that is (`fonts-dejavu-core`), whose shapes are
   near its own, before Arial (a 60-sheet MEP model's recall from 99.51% to 99.63%, its precision from 99.45%
   to 99.61%).
+- A view filter's solid fill paints a symbol's masks and regions, as it does a model's surfaces: a schematic's
+  cables print as the heavy red bars Revit's do.
 
 ### Changed
 
