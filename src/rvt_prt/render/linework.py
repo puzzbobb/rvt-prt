@@ -388,21 +388,24 @@ def draw_links(page, v, link_items, footprints=()):
     to_paper = [a, c, b_, d, ox, oy]
     crop_paper = affine_transform(sbox(*v.crop), [v.scale, 0, 0, v.scale, v.offset[0], v.offset[1]])
     pattern_width = (pens.model_width_pt(state.PEN_PATH, 1, v.scale) if state.PEN_PATH else None) or HATCH_PT
+    ops_first, names_first = [], []  # the strokes that go under the others (_faint)
     n, ops, names = 0, [], []  # names: each stroke's layer (layers.stroke)
     view_hides = state.HIDDEN.get(v.view_id, frozenset()), state.HIDDEN_FILTERS.get(v.view_id, ())
-    hiders = None  # what hides the building's elements in a ceiling plan, in every model: gathered
+    clear = {c: t for c, t in v.transparencies.items() if c not in linkgeom.SHOWS_THROUGH or c == -2000038} if v.reflected else {}
+    hiders = sheer = None  # what hides the building's elements in a ceiling plan, in every model: gathered
     # where a model's lines are worked out (a reprint reads them all back)
 
     def hide():
-        nonlocal hiders
+        nonlocal hiders, sheer
         if hiders is None:
             hiders = [t for it in link_items for t in
                       (linkgeom.ceiling_plan_hiders(in_view(in_crop(it[0], v), v), cut, max(depth, _top), *view_hides,
-                                                    symbols=it[2], right=tuple(bx), detail=v.detail_level) if v.reflected
+                                                    symbols=it[2], right=tuple(bx), detail=v.detail_level, see_through=frozenset(clear)) if v.reflected
                        else linkgeom.cut_areas(in_view(in_crop(it[0], v), v), cut, *view_hides))]
-        return hiders
+            sheer = [s for it in link_items for s in linkgeom.sheer_surfaces(in_view(in_crop(it[0], v), v), cut, max(depth, _top), clear, *view_hides)] if clear else []
+        return {"hiders": hiders, "sheer": sheer, "see_through": frozenset(clear)} if v.reflected else {"cut_over": hiders}
     link_items = [it for it in link_items if getattr(it[2], "link", None) not in v.hidden_links]
-    others = [_placed(it[2]) for it in link_items]
+    others = [_placed(it[2]) for it in link_items] + [sorted(clear.items())]
     for k, (items, cut_patterns, symbols, stair_edges) in enumerate(link_items):
         pale = Pale(v, symbols)
         # the walk limited to the crop (on the model's own list, whose boxes are worked out once);
@@ -413,7 +416,7 @@ def draw_links(page, v, link_items, footprints=()):
         hidden, filters = view_hides
         compute = lambda: linkgeom.plan_lines(items, min(bottom, depth), cut, hidden, symbols, top, stair_edges, filters, view_top=_top,  # noqa: E731, B023
                                               record=True, right=tuple(bx), detail=v.detail_level,
-                                              occluder_items=all_items, **{"hiders" if v.reflected else "cut_over": hide()})
+                                              occluder_items=all_items, **hide())
         # where none of the model's elements reach the crop, its stairs' lines at most: no file
         # (worked out again at no cost; most models in most views of a job of many links)
         res = viewlines.kept(_view_key(k, symbols, v, min(bottom, depth), cut, hidden, top, filters, _top, tuple(bx), others), compute,
@@ -422,6 +425,7 @@ def draw_links(page, v, link_items, footprints=()):
         dashed = res[4] if len(res) > 4 else []
         source = getattr(getattr(symbols, "saved", None), "path", None)
         look = _print_look(k, v.scale)
+        proj, behind = _faint(proj) if clear else (proj, None)
         lines = [(s, w, c, d, "") for s, w, c, d in _by_pen(proj, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, BLACK, pale)]
         lines += [(s, w, c, d, " cut") for s, w, c, d in _by_pen(cuts, pens.CUT, v.scale, LINK_CUT_PT, source, BLACK, pale)]
         if dashed:
@@ -431,6 +435,9 @@ def draw_links(page, v, link_items, footprints=()):
                 owner = s.table[s.codes[0]] if hasattr(s, "codes") else None
                 faint = owner[2] in pale if owner else pale.all
                 lines.append((s, w, halftone(rgb) if faint else rgb, None, ""))
+        under = [(s, w, c, d, "") for s, w, c, d in _by_pen(behind, pens.PROJECTION, v.scale, LINK_PROJ_PT, source, BLACK, pale)] if behind else []
+        lines += under
+        first = {id(line[0]) for line in under}  # painted before every model's other lines
         changed = _changed(items, state.FILTER_LOOKS.get(v.view_id, ()))
         fills = {}
         if in_colours(v) and getattr(symbols, "link", None) is None:
@@ -454,7 +461,7 @@ def draw_links(page, v, link_items, footprints=()):
                 record_segments(segs.owners, keep, (v.offset[0] + v.scale * vx) * 12, (v.offset[1] + v.scale * vy) * 12,
                                 suffix, colour, width)
                 continue
-            _add(ops, names, segs, keep, (v.offset[0] + v.scale * vx) * PT, (v.offset[1] + v.scale * vy) * PT, colour, width,
+            _add(*((ops_first, names_first) if id(segs) in first else (ops, names)), segs, keep, (v.offset[0] + v.scale * vx) * PT, (v.offset[1] + v.scale * vy) * PT, colour, width,
                  dashes)
         hx, hy = [], []
         for mats, area in regions:
@@ -472,8 +479,18 @@ def draw_links(page, v, link_items, footprints=()):
             hx += xs
             hy += ys
         _add_hatch(ops, names, hx, hy, *look(pale.building, HATCH_PT))
-    layers.stroke(page, ops, names)
+    layers.stroke(page, ops_first + ops, names_first + names)
     return n
+
+
+def _faint(segs):
+    """`segs` (an _Owned list, or Lines) as two Lines: those of full strength, and those behind a
+    see-through surface (linkgeom.Faint), which are painted first: over a darker line in the same
+    place (a slab's edge along a wall's) they would pale it."""
+    from ..geometry import linkgeom
+    c = viewlines.coded(segs)
+    faint = np.array([isinstance(s, linkgeom.Faint) for s in c.style_table], bool)[c.style_codes] if len(c) else np.zeros(0, bool)
+    return tuple(viewlines.Lines(c.arr[k], c.owner_codes[k], c.owner_table, c.style_codes[k], c.style_table) for k in (~faint, faint))
 
 
 def _hatch_lines(region, grids, anchor):
@@ -793,6 +810,7 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None, halftones=fro
     element's category's pen from the model's Object Styles, cut or projection, at the view's
     scale (links By Host View take the host's), `fallback` where none. `colour` is where
     neither gives one. `halftones`: the categories the view draws so (Pale)."""
+    from ..geometry import linkgeom
     if not len(segs) or state.PEN_PATH is None:
         return [(segs, fallback, colour, None)]
     by_style = source is not None and colour == (0.0, 0.0, 0.0)
@@ -812,6 +830,7 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None, halftones=fro
         owner, style = lines.owner_table[oc], lines.style_table[sc]
         cat = owner[2] if owner else 0
         key = (cat, style)
+        style, strength = style if isinstance(style, linkgeom.Faint) else (style, 1.0)
         hit = look.get(key)
         if hit is None:
             w = None
@@ -827,6 +846,8 @@ def _by_pen(segs, kind, scale, fallback, source=None, colour=None, halftones=fro
             rgb = rgb or colour
             if rgb and by_style and cat in halftones:
                 rgb = halftone(rgb)
+            if rgb and strength < 1:
+                rgb = tuple(1 - (1 - c) * strength for c in rgb)
             hit = look[key] = (w, rgb, dash)
         gkey = ((owner[0] if owner and owner[0] is not None else -1),) + hit
         g = groups.get(gkey)

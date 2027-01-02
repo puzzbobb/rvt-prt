@@ -256,6 +256,9 @@ All notable changes are listed here. The format follows
   "REF.", "DW" and "Washer Dryer", each where Revit prints it on all 17 sheets. Ceiling plans have those of what rises
   past their cut, a floor plan no longer a plumbing fixture's from above its cut, and a family that keeps its text
   readable has it turned to read along the sheet or up it.
+- Ceiling plans follow a view's surface transparency (Visibility/Graphics): the building's lines behind a see-through
+  ceiling, floor, roof or wall are as much fainter as it is solid, ducts and fixtures whole, and it hides nothing.
+  Snowdon Towers' ceiling plans M201 to M205: the share of our ink that is Revit's rises from 90.5% to 91.3%.
 
 ### Changed
 

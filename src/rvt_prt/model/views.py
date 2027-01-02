@@ -152,6 +152,34 @@ def halftones(path, view_id, template_id=None):
     return every.get(view_id) or every.get(template_id) or frozenset()
 
 
+def _all_transparencies(path):
+    from ..core import objgraph
+    out = {}
+    for eid, g in objgraph.elements(path, ("DBView*",)):
+        for o in g.objects:
+            if o.name == "GraphicOverrides":
+                sheer = {e["first"]["m_id"]["m_id64"]: min(e["second"], 100) / 100
+                         for e in o.fields.get("m_surfacesTransparency") or [] if e["second"] > 0}
+                if sheer:
+                    out[eid] = sheer
+                break
+    return out
+
+
+@functools.cache
+def all_transparencies(path):
+    from ..core import diskcache
+    return diskcache.cached(path, "view_transparencies", MODULES, lambda: _all_transparencies(path))
+
+
+def transparencies(path, view_id, template_id=None):
+    """{category: how much of what lies behind its surfaces shows, above 0 to 1} a view sets
+    (Visibility/Graphics, GraphicOverrides.m_surfacesTransparency, in percent); its template's
+    where it lists none, as halftones."""
+    every = all_transparencies(str(path))
+    return every.get(view_id) or every.get(template_id) or {}
+
+
 VIEW_DETAIL_LEVEL, VIEW_DISCIPLINE = -1011002, -1005163  # BuiltInParameter: 1 coarse, 2 medium, 3 fine
 
 

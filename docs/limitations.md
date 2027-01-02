@@ -53,6 +53,8 @@ drawn. A linked model's worksets are not taken into account.
   to or further from its line than Revit's.
 - **Elements hidden one by one** in a view are left out, but not those of a linked model, nor a
   link hidden whole. A hidden stair's treads can still show.
+- **Surface transparency** set by category is followed in ceiling plans only, not in floor plans, sections or
+  elevations. At other settings than 50% it has not been checked against a Revit print.
 - **Ramps**' "UP" and "DN" are not drawn: the file holds no graphics of them.
 - **Tags** whose label names a parameter not read yet are left out. A linked element's tag shows a
   duct's size or a Mark only, and is drawn where the element itself is hidden.

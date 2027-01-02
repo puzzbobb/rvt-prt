@@ -664,6 +664,7 @@ class RevitModel:
                     v.hidden_elements = views.hidden_elements(self.path, v.view_id) | views.hidden_elements(self.path, v.primary_id)
                     v.detail_level = views.detail_level(self.rf, self.path, v.view_id)
                     v.halftones = views.halftones(self.path, v.view_id, v.template_id)
+                    v.transparencies = views.transparencies(self.path, v.view_id, v.template_id)
                     v.discipline = views.discipline(self.rf, self.path, v.view_id)
                     v.hidden_links, v.halftone_links = views.link_sets(self.path, v.view_id, v.template_id)
                     v.phase = phases.view_table(self.path, v.view_id)

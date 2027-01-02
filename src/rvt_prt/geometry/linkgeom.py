@@ -17,6 +17,7 @@ import os
 import pathlib
 import sys
 from collections import namedtuple
+from typing import NamedTuple
 
 import numpy as np
 
@@ -1078,8 +1079,9 @@ def _above(t, z):
     return np.concatenate(out)
 
 
-def ceiling_plan_hiders(items, cut, top, hidden=frozenset(), filters=(), symbols=None, right=(1.0, 0.0, 0.0), detail=None):
-    """[triangles (k, 3, 3)] of the CEILING_PLAN_HIDERS among `items` above a ceiling plan's cut
+def ceiling_plan_hiders(items, cut, top, hidden=frozenset(), filters=(), symbols=None, right=(1.0, 0.0, 0.0), detail=None,
+                        see_through=frozenset()):
+    """[triangles (k, 3, 3)] of the CEILING_PLAN_HIDERS (but those the view makes `see_through`) among `items` above a ceiling plan's cut
     and starting below its `top`, those the view shows; of one the plane cuts, its part above it
     (the Facades link's sloped roof over Snowdon's M205, 48.3 to 53.3 ft about its cut at 51.5,
     which hides 200 in of joists). A family instance (a panel, a mullion, a
@@ -1095,9 +1097,9 @@ def ceiling_plan_hiders(items, cut, top, hidden=frozenset(), filters=(), symbols
         if saved is None or it.tag not in saved.instances:
             if not it.boxed or it.cls != "IfcWall":
                 plain.append(it)
-        elif ceiling_plan_occluders([it], cut, top, hidden, filters, CEILING_PLAN_HIDERS, crossing=True):
+        elif ceiling_plan_occluders([it], cut, top, hidden, filters, CEILING_PLAN_HIDERS - see_through, crossing=True):
             out += saved.solids(it.tag, symbols.place, right, detail)
-    out += ceiling_plan_occluders(plain, cut, top, hidden, filters, CEILING_PLAN_HIDERS, crossing=True)
+    out += ceiling_plan_occluders(plain, cut, top, hidden, filters, CEILING_PLAN_HIDERS - see_through, crossing=True)
     return [t for t in (_above(t, cut) for t in out) if len(t)]
 
 
@@ -1182,6 +1184,89 @@ def _under_cuts(proj, areas, inset=1e-3):
     return out
 
 
+class Faint(NamedTuple):
+    """The graphics style of a line behind see-through surfaces, and the strength it keeps (0 to 1)."""
+    style: int | None
+    strength: float
+
+
+def sheer_surfaces(items, cut, top, transparencies, hidden=frozenset(), filters=()):
+    """[(element id, strength, outline, triangles)] of the elements above a ceiling plan's cut whose
+    category the view makes see-through (`transparencies`, views.transparencies): `strength` of a
+    line behind one is left. One an element, however many solids it is (Snowdon's ceilings of
+    several pieces fade the beams over them once)."""
+    import shapely
+    by = {}
+    for it in items:
+        cat = it.category or IFC_CATEGORY.get(it.cls, 0)
+        if cat in transparencies:
+            for t in ceiling_plan_occluders([it], cut, top, hidden, filters, {cat}):
+                by.setdefault((it.tag, cat), []).append(t)
+    out = []
+    for (tag, cat), ts in by.items():
+        t = np.concatenate(ts).astype(float)
+        a, b = t[:, 1, :2] - t[:, 0, :2], t[:, 2, :2] - t[:, 0, :2]
+        t = t[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-6]  # not those seen edge on
+        if len(t):
+            out.append((tag, transparencies[cat], shapely.union_all(shapely.polygons(t[:, :, :2])), t))
+    return out
+
+
+def _nearest(t, p):
+    """The height of the lowest of the triangles `t` over the point `p`, inf where none is."""
+    a, b, c = t[:, 0], t[:, 1], t[:, 2]
+    d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    u = ((b[:, 1] - c[:, 1]) * (p[0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (p[1] - c[:, 1])) / d
+    w = ((c[:, 1] - a[:, 1]) * (p[0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (p[1] - c[:, 1])) / d
+    over = (u >= 0) & (w >= 0) & (u + w <= 1)
+    return float((u * a[:, 2] + w * b[:, 2] + (1 - u - w) * c[:, 2])[over].min()) if over.any() else np.inf
+
+
+def _through_sheer(looked_at, sheer):
+    """`looked_at` (_ceiling_plan_visible's) with its lines split where they pass behind the
+    surfaces `sheer` (sheer_surfaces), the parts behind in the style Faint: of its strength, each
+    surface leaves its own share. Not behind the line's own element. Snowdon's M202 at 50%: of the
+    beams matched, 1,667 of 1,667 with nothing before them print whole, 316 of 318 over a ceiling
+    at half and 98 of 103 over a ceiling and a floor at a quarter. Only 50% has been seen in a print: that 80%
+    leaves 0.8 is Revit's setting read as it is named."""
+    import shapely
+    if not sheer:
+        return looked_at
+    tree = shapely.STRtree([s[2] for s in sheer])
+    out = []
+    for into, owner, style, segs in looked_at:
+        segs = np.asarray(segs, dtype=float).reshape(-1, 2, 3)
+        lines = shapely.linestrings(segs[:, :, :2])
+        behind = {}
+        for i, j in zip(*tree.query(lines, predicate="intersects")):
+            if sheer[j][0] != owner[0]:
+                behind.setdefault(int(i), []).append(sheer[j])
+        parts = {1.0: [segs[[i for i in range(len(segs)) if i not in behind]]]}
+        for i, over in behind.items():
+            p, d = segs[i, 0], segs[i, 1] - segs[i, 0]
+            length = np.hypot(d[0], d[1])
+            at = {0.0, 1.0}
+            if length > 1e-4:
+                for _tag, _strength, outline, _t in over:
+                    for q in shapely.get_coordinates(shapely.intersection(lines[i], outline.boundary)):
+                        at.add(float(np.clip((q - p[:2]) @ d[:2] / length ** 2, 0, 1)))
+            ends = sorted(at)
+            for lo, hi in zip(ends, ends[1:]):
+                if (hi - lo) * length < 1e-4 and len(ends) > 2:
+                    continue
+                m = p + (lo + hi) / 2 * d
+                strength = 1.0
+                for _tag, s, _outline, t in over:
+                    if _nearest(t, m) < m[2] - 1e-3:
+                        strength *= s
+                parts.setdefault(round(strength, 6), []).append(np.stack([p + lo * d, p + hi * d])[None])
+        for strength, some in parts.items():
+            got = np.concatenate(some)
+            if len(got) and strength > 0:
+                out.append((into, owner, style if strength == 1 else Faint(style, strength), got))
+    return out
+
+
 def _ceiling_plan_visible(looked_at, occluders, cut):
     """Add each ceiling-plan line of `looked_at` [(list, owner, style, 3D segments)] to its list,
     in its owner and style, where no occluding triangle wholly above the cut lies between it and
@@ -1217,7 +1302,8 @@ def _ceiling_plan_visible(looked_at, occluders, cut):
 
 
 def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, stair_edges=(), filters=(), view_top=None,
-               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None, hiders=(), cut_over=()):
+               record=False, inserts=None, right=(1.0, 0.0, 0.0), detail=None, occluder_items=None, hiders=(), cut_over=(),
+               sheer=(), see_through=frozenset()):
     """(cut segments, projected segments, cut regions [(materials, polygon)], {rgb: segments} of the
     elements a system colours) in model XY feet for
     a view range, leaving out the categories the view hides. With `top` set (a ceiling plan, looking
@@ -1231,7 +1317,9 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     `detail` is the view's detail level (saved graphics' detail conditions; None keeps every branch).
     A ceiling plan's lines behind the floors and roofs of `items` (or `occluder_items`) above its
     cut are hidden, and those of the building's own elements (not SHOWS_THROUGH's) behind `hiders`
-    (ceiling_plan_hiders of every model drawn). What lies beyond the plan's own top (`view_top`),
+    (ceiling_plan_hiders of every model drawn). The building's are fainter behind the see-through
+    surfaces `sheer` (sheer_surfaces of every model drawn), of the categories `see_through`, which
+    hide nothing. What lies beyond the plan's own top (`view_top`),
     down to its view depth, is not: Revit draws it whole (Snowdon's M201: the fixtures of the
     storey above, in its <Beyond> style, seen through their floor; M200: the chairs and tables whose feet are
     0.00003 ft under its top)."""
@@ -1355,11 +1443,13 @@ def plan_lines(items, bottom, cut, hidden=frozenset(), symbols=None, top=None, s
     if looked_at:
         # occluders from `occluder_items` where given: the whole model's, so that lines are split at
         # the same edges whatever the walk was limited to (render.linework.in_crop)
-        above = ceiling_plan_occluders(items if occluder_items is None else occluder_items, cut, top, hidden, filters)
+        above = ceiling_plan_occluders(items if occluder_items is None else occluder_items, cut, top, hidden, filters,
+                                       CEILING_PLAN_OCCLUDERS - see_through)
         hiders = list(hiders)
         through = [not hiders or cat in SHOWS_THROUGH for _into, _owner, _style, _segs, cat in looked_at]
-        _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if t], above, cut)
-        _ceiling_plan_visible([x[:4] for x, t in zip(looked_at, through) if not t], above + hiders, cut)
+        faded = lambda xs: [y for x in xs for y in ([x[:4]] if x[4] in SHOWS_THROUGH else _through_sheer([x[:4]], sheer))]  # noqa: E731
+        _ceiling_plan_visible(faded([x for x, t in zip(looked_at, through) if t]), above, cut)
+        _ceiling_plan_visible(faded([x for x, t in zip(looked_at, through) if not t]), above + hiders, cut)
     if top is None and record:
         proj = _under_cuts(proj, cut_over)
     dashed = segs_list()

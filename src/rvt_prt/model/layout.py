@@ -24,6 +24,7 @@ class Placed:
     template_id: int | None = None  # the view's template (m_viewTemplateId)
     reflected: bool = False  # a ceiling plan (looks up)
     halftones: frozenset = frozenset()  # categories drawn in halftone: views.halftones
+    transparencies: dict = field(default_factory=dict)  # {category: how much shows through it}: views.transparencies
     discipline: int | None = None  # views.discipline
     hidden_links: frozenset = frozenset()  # linked models (RvtLinkSymbol ids) not shown, and
     halftone_links: frozenset = frozenset()  # those drawn in halftone: views.link_sets
