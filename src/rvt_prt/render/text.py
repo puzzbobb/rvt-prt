@@ -254,11 +254,15 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
     h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
     v = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
     pitch = TB_PITCH_NOMINAL * nominal if nominal else TB_PITCH * size
-    slack = TB_SLACK.get(family.lower(), 0.5)
+    from ..model import gdi
+    laid = gdi.line_height((family, False, False), size)  # its own font's on Revit's grid
+    slack = gdi.LAID_SLACK if gdi.exact((family, False, False)) else TB_SLACK.get(family.lower(), 0.5)
+    if laid is not None:
+        pitch = sum(laid)
     # a text's box no higher than its lines unbroken: Revit broke none of them (a 39-sheet MEP
     # model's "Sheet Number", 0.54 over its box's width and one line high, is whole on all 38 sheets)
     # (the font's measured pitch, not the rule's: over its cover's 13 lines the two are a line apart)
-    whole = bool(box_height) and not label and box_height < (len(lines) + 0.5) * NOTE_PITCH.get(family.lower(), LINE_PITCH) * size
+    whole = bool(box_height) and not label and box_height < (len(lines) + 0.5) * line_metrics(family, size)[0]
     wrapped = []  # (text, bold, italic, runs or None, [(text, font, x)] before a tab, x of the text, underlined)
     for text, bold, italic, *rest in lines:
         runs = rest[2] if len(rest) > 2 else None
@@ -284,13 +288,13 @@ def draw_text_block(page, origin, width_ft, flags, lines, size, family="Trebuche
             wrapped.append((part, bold, italic, [(t, tb_font(b, i, family)) for t, b, i in runs] if runs and len(parts) == 1 else None,
                             pre if k == 0 else [], lead if k == 0 else 0.0, under))
     lines = wrapped
-    if box_height and family.lower() not in BOX_PITCH_RULED:
+    if laid is None and box_height and family.lower() not in BOX_PITCH_RULED:
         pitch = box_pitch(box_height, None if label else len(lines), pitch)
     height = len(lines) * pitch
     x, y = origin[0] * PT, H - origin[1] * PT
     left = x - {"left": 0, "centre": width / 2, "right": width}[h]
-    top = {"top": y, "middle": y - height / 2, "bottom": y - height + (TB_PITCH - 1 - TB_DESCENT) * size}[v]
-    base_y = top + TB_BASELINE * size
+    top = {"top": y, "middle": y - height / 2, "bottom": y - height + (0.0 if laid is not None else (TB_PITCH - 1 - TB_DESCENT) * size)}[v]
+    base_y = top + (laid[0] if laid is not None else TB_BASELINE * size)
     ux, uy = base[0], -base[1]  # the text's direction on the page (y down)
     turned = abs(ux - 1.0) > 1e-6 or abs(uy) > 1e-6
     angle = math.degrees(math.atan2(-uy, ux))  # counter-clockwise

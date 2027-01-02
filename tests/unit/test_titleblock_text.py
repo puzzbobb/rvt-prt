@@ -116,7 +116,7 @@ def test_runs_wrap_where_the_plain_line_wraps_each_keeping_its_font():
     assert first[0] == ("Ensure that Positioning is set to: ", regular) and first[1][1] == bold
 
 
-def test_title_block_lines_are_spaced_by_their_text_types_size():
+def test_title_block_lines_are_spaced_by_their_text_types_size(not_installed):
     from rvt_prt.render.text import TB_PITCH_NOMINAL
     doc = pdf.new_document()
     page = doc.new_page(width=600, height=400)
@@ -163,7 +163,21 @@ def test_a_list_items_text_starts_at_its_types_tab_stop():
     assert not any("\t" in t or "\x00" in t for _x, _y, t in spans)
 
 
-def test_a_fixed_texts_lines_are_spaced_by_its_box_outside_the_measured_families():
+@pytest.mark.parametrize("family, size, pitch", [
+    ("Trebuchet MS", 19.0, 23.81),  # Snowdon's M000
+    ("Arial Narrow", 10.0, 11.81), ("Arial Narrow", 20.0, 22.69)])  # a 39-sheet MEP model's prints
+def test_title_block_lines_are_as_far_apart_as_their_font_lays_them(family, size, pitch):
+    from rvt_prt.model import gdi
+    if not gdi.line_height((family, False, False), size):
+        pytest.skip(f"needs {family}")
+    doc = pdf.new_document()
+    page = doc.new_page(width=600, height=400)
+    draw_text_block(page, (50 / 864, 300 / 864), 0, 0x240, [("One", False, False), ("Two", False, False)], size, family)
+    ys = [y for _x, y, _t in _origins(page)]
+    assert ys[1] - ys[0] == pytest.approx(pitch, abs=0.01)
+
+
+def test_a_fixed_texts_lines_are_spaced_by_its_box_outside_the_measured_families(not_installed):
     def pitch(family, box):
         doc = pdf.new_document()
         page = doc.new_page(width=600, height=400)

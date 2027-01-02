@@ -9,7 +9,7 @@ from .. import pdf
 from ..model import fonts, pens
 from . import state
 from .primitives import PT, dash_spans, draw_leader, in_crop, owner, stroke_segments, to_sheet
-from .text import ASCENT, LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
+from .text import LINE_PITCH, TB_ASCENT, TB_DESCENT, WRAP_WIDTH_FACTOR, draw_underline, laid_len, line_metrics, put_text, tab_stop, tb_font, text_len, true_len, wrap, wrap_runs
 
 LEVELS = -2000240  # OST_Levels
 TITLE_BLOCKS = -2000280
@@ -224,10 +224,12 @@ def draw_grids(page, viewports, grids):
             shape.commit()
         if gt.size_ft:
             from ..elements import annotations
+            from ..model import gdi
             font = (gt.font, False, False)
             size = annotations.points(gt.size_ft, gt.font)
             w = text_len(g.name, font, size)
-            put_text(page, (centre.x - w / 2, centre.y + (TB_ASCENT - (TB_ASCENT + TB_DESCENT) / 2) * size), g.name, fontsize=size, fontname=font, color=ink)
+            high, ascent = line_metrics(gt.font, size) if gdi.line_height(font, size) else ((TB_ASCENT + TB_DESCENT) * size, TB_ASCENT * size)
+            put_text(page, (centre.x - w / 2, centre.y + ascent - high / 2), g.name, fontsize=size, fontname=font, color=ink)
         n += 1
     return n
 
@@ -652,10 +654,10 @@ def draw_family_texts(page, head, angle, symbol, values):
         h = "centre" if flags & 0x80 else "right" if flags & 0x100 else "left"
         vv = "middle" if flags & 0x400 else "bottom" if flags & 0x800 else "top"
         ox, oy = t.origin[0] * PT, t.origin[1] * PT  # local, y up
-        pitch = LINE_PITCH * size
+        pitch, ascent = line_metrics(getattr(t, "family", family), size)
         height = len(lines) * pitch
         top = {"top": oy, "middle": oy + height / 2, "bottom": oy + height}[vv]
-        base = top - ASCENT * size
+        base = top - ascent
         for text, bold, italic, *_ in lines:
             font = tb_font(bold, italic, getattr(t, "family", family))
             w = text_len(text, font, size)

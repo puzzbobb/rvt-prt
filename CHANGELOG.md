@@ -225,6 +225,10 @@ All notable changes are listed here. The format follows
 - Revit 2015 and 2016 files print their notes, labels and title block texts, which they store without RTF, and
   2017 files their title blocks' fixed texts: none of these were read. A sample project's sheets now print the
   same words from its 2016, 2017 and 2018 copies.
+- Title block texts, grid heads and tag texts are placed by their font's own line height, as notes are, where the
+  font is installed, in place of spacings measured on prints. Against Revit's PDFs, a 39-sheet MEP model's text
+  lines within half a point go from 96.8% to 99.0% (its 20 pt title block texts were 1.1 pt low, now 0.2 high).
+  The ink score does not change: it allows 2.9 pt.
 
 ### Changed
 
